@@ -1,6 +1,6 @@
 # Filmlab
 
-A simple photo editor that runs in your web browser. It edits RAW and JPEG files and comes with 68 film looks.
+A simple photo editor that runs in your web browser. It edits RAW and JPEG files and comes with 134 film looks, including Fujifilm's in-camera simulations, plus any `.cube` or HaldCLUT look you add yourself.
 
 - **Private:** photos are decoded and developed on your own device. Nothing is uploaded.
 - **Non-destructive:** your originals are only ever read. Edits are slider values, remembered in this browser (IndexedDB) and re-applied when you open the same file again. Export writes a new JPEG.
@@ -8,6 +8,8 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Auto:** one button sets exposure, highlights, shadows, contrast, whites, blacks, vibrance and lens correction. There is a separate **Auto white balance** button.
 - **Lens correction:** automatic, from the Lensfun database (distortion, vignetting, color fringing) for about 1,500 lenses, plus manual sliders.
 - **Batch:** open many photos, copy one photo's edits and paste them onto the selected ones, run Auto on all of them, and export them together as a .zip.
+- **Film looks:** 134 built in, in 8 groups: Fujifilm camera simulations (Classic Chrome, Pro Neg Hi/Std, Provia, Velvia, Astia, Acros and Monochrome with filters, Sepia), color negative, slide, black & white, instant (Polaroid, Fuji FP-100C/3000B), cross-process and cinema. Each has strength, grain and glow sliders.
+- **Your own looks:** **+ Add your own LUT** takes `.cube` files and HaldCLUT `.png` images, for example from [G'MIC's color presets](https://gmic.eu/color_presets/) or RawTherapee's Film Simulation Collection. They are converted in the browser into the same kind of table as the built-in looks and kept in this browser only.
 - Crop to an aspect ratio (3:2, 4:3, 1:1, 4:5, 16:9…), rotate, flip, straighten. Undo/redo. Hold **Before** (or `\`) to compare.
 
 ## Run it
@@ -38,7 +40,8 @@ Very little here is new; the work is in putting existing open pieces together:
 
 | Part | From | License |
 |---|---|---|
-| 68 film color tables + per-film grain/halation settings | [M-Film](https://github.com/HNGSeries/mfilm-canon-film-simulation), built with its own `make out/tables/TABLES.txt` | 53 adapted from Pat David's film emulation tables ([patdavid.net](https://patdavid.net)), 9 derived from [spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato: **CC BY-SA 4.0**. 6 from M-Film's own model: GPL-2.0 |
+| 68 film color tables (M-Film's own set) + per-film grain/halation settings | [M-Film](https://github.com/HNGSeries/mfilm-canon-film-simulation), built with its own `make out/tables/TABLES.txt` | 53 adapted from Pat David's film emulation tables ([patdavid.net](https://patdavid.net)), 9 derived from [spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato: **CC BY-SA 4.0**. 6 from M-Film's own model: GPL-2.0 |
+| 66 more film looks: Fujifilm X-Trans III simulations, instant films, other versions of stocks | G'MIC's film color presets, as exported by [Film-Luts](https://github.com/YahiaAngelo/Film-Luts) (pinned commit af957b6), baked with M-Film's own `lut.py` | Film-Luts: MIT. The original authors and licenses of these presets are not stated, so treat them as **personal use** until you know more |
 | Film pipeline (halation, Cineon, LUT, grain, photo curve) | M-Film's `DEVELOPING.md` and `lut.py` | GPL-2.0 |
 | RAW decoding | [LibRaw](https://www.libraw.org) via [LibRaw-Wasm](https://github.com/ybouane/LibRaw-Wasm) (`vendor/libraw`) | LibRaw: LGPL-2.1 / CDDL-1.0; wrapper: ISC |
 | Lens profiles | [Lensfun](https://github.com/lensfun/lensfun) database (`data/lensfun.json`) | CC BY-SA 3.0 |
@@ -55,7 +58,7 @@ git clone https://github.com/HNGSeries/mfilm-canon-film-simulation
 git clone https://github.com/YahiaAngelo/Film-Luts    # M-Film pins commit af957b6
 (cd mfilm-canon-film-simulation/ml-dev/films && python3 getluts.py --from ../../../Film-Luts)
 make -C mfilm-canon-film-simulation/ml-dev/filmos/sim out/tables/TABLES.txt
-python3 tools/build_films.py mfilm-canon-film-simulation
+python3 tools/build_films.py mfilm-canon-film-simulation Film-Luts
 
 git clone --depth 1 https://github.com/lensfun/lensfun
 python3 tools/build_lensfun.py lensfun

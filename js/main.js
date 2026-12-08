@@ -3,7 +3,8 @@ import { decode, thumbnail, isRaw, ACCEPT } from './decode.js';
 import { lensProfile, NO_LENS } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
 import { geometry, outputSize, ASPECTS } from './geometry.js';
-import { loadEdit, saveEdit, fileKey } from './store.js';
+import { loadEdit, saveEdit, fileKey, loadLuts, saveLut, deleteLut } from './store.js';
+import { readLutFile } from './customlut.js';
 import { exportItems } from './export.js';
 
 const $ = (s) => document.querySelector(s);
@@ -65,19 +66,23 @@ for (const [group, list] of Object.entries(SLIDERS)) {
   }
 }
 
-const KINDS = [['all', 'All'], ['neg', 'Color negative'], ['slide', 'Slide'], ['bw', 'Black & white'], ['xpro', 'Cross-process'], ['cine', 'Cinema']];
+const KINDS = [['all', 'All'], ['fuji', 'Fujifilm camera'], ['neg', 'Color negative'], ['slide', 'Slide'], ['bw', 'Black & white'], ['instant', 'Instant'], ['xpro', 'Cross-process'], ['cine', 'Cinema'], ['mine', 'Mine']];
 let filmKind = 'all';
 const filmTiles = new Map();     // key (or '' for none) -> { btn, canvas }
 
-function buildFilms(films) {
+function buildKinds() {
   const kinds = $('#filmkinds');
   for (const [k, label] of KINDS) {
     const b = document.createElement('button');
     b.textContent = label; b.dataset.kind = k; b.className = k === filmKind ? 'on' : '';
-    b.onclick = () => { filmKind = k; kinds.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); showKinds(); };
+    b.onclick = () => { filmKind = k; kinds.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); showKinds(); queueFilmThumbs(); };
     kinds.append(b);
   }
+}
+function buildFilms(films) {
   const grid = $('#films');
+  grid.textContent = '';
+  filmTiles.clear();
   for (const f of [{ key: '', name: 'No film', kind: 'all' }, ...films]) {
     const btn = document.createElement('button');
     btn.className = 'film'; btn.title = f.name + (f.iso ? ` · ISO ${f.iso}` : '');
@@ -89,6 +94,10 @@ function buildFilms(films) {
     grid.append(btn);
     filmTiles.set(f.key, { btn, canvas: c });
   }
+  $('#kindcount').textContent = `${films.length} looks`;
+  showKinds();
+  syncUi();
+  queueFilmThumbs();
 }
 function showKinds() {
   for (const [key, t] of filmTiles) t.btn.hidden = !(filmKind === 'all' || key === '' || t.btn.dataset.kind === filmKind);
@@ -178,6 +187,7 @@ function syncUi() {
   sliderEls.cropX.el.hidden = sliderEls.cropY.el.hidden = !cropMoves;
   for (const [key, t] of filmTiles) t.btn.classList.toggle('on', (s.film || '') === key);
   for (const k of ['strength', 'grain', 'halation']) sliderEls[k].el.hidden = !s.film;
+  $('#removelut').hidden = !s.film?.startsWith('custom-');
   $('#aspects').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.aspect === s.aspect));
   $('#flip').classList.toggle('on', !!s.flip);
   $('#lensAuto').checked = s.lensAuto;
@@ -411,6 +421,36 @@ $('#removesel').onclick = () => {
   if (!items.length) { $('#library').hidden = true; $('#empty').hidden = false; $('#panel').classList.add('disabled'); canvas.width = canvas.height = 1; $('#info').textContent = ''; }
 };
 
+// your own LUTs
+$('#addlut').addEventListener('change', async (e) => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  let last = null;
+  for (const f of files) {
+    try {
+      busy(`Reading ${f.name}…`);
+      const { name, table } = await readLutFile(f);
+      last = { key: 'custom-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, table };
+      await saveLut(last);
+    } catch (err) { toast(`${f.name}: ${err.message}`, 6000); }
+  }
+  busy(null);
+  if (!last) return;
+  buildFilms(R.setCustomFilms(await loadLuts()));
+  filmKind = 'mine';
+  $('#filmkinds').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.kind === 'mine'));
+  showKinds();
+  if (cur) set({ film: last.key });
+  toast(`Added ${files.length === 1 ? last.name : files.length + ' looks'}. Kept in this browser only.`);
+});
+$('#removelut').onclick = async () => {
+  const key = cur?.settings.film;
+  if (!key?.startsWith('custom-')) return;
+  await deleteLut(key);
+  set({ film: null });
+  buildFilms(R.setCustomFilms(await loadLuts()));
+};
+
 // before / after
 const before = $('#before');
 const hold = (on) => { neutral = on; before.classList.toggle('on', on); requestRender(); };
@@ -472,6 +512,7 @@ $('#exgo').onclick = async (e) => {
 };
 
 // ------------------------------------------------------------------ start
-R.loadFilms(new URL('../data/', import.meta.url)).then((films) => { buildFilms(films); showKinds(); syncUi(); })
+R.loadFilms(new URL('../data/', import.meta.url))
+  .then(async () => { buildKinds(); buildFilms(R.setCustomFilms(await loadLuts())); })
   .catch((e) => toast('Could not load the film looks: ' + e.message, 8000));
 window.addEventListener('beforeunload', () => { for (const [item, t] of saveTimers) { clearTimeout(t); saveEdit(item.key, item.settings); } });

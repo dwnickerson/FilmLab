@@ -124,16 +124,42 @@ export class Renderer {
       fetch(new URL('films.json', base)).then((r) => r.json()),
       fetch(new URL('films.png', base)).then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })),
     ]);
-    const gl = this.gl;
-    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    this.atlas = img;
+    this.builtin = meta.films;
+    this.lutCols = meta.cols || 1;
+    this.setCustomFilms([]);
+    return meta.films;
+  }
+
+  // custom: [{ key, name, table: Uint8Array 33^3*3 }] appended after the built-in films
+  setCustomFilms(custom) {
+    const gl = this.gl, G = 33, cols = this.lutCols;
+    const total = this.builtin.length + custom.length;
+    const W = this.atlas.width, H = Math.ceil(total / cols) * G;
+    if (this.lut) gl.deleteTexture(this.lut);
     this.lut = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.lut);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, W, H, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGB, gl.UNSIGNED_BYTE, this.atlas);
+    const block = new Uint8Array(G * G * G * 3);
+    const films = [...this.builtin];
+    custom.forEach((c, k) => {
+      const index = this.builtin.length + k;
+      // a table is red fastest, then green, then blue; in the atlas a film is 33 rows (green) of blue*33 + red
+      for (let g = 0; g < G; g++) for (let b = 0; b < G; b++) {
+        block.set(c.table.subarray(((b * G + g) * G) * 3, ((b * G + g) * G + G) * 3), (g * G * G + b * G) * 3);
+      }
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, (index % cols) * G * G, Math.floor(index / cols) * G, G * G, G, gl.RGB, gl.UNSIGNED_BYTE, block);
+      films.push({ key: c.key, name: c.name, kind: 'mine', source: 'custom', index, ev: 0, mono: false,
+        halation: 0, hal_thr: 0.93, hal_tint: [1, 0.28, 0.06], grain: 0, grain_size: 1 });
+    });
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    this.films = meta.films;
-    this.filmByKey = Object.fromEntries(meta.films.map((f) => [f.key, f]));
-    return meta.films;
+    this.films = films;
+    this.filmByKey = Object.fromEntries(films.map((f) => [f.key, f]));
+    return films;
   }
 
   // image: { width, height, half: Uint16Array RGBA half floats, raw: bool, fullW, fullH }
@@ -255,6 +281,7 @@ export class Renderer {
       gl.uniform1f(loc.uSat, st.saturation || 0);
       gl.uniform1f(loc.uVib, st.vibrance || 0);
       gl.uniform1i(loc.uFilm, film ? film.index : -1);
+      gl.uniform1i(loc.uLutCols, this.lutCols || 1);
       gl.uniform1f(loc.uFilmEV, film ? film.ev : 0);
       gl.uniform1f(loc.uStrength, st.strength ?? 1);
       gl.uniform1i(loc.uBase, this.image.raw ? 1 : 0);

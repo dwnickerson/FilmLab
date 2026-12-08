@@ -47,9 +47,16 @@
     <div class="tab on" id="tab-film">
       <div class="sliders" data-group="film"></div>
       <div class="chips" id="filmkinds"></div>
+      <div class="row">
+        <span class="note" id="kindcount"></span>
+        <label class="btn small" title="Add a .cube or HaldCLUT .png look, e.g. from gmic.eu/color_presets or RawTherapee's film simulation pack">
+          <input id="addlut" type="file" accept=".cube,.png" multiple hidden>+ Add your own LUT</label>
+        <button class="btn small" id="removelut" hidden>Remove this LUT</button>
+      </div>
       <div id="films"></div>
-      <p class="note">Film looks from <a href="https://github.com/HNGSeries/mfilm-canon-film-simulation" target="_blank" rel="noopener">M-Film</a>:
-        Pat David's tables and spektrafilm (CC BY-SA 4.0). Looks in the style of each film, not measured.</p>
+      <p class="note">Film looks from <a href="https://github.com/HNGSeries/mfilm-canon-film-simulation" target="_blank" rel="noopener">M-Film</a>
+        (Pat David's tables and spektrafilm, CC BY-SA 4.0) and <a href="https://gmic.eu/color_presets/" target="_blank" rel="noopener">G'MIC's film presets</a>.
+        Looks in the style of each film, not measured. Your own LUTs stay in this browser.</p>
     </div>
     <div class="tab" id="tab-light"><div class="sliders" data-group="light"></div></div>
     <div class="tab" id="tab-color">

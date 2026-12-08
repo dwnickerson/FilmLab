@@ -128,6 +128,7 @@ uniform sampler2D uLut;    // films atlas
 uniform sampler2D uNoise;
 uniform float uShadows, uHighlights, uContrast, uWhites, uBlacks, uSat, uVib;
 uniform int uFilm;         // -1: none
+uniform int uLutCols;      // films per atlas row
 uniform float uFilmEV, uStrength;
 uniform int uBase;         // 0: sRGB curve (JPEG), 1: photo curve (RAW)
 uniform vec4 uPhoto;       // photo curve: c0, a, b, c
@@ -157,7 +158,7 @@ vec3 baseCurve(vec3 c) {
 }
 
 vec3 lutAt(ivec3 p) {
-  return texelFetch(uLut, ivec2(p.b * 33 + p.r, uFilm * 33 + p.g), 0).rgb;
+  return texelFetch(uLut, ivec2((uFilm % uLutCols) * 1089 + p.b * 33 + p.r, (uFilm / uLutCols) * 33 + p.g), 0).rgb;
 }
 
 // tetrahedral interpolation, as the camera's lut_apply does
