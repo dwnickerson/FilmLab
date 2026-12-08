@@ -1,0 +1,294 @@
+// WebGL2 renderer: one picture (RGBA16F scene-linear) through the develop pipeline.
+import { VERT, LIGHT_FRAG, BLUR_FRAG, MAIN_FRAG } from './shaders.js';
+import { geometry, colMajor } from './geometry.js';
+import { NO_LENS, autoscale } from './lens.js';
+
+const LIGHT_LONG = 192;      // light map: long side in texels
+const REF_SHORT = 3456;      // M-Film's grain_size is in pixels of a ~3456 px short side
+
+// Canon-Standard-like "photo" curve from M-Film's lut.py (PHOTO_FIT, pivot 0.11)
+const PHOTO = (() => {
+  const y = 1.055 * Math.pow(0.11, 1 / 2.4) - 0.055;
+  return [Math.log(y / (1 - y)), 0.7155, 0.0256, 0.0104];
+})();
+
+export const DEFAULTS = Object.freeze({
+  exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0,
+  temp: 0, tint: 0, vibrance: 0, saturation: 0,
+  film: null, strength: 1, grain: 1, halation: 1,
+  lensAuto: true, distortion: 0, vignette: 0, fringe: 0,
+  rotate: 0, flip: false, straighten: 0, aspect: 'original', cropX: 0, cropY: 0,
+});
+
+function wbGains(temp, tint) {
+  const g = [Math.pow(2, 0.6 * temp), Math.pow(2, -0.4 * tint), Math.pow(2, -0.6 * temp)];
+  const y = 0.2126729 * g[0] + 0.7151522 * g[1] + 0.072175 * g[2];
+  return g.map((v) => v / y);
+}
+
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
+    if (!gl) throw new Error('This browser has no WebGL2.');
+    this.gl = gl;
+    this.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    this.progs = {
+      light: this.program(LIGHT_FRAG),
+      blur: this.program(BLUR_FRAG),
+      main: this.program(MAIN_FRAG),
+    };
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    this.vao = gl.createVertexArray();
+    gl.bindVertexArray(this.vao);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    this.noise = this.makeNoise();
+    this.targets = {};
+    this.films = [];
+    this.lut = null;
+    this.src = null;
+  }
+
+  program(frag) {
+    const gl = this.gl;
+    const sh = (type, code) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, code);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    };
+    const p = gl.createProgram();
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, VERT));
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, frag));
+    gl.bindAttribLocation(p, 0, 'aPos');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const loc = {};
+    const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) {
+      const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, '');
+      loc[name] = gl.getUniformLocation(p, name);
+    }
+    return { p, loc };
+  }
+
+  tex(w, h, { internal, format, type, data = null, filter, wrap }) {
+    const gl = this.gl;
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter ?? gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter ?? gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap ?? gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap ?? gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  makeNoise() {
+    // N(0,1) per channel, slightly smoothed so a linear lookup keeps its strength, stored as 0.5 + n/6
+    const N = 256, ch = 4, a = new Float32Array(N * N * ch);
+    for (let i = 0; i < a.length; i += 2) {
+      const u = Math.random() || 1e-9, v = Math.random();
+      const r = Math.sqrt(-2 * Math.log(u));
+      a[i] = r * Math.cos(2 * Math.PI * v);
+      a[i + 1] = r * Math.sin(2 * Math.PI * v);
+    }
+    const b = new Float32Array(a.length), k = [0.25, 0.5, 0.25];
+    for (let pass = 0; pass < 2; pass++) {
+      const from = pass ? b : a, to = pass ? a : b;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let c = 0; c < ch; c++) {
+        let s = 0;
+        for (let d = -1; d <= 1; d++) {
+          const xx = pass ? x : (x + d + N) % N, yy = pass ? (y + d + N) % N : y;
+          s += k[d + 1] * from[(yy * N + xx) * ch + c];
+        }
+        to[(y * N + x) * ch + c] = s;
+      }
+    }
+    let sd = 0;
+    for (const v of a) sd += v * v;
+    sd = Math.sqrt(sd / a.length);
+    const out = new Uint8Array(a.length);
+    for (let i = 0; i < a.length; i++) out[i] = Math.max(0, Math.min(255, Math.round((0.5 + a[i] / sd / 6) * 255)));
+    const gl = this.gl;
+    return this.tex(N, N, { internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: out, wrap: gl.REPEAT });
+  }
+
+  async loadFilms(base) {
+    const [meta, img] = await Promise.all([
+      fetch(new URL('films.json', base)).then((r) => r.json()),
+      fetch(new URL('films.png', base)).then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })),
+    ]);
+    const gl = this.gl;
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    this.lut = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.lut);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    this.films = meta.films;
+    this.filmByKey = Object.fromEntries(meta.films.map((f) => [f.key, f]));
+    return meta.films;
+  }
+
+  // image: { width, height, half: Uint16Array RGBA half floats, raw: bool, fullW, fullH }
+  setImage(image) {
+    const gl = this.gl;
+    if (this.src) gl.deleteTexture(this.src);
+    this.src = this.tex(image.width, image.height, { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, data: image.half });
+    this.image = image;
+  }
+
+  target(name, w, h) {
+    const gl = this.gl;
+    let t = this.targets[name];
+    if (t && t.w === w && t.h === h) return t;
+    if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
+    const tex = this.tex(w, h, { internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE });
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    this.targets[name] = t = { tex, fb, w, h };
+    return t;
+  }
+
+  draw(prog, fb, w, h, set, uvRect = [0, 0, 1, 1]) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(prog.p);
+    gl.uniform4fv(prog.loc.uUvRect, uvRect);
+    set(prog.loc);
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  bindTex(unit, tex, loc) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    if (loc) gl.uniform1i(loc, unit);
+  }
+
+  // uniforms shared by the light and main passes
+  common(loc, st, lens) {
+    const gl = this.gl, img = this.image;
+    const g = geometry(st, img.width, img.height);
+    const p = st.lensAuto && lens ? lens : NO_LENS;
+    const manDist = -(st.distortion || 0) * 0.25;
+    const scale = autoscale(p, manDist, g.srcHalf);
+    this.bindTex(0, this.src, loc.uSrc);
+    gl.uniformMatrix3fv(loc.uGeo, false, colMajor(g.m));
+    gl.uniform2fv(loc.uSrcHalf, g.srcHalf);
+    gl.uniform1i(loc.uDistModel, p.distModel);
+    gl.uniform3fv(loc.uDistK, p.distK);
+    gl.uniform1f(loc.uKd, p.Kd);
+    gl.uniform1f(loc.uLensScale, scale);
+    gl.uniform1f(loc.uManDist, manDist);
+    gl.uniform1i(loc.uTcaModel, p.tcaModel);
+    gl.uniform3fv(loc.uTcaR, p.tcaR);
+    gl.uniform3fv(loc.uTcaB, p.tcaB);
+    gl.uniform1f(loc.uManCA, (st.fringe || 0) * 0.002);
+    gl.uniform3fv(loc.uVigK, p.vigK);
+    gl.uniform1f(loc.uKv, p.Kv);
+    gl.uniform1f(loc.uManVig, (st.vignette || 0) * 0.8);
+    gl.uniform3fv(loc.uWB, wbGains(st.temp || 0, st.tint || 0));
+    gl.uniform1f(loc.uExpo, Math.pow(2, (st.exposure || 0) + (img.baseEV || 0)));
+    return g;
+  }
+
+  // Render to the canvas (target null) or to pixels: { w, h } -> Uint8Array RGBA, top row first
+  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile } = {}) {
+    const gl = this.gl;
+    if (!this.src) return null;
+    const film = st.film ? this.filmByKey?.[st.film] : null;
+    const g = geometry(st, this.image.width, this.image.height);
+    const aspect = g.aspect;
+
+    // 1. light map, 2. its two blurs
+    const lw = aspect >= 1 ? LIGHT_LONG : Math.max(8, Math.round(LIGHT_LONG * aspect));
+    const lh = aspect >= 1 ? Math.max(8, Math.round(LIGHT_LONG / aspect)) : LIGHT_LONG;
+    const L = this.target('light', lw, lh), A = this.target('blurA', lw, lh);
+    const tone = this.target('tone', lw, lh), glow = this.target('glow', lw, lh);
+    this.draw(this.progs.light, L.fb, lw, lh, (loc) => {
+      this.common(loc, st, lens);
+      gl.uniform2f(loc.uTexel, 1 / lw, 1 / lh);
+      gl.uniform1f(loc.uHalThr, film ? film.hal_thr : 0.9);
+    });
+    const blur = (from, to, sigma) => {
+      this.draw(this.progs.blur, A.fb, lw, lh, (loc) => {
+        this.bindTex(0, from.tex, loc.uTex);
+        gl.uniform2f(loc.uDir, 1 / lw, 0);
+        gl.uniform1f(loc.uSigma, sigma);
+      });
+      this.draw(this.progs.blur, to.fb, lw, lh, (loc) => {
+        this.bindTex(0, A.tex, loc.uTex);
+        gl.uniform2f(loc.uDir, 0, 1 / lh);
+        gl.uniform1f(loc.uSigma, sigma);
+      });
+    };
+    blur(L, tone, LIGHT_LONG * 0.03);
+    blur(L, glow, LIGHT_LONG / 180);
+
+    // 3. the picture
+    const outW = w ?? this.canvas.width, outH = h ?? this.canvas.height;
+    const fullShort = Math.min(g.outW, g.outH) * ((this.image.fullW || this.image.width) / this.image.width);
+    const k = fullShort / Math.min(outW, outH);             // full-res pixels per output pixel
+    const clump = film ? Math.max(0.3, film.grain_size * fullShort / REF_SHORT) : 1;
+    const grain = film ? film.grain * (st.grain ?? 1) * Math.min(1, clump / k) : 0;
+    const setMain = (loc) => {
+      this.common(loc, st, lens);
+      this.bindTex(1, tone.tex, loc.uTone);
+      this.bindTex(2, glow.tex, loc.uGlow);
+      this.bindTex(3, this.lut, loc.uLut);
+      this.bindTex(4, this.noise, loc.uNoise);
+      gl.uniform1f(loc.uShadows, st.shadows || 0);
+      gl.uniform1f(loc.uHighlights, st.highlights || 0);
+      gl.uniform1f(loc.uContrast, st.contrast || 0);
+      gl.uniform1f(loc.uWhites, st.whites || 0);
+      gl.uniform1f(loc.uBlacks, st.blacks || 0);
+      gl.uniform1f(loc.uSat, st.saturation || 0);
+      gl.uniform1f(loc.uVib, st.vibrance || 0);
+      gl.uniform1i(loc.uFilm, film ? film.index : -1);
+      gl.uniform1f(loc.uFilmEV, film ? film.ev : 0);
+      gl.uniform1f(loc.uStrength, st.strength ?? 1);
+      gl.uniform1i(loc.uBase, this.image.raw ? 1 : 0);
+      gl.uniform4fv(loc.uPhoto, PHOTO);
+      gl.uniform1f(loc.uHal, film ? film.halation * (st.halation ?? 1) : 0);
+      gl.uniform1f(loc.uHalThr, film ? film.hal_thr : 0.9);
+      gl.uniform3fv(loc.uHalTint, film ? film.hal_tint : [1, 0.28, 0.06]);
+      gl.uniform1f(loc.uGrain, grain);
+      gl.uniform2f(loc.uGrainScale, k / clump / 256, k / clump / 256);
+      gl.uniform2f(loc.uOutSize, outW, outH);
+      gl.uniform1f(loc.uMonoGrain, film?.mono ? 1 : 0.7);
+      gl.uniform1f(loc.uFilmVig, film ? 0.06 : 0);
+      gl.uniform1i(loc.uNeutral, neutral ? 1 : 0);
+    };
+    if (!read) {
+      this.draw(this.progs.main, null, outW, outH, setMain);
+      return null;
+    }
+    // tiled render into a pixel buffer, top row first
+    const out = new Uint8Array(outW * outH * 4);
+    for (let ty = 0; ty < outH; ty += tile) {
+      for (let tx = 0; tx < outW; tx += tile) {
+        const tw = Math.min(tile, outW - tx), th = Math.min(tile, outH - ty);
+        const T = this.target('tile', tw, th);
+        this.draw(this.progs.main, T.fb, tw, th, setMain, [tx / outW, ty / outH, tw / outW, th / outH]);
+        const buf = new Uint8Array(tw * th * 4);
+        gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+        for (let y = 0; y < th; y++) {
+          // GL rows are bottom-up; picture row ty+y is the tile's row th-1-y
+          out.set(buf.subarray((th - 1 - y) * tw * 4, (th - y) * tw * 4), ((ty + y) * outW + tx) * 4);
+        }
+        onTile?.();
+      }
+    }
+    return out;
+  }
+}

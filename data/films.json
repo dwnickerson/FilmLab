@@ -1,0 +1,1365 @@
+{
+ "grid": 33,
+ "films": [
+  {
+   "key": "portra400",
+   "name": "Kodak Portra 400",
+   "iso": 400,
+   "kind": "neg",
+   "index": 0,
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "slide": false,
+   "mono": false,
+   "halation": 0.4,
+   "hal_thr": 0.97,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.014,
+   "grain_size": 0.95
+  },
+  {
+   "key": "cinestill800t",
+   "name": "CineStill 800T",
+   "iso": 800,
+   "kind": "cine",
+   "index": 1,
+   "source": "look",
+   "ev": 0.0,
+   "slide": false,
+   "mono": false,
+   "halation": 0.4,
+   "hal_thr": 0.96,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.026,
+   "grain_size": 1.4
+  },
+  {
+   "key": "ektar100",
+   "name": "Kodak Ektar 100",
+   "iso": 100,
+   "kind": "neg",
+   "index": 2,
+   "source": "spektrafilm",
+   "ev": 0.0,
+   "slide": false,
+   "mono": false,
+   "halation": 0.2,
+   "hal_thr": 0.96,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.009,
+   "grain_size": 0.8
+  },
+  {
+   "key": "gold200",
+   "name": "Kodak Gold 200",
+   "iso": 200,
+   "kind": "neg",
+   "index": 3,
+   "source": "spektrafilm",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.96,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.016,
+   "grain_size": 1.1
+  },
+  {
+   "key": "superia400",
+   "name": "Fujicolor Superia 400",
+   "iso": 400,
+   "kind": "neg",
+   "index": 4,
+   "source": "look",
+   "ev": 0.1,
+   "slide": false,
+   "mono": false,
+   "halation": 0.4,
+   "hal_thr": 0.91,
+   "hal_tint": [
+    1.0,
+    0.59,
+    0.46
+   ],
+   "grain": 0.02,
+   "grain_size": 1.2
+  },
+  {
+   "key": "velvia50",
+   "name": "Fujichrome Velvia 50",
+   "iso": 50,
+   "kind": "slide",
+   "index": 5,
+   "source": "look",
+   "ev": -0.3,
+   "slide": true,
+   "mono": false,
+   "halation": 0.1,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.007,
+   "grain_size": 0.7
+  },
+  {
+   "key": "hp5",
+   "name": "Ilford HP5 Plus 400",
+   "iso": 400,
+   "kind": "bw",
+   "index": 6,
+   "source": "look",
+   "ev": 0.2,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.028,
+   "grain_size": 1.3
+  },
+  {
+   "key": "trix400",
+   "name": "Kodak Tri-X 400",
+   "iso": 400,
+   "kind": "bw",
+   "index": 7,
+   "source": "look",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.036,
+   "grain_size": 1.3
+  },
+  {
+   "key": "cinestill400t",
+   "name": "CineStill 400T",
+   "iso": 400,
+   "kind": "cine",
+   "index": 8,
+   "source": "look",
+   "ev": 0.0,
+   "slide": false,
+   "mono": false,
+   "halation": 0.4,
+   "hal_thr": 0.96,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.022,
+   "grain_size": 1.3
+  },
+  {
+   "key": "portra160",
+   "name": "Kodak Portra 160",
+   "iso": 160,
+   "kind": "neg",
+   "index": 9,
+   "source": "spektrafilm",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.52,
+    0.38
+   ],
+   "grain": 0.0181,
+   "grain_size": 1.0
+  },
+  {
+   "key": "portra800",
+   "name": "Kodak Portra 800",
+   "iso": 800,
+   "kind": "neg",
+   "index": 10,
+   "source": "spektrafilm",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0285,
+   "grain_size": 1.25
+  },
+  {
+   "key": "portra160nc",
+   "name": "Kodak Portra 160NC",
+   "iso": 160,
+   "kind": "neg",
+   "index": 11,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0181,
+   "grain_size": 1.0
+  },
+  {
+   "key": "portra160vc",
+   "name": "Kodak Portra 160VC",
+   "iso": 160,
+   "kind": "neg",
+   "index": 12,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0181,
+   "grain_size": 1.0
+  },
+  {
+   "key": "portra400nc",
+   "name": "Kodak Portra 400NC",
+   "iso": 400,
+   "kind": "neg",
+   "index": 13,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.018,
+   "grain_size": 1.05
+  },
+  {
+   "key": "portra400vc",
+   "name": "Kodak Portra 400VC",
+   "iso": 400,
+   "kind": "neg",
+   "index": 14,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.018,
+   "grain_size": 1.05
+  },
+  {
+   "key": "portra400uc",
+   "name": "Kodak Portra 400UC",
+   "iso": 400,
+   "kind": "neg",
+   "index": 15,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.018,
+   "grain_size": 1.05
+  },
+  {
+   "key": "elite200",
+   "name": "Kodak Elite Color 200",
+   "iso": 200,
+   "kind": "neg",
+   "index": 16,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0195,
+   "grain_size": 1.03
+  },
+  {
+   "key": "elite400",
+   "name": "Kodak Elite Color 400",
+   "iso": 400,
+   "kind": "neg",
+   "index": 17,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.024,
+   "grain_size": 1.14
+  },
+  {
+   "key": "pro160c",
+   "name": "Fujifilm Pro 160C",
+   "iso": 160,
+   "kind": "neg",
+   "index": 18,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0181,
+   "grain_size": 1.0
+  },
+  {
+   "key": "pro400h",
+   "name": "Fujifilm Pro 400H",
+   "iso": 400,
+   "kind": "neg",
+   "index": 19,
+   "source": "spektrafilm",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.016,
+   "grain_size": 1.0
+  },
+  {
+   "key": "pro800z",
+   "name": "Fujifilm Pro 800Z",
+   "iso": 800,
+   "kind": "neg",
+   "index": 20,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0285,
+   "grain_size": 1.25
+  },
+  {
+   "key": "reala100",
+   "name": "Fujifilm Reala 100",
+   "iso": 100,
+   "kind": "neg",
+   "index": 21,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.015,
+   "grain_size": 0.92
+  },
+  {
+   "key": "superia100",
+   "name": "Fujifilm Superia 100",
+   "iso": 100,
+   "kind": "neg",
+   "index": 22,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.015,
+   "grain_size": 0.92
+  },
+  {
+   "key": "superia200",
+   "name": "Fujifilm Superia 200",
+   "iso": 200,
+   "kind": "neg",
+   "index": 23,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0195,
+   "grain_size": 1.03
+  },
+  {
+   "key": "superia800",
+   "name": "Fujifilm Superia 800",
+   "iso": 800,
+   "kind": "neg",
+   "index": 24,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0285,
+   "grain_size": 1.25
+  },
+  {
+   "key": "superia1600",
+   "name": "Fujifilm Superia 1600",
+   "iso": 1600,
+   "kind": "neg",
+   "index": 25,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.033,
+   "grain_size": 1.36
+  },
+  {
+   "key": "xtra800",
+   "name": "Fujifilm X-TRA 800",
+   "iso": 800,
+   "kind": "neg",
+   "index": 26,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0285,
+   "grain_size": 1.25
+  },
+  {
+   "key": "vista200",
+   "name": "Agfa Vista 200",
+   "iso": 200,
+   "kind": "neg",
+   "index": 27,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0195,
+   "grain_size": 1.03
+  },
+  {
+   "key": "ultra100",
+   "name": "Agfa Ultra 100",
+   "iso": 100,
+   "kind": "neg",
+   "index": 28,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.015,
+   "grain_size": 0.92
+  },
+  {
+   "key": "redscale100",
+   "name": "Lomography Redscale 100",
+   "iso": 100,
+   "kind": "neg",
+   "index": 29,
+   "source": "lut",
+   "ev": 0.2,
+   "slide": false,
+   "mono": false,
+   "halation": 0.3,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.015,
+   "grain_size": 0.92
+  },
+  {
+   "key": "velvia100",
+   "name": "Fujifilm Velvia 100",
+   "iso": 100,
+   "kind": "slide",
+   "index": 30,
+   "source": "spektrafilm",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0105,
+   "grain_size": 0.92
+  },
+  {
+   "key": "provia100f",
+   "name": "Fujifilm Provia 100F",
+   "iso": 100,
+   "kind": "slide",
+   "index": 31,
+   "source": "spektrafilm",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0105,
+   "grain_size": 0.92
+  },
+  {
+   "key": "provia400f",
+   "name": "Fujifilm Provia 400F",
+   "iso": 400,
+   "kind": "slide",
+   "index": 32,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0168,
+   "grain_size": 1.14
+  },
+  {
+   "key": "provia400x",
+   "name": "Fujifilm Provia 400X",
+   "iso": 400,
+   "kind": "slide",
+   "index": 33,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0168,
+   "grain_size": 1.14
+  },
+  {
+   "key": "astia100f",
+   "name": "Fujifilm Astia 100F",
+   "iso": 100,
+   "kind": "slide",
+   "index": 34,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0105,
+   "grain_size": 0.92
+  },
+  {
+   "key": "sensia100",
+   "name": "Fujifilm Sensia 100",
+   "iso": 100,
+   "kind": "slide",
+   "index": 35,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0105,
+   "grain_size": 0.92
+  },
+  {
+   "key": "kodachrome25",
+   "name": "Kodak Kodachrome 25",
+   "iso": 25,
+   "kind": "slide",
+   "index": 36,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0042,
+   "grain_size": 0.7
+  },
+  {
+   "key": "kodachrome64",
+   "name": "Kodak Kodachrome 64",
+   "iso": 64,
+   "kind": "slide",
+   "index": 37,
+   "source": "spektrafilm",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0083,
+   "grain_size": 0.84
+  },
+  {
+   "key": "kodachrome200",
+   "name": "Kodak Kodachrome 200",
+   "iso": 200,
+   "kind": "slide",
+   "index": 38,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0136,
+   "grain_size": 1.03
+  },
+  {
+   "key": "e100gx",
+   "name": "Kodak Ektachrome E100GX",
+   "iso": 100,
+   "kind": "slide",
+   "index": 39,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0105,
+   "grain_size": 0.92
+  },
+  {
+   "key": "e100vs",
+   "name": "Kodak Ektachrome E100VS",
+   "iso": 100,
+   "kind": "slide",
+   "index": 40,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0105,
+   "grain_size": 0.92
+  },
+  {
+   "key": "elitechrome200",
+   "name": "Kodak Elite Chrome 200",
+   "iso": 200,
+   "kind": "slide",
+   "index": 41,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0136,
+   "grain_size": 1.03
+  },
+  {
+   "key": "elitechrome400",
+   "name": "Kodak Elite Chrome 400",
+   "iso": 400,
+   "kind": "slide",
+   "index": 42,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0168,
+   "grain_size": 1.14
+  },
+  {
+   "key": "extracolor100",
+   "name": "Kodak ExtraColor 100",
+   "iso": 100,
+   "kind": "slide",
+   "index": 43,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0105,
+   "grain_size": 0.92
+  },
+  {
+   "key": "precisa100",
+   "name": "Agfa Precisa 100",
+   "iso": 100,
+   "kind": "slide",
+   "index": 44,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0105,
+   "grain_size": 0.92
+  },
+  {
+   "key": "elite100xpro",
+   "name": "Kodak Elite 100 X-Pro",
+   "iso": 100,
+   "kind": "xpro",
+   "index": 45,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.015,
+   "grain_size": 0.92
+  },
+  {
+   "key": "superia200xpro",
+   "name": "Fujifilm Superia 200 X-Pro",
+   "iso": 200,
+   "kind": "xpro",
+   "index": 46,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0195,
+   "grain_size": 1.03
+  },
+  {
+   "key": "xproslide200",
+   "name": "Lomography X-Pro Slide 200",
+   "iso": 200,
+   "kind": "xpro",
+   "index": 47,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": true,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0195,
+   "grain_size": 1.03
+  },
+  {
+   "key": "tmax100",
+   "name": "Kodak T-MAX 100",
+   "iso": 100,
+   "kind": "bw",
+   "index": 48,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.015,
+   "grain_size": 0.92
+  },
+  {
+   "key": "tmax400",
+   "name": "Kodak T-MAX 400",
+   "iso": 400,
+   "kind": "bw",
+   "index": 49,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.024,
+   "grain_size": 1.14
+  },
+  {
+   "key": "tmax3200",
+   "name": "Kodak T-MAX P3200",
+   "iso": 3200,
+   "kind": "bw",
+   "index": 50,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0375,
+   "grain_size": 1.47
+  },
+  {
+   "key": "bw400cn",
+   "name": "Kodak BW400CN",
+   "iso": 400,
+   "kind": "bw",
+   "index": 51,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.024,
+   "grain_size": 1.14
+  },
+  {
+   "key": "hie",
+   "name": "Kodak HIE Infrared",
+   "iso": 400,
+   "kind": "bw",
+   "index": 52,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.4,
+   "hal_thr": 0.75,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.024,
+   "grain_size": 1.14
+  },
+  {
+   "key": "delta100",
+   "name": "Ilford Delta 100",
+   "iso": 100,
+   "kind": "bw",
+   "index": 53,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.015,
+   "grain_size": 0.92
+  },
+  {
+   "key": "delta400",
+   "name": "Ilford Delta 400",
+   "iso": 400,
+   "kind": "bw",
+   "index": 54,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.024,
+   "grain_size": 1.14
+  },
+  {
+   "key": "delta3200",
+   "name": "Ilford Delta 3200",
+   "iso": 3200,
+   "kind": "bw",
+   "index": 55,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0375,
+   "grain_size": 1.47
+  },
+  {
+   "key": "fp4",
+   "name": "Ilford FP4 Plus",
+   "iso": 125,
+   "kind": "bw",
+   "index": 56,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0163,
+   "grain_size": 0.95
+  },
+  {
+   "key": "panf50",
+   "name": "Ilford Pan F Plus",
+   "iso": 50,
+   "kind": "bw",
+   "index": 57,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0105,
+   "grain_size": 0.81
+  },
+  {
+   "key": "hps800",
+   "name": "Ilford HPS 800",
+   "iso": 800,
+   "kind": "bw",
+   "index": 58,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0285,
+   "grain_size": 1.25
+  },
+  {
+   "key": "xp2",
+   "name": "Ilford XP2 Super",
+   "iso": 400,
+   "kind": "bw",
+   "index": 59,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.024,
+   "grain_size": 1.14
+  },
+  {
+   "key": "acros100",
+   "name": "Fujifilm Acros 100",
+   "iso": 100,
+   "kind": "bw",
+   "index": 60,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.015,
+   "grain_size": 0.92
+  },
+  {
+   "key": "neopan1600",
+   "name": "Fujifilm Neopan 1600",
+   "iso": 1600,
+   "kind": "bw",
+   "index": 61,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.033,
+   "grain_size": 1.36
+  },
+  {
+   "key": "apx25",
+   "name": "Agfa APX 25",
+   "iso": 25,
+   "kind": "bw",
+   "index": 62,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.006,
+   "grain_size": 0.7
+  },
+  {
+   "key": "apx100",
+   "name": "Agfa APX 100",
+   "iso": 100,
+   "kind": "bw",
+   "index": 63,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.015,
+   "grain_size": 0.92
+  },
+  {
+   "key": "retro80s",
+   "name": "Rollei Retro 80S",
+   "iso": 80,
+   "kind": "bw",
+   "index": 64,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0132,
+   "grain_size": 0.88
+  },
+  {
+   "key": "retro100",
+   "name": "Rollei Retro 100 Tonal",
+   "iso": 100,
+   "kind": "bw",
+   "index": 65,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.015,
+   "grain_size": 0.92
+  },
+  {
+   "key": "ortho25",
+   "name": "Rollei Ortho 25",
+   "iso": 25,
+   "kind": "bw",
+   "index": 66,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.006,
+   "grain_size": 0.7
+  },
+  {
+   "key": "ir400",
+   "name": "Rollei Infrared 400",
+   "iso": 400,
+   "kind": "bw",
+   "index": 67,
+   "source": "lut",
+   "ev": 0.0,
+   "slide": false,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.024,
+   "grain_size": 1.14
+  }
+ ]
+}

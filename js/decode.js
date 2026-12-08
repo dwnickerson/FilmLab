@@ -1,0 +1,177 @@
+// Opening pictures: RAW through LibRaw (WebAssembly, in a worker), everything
+// else through the browser. Out comes scene-linear sRGB/Rec.709 light as
+// RGBA half floats, 1.0 = the camera's white.
+import LibRaw from '../vendor/libraw/index.js';
+
+export const RAW_EXT = new Set(['cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'raf', 'dng', 'orf', 'rw2', 'pef', 'srw',
+  'x3f', '3fr', 'fff', 'iiq', 'mos', 'mrw', 'erf', 'kdc', 'dcr', 'raw', 'rwl', 'gpr']);
+export const isRaw = (file) => RAW_EXT.has(file.name.split('.').pop().toLowerCase());
+export const ACCEPT = [...RAW_EXT].map((e) => '.' + e).join(',') + ',image/*';
+
+// float -> half, for the 65536 16-bit levels and the 256 8-bit sRGB levels
+function toHalf(v) {
+  const f = new Float32Array([v]), i = new Uint32Array(f.buffer)[0];
+  const s = (i >>> 16) & 0x8000, e = ((i >>> 23) & 0xff) - 112, m = i & 0x7fffff;
+  if (e <= 0) return s | ((m | 0x800000) >> (1 - e + 13));
+  if (e >= 31) return s | 0x7c00;
+  return s | (e << 10) | (m >> 13);
+}
+let HALF16, HALF8;
+const half16 = () => HALF16 ??= Uint16Array.from({ length: 65536 }, (_, i) => toHalf(i / 65535));
+const half8 = () => HALF8 ??= Uint16Array.from({ length: 256 }, (_, i) => {
+  const c = i / 255;
+  return toHalf(c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+});
+const ONE = toHalf(1);
+
+// Area-average downscale of interleaved RGB(A) to at most maxLong, into RGBA halves.
+// Streams row by row (any scale, not only whole numbers) so a big RAW needs no big float copy.
+function pack(data, w, h, channels, maxLong, table) {
+  const s = Math.max(1, Math.max(w, h) / maxLong);
+  const ow = Math.max(1, Math.round(w / s)), oh = Math.max(1, Math.round(h / s));
+  const out = new Uint16Array(ow * oh * 4);
+  if (ow === w && oh === h) {
+    for (let p = 0, q = 0; p < ow * oh; p++, q += channels) {
+      out[p * 4] = table[data[q]]; out[p * 4 + 1] = table[data[q + 1]]; out[p * 4 + 2] = table[data[q + 2]]; out[p * 4 + 3] = ONE;
+    }
+    return { width: ow, height: oh, half: out };
+  }
+  const h2f = halfToFloat();
+  const lin = Float32Array.from(table, (x) => h2f[x]);
+  const sx = w / ow, sy = h / oh;
+  // horizontal taps: for each output column, the input columns and their weights
+  const taps = [];
+  for (let x = 0; x < ow; x++) {
+    const a = x * sx, b = a + sx, list = [];
+    for (let i = Math.floor(a); i < Math.min(w, Math.ceil(b)); i++) list.push(i, Math.min(b, i + 1) - Math.max(a, i));
+    taps.push(list);
+  }
+  const row = new Float32Array(ow * 3), acc = new Float32Array(ow * 3);
+  for (let y = 0; y < oh; y++) {
+    acc.fill(0);
+    const a = y * sy, b = a + sy;
+    for (let iy = Math.floor(a); iy < Math.min(h, Math.ceil(b)); iy++) {
+      const wy = Math.min(b, iy + 1) - Math.max(a, iy);
+      const base = iy * w * channels;
+      for (let x = 0; x < ow; x++) {
+        const t = taps[x];
+        let r = 0, g = 0, bl = 0;
+        for (let k = 0; k < t.length; k += 2) {
+          const q = base + t[k] * channels, wx = t[k + 1];
+          r += lin[data[q]] * wx; g += lin[data[q + 1]] * wx; bl += lin[data[q + 2]] * wx;
+        }
+        row[x * 3] = r; row[x * 3 + 1] = g; row[x * 3 + 2] = bl;
+      }
+      for (let i = 0; i < row.length; i++) acc[i] += row[i] * wy;
+    }
+    const n = sx * sy;
+    for (let x = 0; x < ow; x++) {
+      const p = (y * ow + x) * 4;
+      out[p] = toHalf(acc[x * 3] / n); out[p + 1] = toHalf(acc[x * 3 + 1] / n); out[p + 2] = toHalf(acc[x * 3 + 2] / n); out[p + 3] = ONE;
+    }
+  }
+  return { width: ow, height: oh, half: out };
+}
+
+// half -> float for every 16-bit pattern
+let H2F;
+export const halfToFloat = () => H2F ??= Float32Array.from({ length: 65536 }, (_, x) => {
+  const s = x & 0x8000 ? -1 : 1, e = (x >> 10) & 31, m = x & 1023;
+  if (e === 0) return s * m / 1024 / 16384;
+  if (e === 31) return s * 65504;
+  return s * Math.pow(2, e - 15) * (1 + m / 1024);
+});
+
+// The scanner's metering, as M-Film's darkroom does it (stage_key): the log-average
+// luminance, every fourth pixel each way, brought to 0.11. Returns stops.
+export function meterEV(img) {
+  const h2f = halfToFloat(), d = img.half;
+  let sum = 0, n = 0;
+  for (let y = 0; y < img.height; y += 4) for (let x = 0; x < img.width; x += 4) {
+    const p = (y * img.width + x) * 4;
+    const l = Math.min(1, 0.2126 * h2f[d[p]] + 0.7152 * h2f[d[p + 1]] + 0.0722 * h2f[d[p + 2]]);
+    sum += Math.log(l + 1e-4); n++;
+  }
+  const key = Math.exp(sum / Math.max(1, n));
+  return Math.max(-2, Math.min(3.5, Math.log2(0.11 / key)));
+}
+
+const RAW_SETTINGS = {
+  outputBps: 16, gamm: [1, 1], noAutoBright: true, useCameraWb: true, outputColor: 1, highlight: 0, userFlip: -1,
+};
+
+function metaOf(m) {
+  const lens = m?.lens;
+  return {
+    make: m?.camera_make || '', model: m?.camera_model || '',
+    lens: (lens?.Lens || lens?.makernotes?.Lens || '').trim(), lensMake: lens?.LensMake || '',
+    focal: m?.focal_len || 0, aperture: m?.aperture || 0, iso: m?.iso_speed || 0, shutter: m?.shutter || 0,
+    focal35: lens?.FocalLengthIn35mmFormat || lens?.makernotes?.FocalLengthIn35mmFormat || 0,
+    time: m?.timestamp instanceof Date && !isNaN(m.timestamp) ? m.timestamp.toISOString() : null,
+  };
+}
+
+// RAW: preview (half size, quick) or full (demosaiced at full resolution)
+export async function decodeRaw(file, { full = false, maxLong = 2048 } = {}) {
+  const lr = new LibRaw();
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    await lr.open(bytes, { ...RAW_SETTINGS, halfSize: !full, userQual: full ? 3 : 0 });
+    const meta = await lr.metadata(true);
+    const img = await lr.imageData();
+    if (!img?.data) throw new Error('LibRaw could not decode this file.');
+    const scale = full ? 1 : 2;
+    const packed = pack(img.data, img.width, img.height, img.colors, maxLong, half16());
+    const out = { ...packed, raw: true, fullW: img.width * scale, fullH: img.height * scale, meta: metaOf(meta), flip: meta?.flip || 0 };
+    out.baseEV = meterEV(out);
+    return out;
+  } finally {
+    lr.dispose();
+  }
+}
+
+export async function decodeBitmap(file, { maxLong = 2048 } = {}) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const f = Math.min(1, maxLong / Math.max(bmp.width, bmp.height));
+  const w = Math.max(1, Math.round(bmp.width * f)), h = Math.max(1, Math.round(bmp.height * f));
+  const c = new OffscreenCanvas(w, h);
+  const ctx = c.getContext('2d', { colorSpace: 'srgb' });
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bmp, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h).data;
+  const fullW = bmp.width, fullH = bmp.height;
+  bmp.close();
+  return { ...pack(data, w, h, 4, maxLong, half8()), raw: false, fullW, fullH, meta: {}, baseEV: 0 };
+}
+
+export const decode = (file, opts) => (isRaw(file) ? decodeRaw(file, opts) : decodeBitmap(file, opts));
+
+// A small picture for the library strip: the RAW's embedded JPEG when it has one
+export async function thumbnail(file, size = 240) {
+  let blob = file, flip = 0;
+  if (isRaw(file)) {
+    const lr = new LibRaw();
+    try {
+      await lr.open(new Uint8Array(await file.arrayBuffer()), { ...RAW_SETTINGS, halfSize: true, userQual: 0 });
+      flip = (await lr.metadata())?.flip || 0;
+      const t = await lr.thumbnailData();
+      if (t?.format === 'jpeg') blob = new Blob([t.data], { type: 'image/jpeg' });
+      else blob = null;
+    } catch { blob = null; } finally { lr.dispose(); }
+    if (!blob) return null;
+  }
+  try {
+    const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+    const f = size / Math.max(bmp.width, bmp.height);
+    const w = Math.round(bmp.width * f), h = Math.round(bmp.height * f);
+    const turn = flip === 6 ? 1 : flip === 5 ? -1 : flip === 3 ? 2 : 0;   // LibRaw's flip: 6 = 90 CW, 5 = 90 CCW, 3 = 180
+    const c = document.createElement('canvas');
+    c.width = turn % 2 ? h : w; c.height = turn % 2 ? w : h;
+    const ctx = c.getContext('2d');
+    ctx.translate(c.width / 2, c.height / 2);
+    ctx.rotate(turn * Math.PI / 2);
+    ctx.drawImage(bmp, -w / 2, -h / 2, w, h);
+    bmp.close();
+    return c;
+  } catch { return null; }
+}

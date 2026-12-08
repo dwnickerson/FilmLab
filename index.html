@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Filmlab</title>
+<meta name="description" content="A simple, private photo editor with 68 film looks. RAW and JPEG. Runs in your browser; nothing is uploaded.">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand">Filmlab</div>
+  <label class="btn primary" title="Open RAW or JPEG files">
+    <input id="open" type="file" multiple hidden>
+    Open photos
+  </label>
+  <div class="spacer"></div>
+  <button class="btn" id="undo" title="Undo (Ctrl+Z)" disabled>Undo</button>
+  <button class="btn" id="redo" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+  <button class="btn" id="before" title="Hold to see the original (or hold \)" disabled>Before</button>
+  <button class="btn primary" id="export" disabled>Export</button>
+</header>
+
+<main>
+  <section id="viewer">
+    <canvas id="canvas"></canvas>
+    <div id="empty">
+      <h1>Drop photos here</h1>
+      <p>RAW (Canon, Nikon, Sony, Fujifilm, DNG and more) or JPEG.<br>
+        Everything happens on this device. Nothing is uploaded.</p>
+      <label class="btn primary big"><input id="open2" type="file" multiple hidden>Open photos</label>
+    </div>
+    <div id="busy" hidden><div class="spinner"></div><span id="busytext">Opening…</span></div>
+    <div id="info"></div>
+  </section>
+
+  <aside id="panel" class="disabled">
+    <button id="auto" class="btn auto">Auto</button>
+    <nav class="tabs">
+      <button data-tab="film" class="on">Film</button>
+      <button data-tab="light">Light</button>
+      <button data-tab="color">Color</button>
+      <button data-tab="lens">Lens</button>
+      <button data-tab="crop">Crop</button>
+    </nav>
+
+    <div class="tab on" id="tab-film">
+      <div class="sliders" data-group="film"></div>
+      <div class="chips" id="filmkinds"></div>
+      <div id="films"></div>
+      <p class="note">Film looks from <a href="https://github.com/HNGSeries/mfilm-canon-film-simulation" target="_blank" rel="noopener">M-Film</a>:
+        Pat David's tables and spektrafilm (CC BY-SA 4.0). Looks in the style of each film, not measured.</p>
+    </div>
+    <div class="tab" id="tab-light"><div class="sliders" data-group="light"></div></div>
+    <div class="tab" id="tab-color">
+      <div class="sliders" data-group="color"></div>
+      <button class="btn small" id="autowb">Auto white balance</button>
+    </div>
+    <div class="tab" id="tab-lens">
+      <label class="toggle"><input type="checkbox" id="lensAuto" checked> Automatic lens correction</label>
+      <p class="note" id="lensinfo">Open a RAW file to look up its lens.</p>
+      <div class="sliders" data-group="lens"></div>
+    </div>
+    <div class="tab" id="tab-crop">
+      <div class="chips" id="aspects"></div>
+      <div class="row">
+        <button class="btn small" id="rotl" title="Rotate left">⟲ Rotate</button>
+        <button class="btn small" id="rotr" title="Rotate right">⟳ Rotate</button>
+        <button class="btn small" id="flip">Flip</button>
+      </div>
+      <div class="sliders" data-group="crop"></div>
+    </div>
+
+    <div class="row foot">
+      <button class="btn small" id="copy" title="Copy this photo's edits">Copy edits</button>
+      <button class="btn small" id="paste" title="Paste edits onto the selected photos" disabled>Paste</button>
+      <button class="btn small" id="reset">Reset</button>
+    </div>
+  </aside>
+</main>
+
+<footer id="library" hidden>
+  <div class="libbar">
+    <label class="toggle"><input type="checkbox" id="selall"> All</label>
+    <span id="selcount"></span>
+    <button class="btn small" id="autosel">Auto selected</button>
+    <button class="btn small" id="pastesel" disabled>Paste to selected</button>
+    <button class="btn small" id="exportsel">Export selected</button>
+    <button class="btn small" id="removesel">Remove</button>
+  </div>
+  <div id="strip"></div>
+</footer>
+
+<dialog id="exportdlg">
+  <form method="dialog">
+    <h2>Export <span id="exportn"></span></h2>
+    <label>Size
+      <select id="exsize">
+        <option value="0">Full size</option>
+        <option value="4096">4096 px long side</option>
+        <option value="2048">2048 px long side (sharing)</option>
+      </select>
+    </label>
+    <label>JPEG quality <output id="exqout">92</output>
+      <input type="range" id="exq" min="60" max="100" value="92">
+    </label>
+    <progress id="exprog" value="0" max="1" hidden></progress>
+    <p class="note" id="exnote"></p>
+    <div class="row">
+      <button class="btn" value="cancel" id="excancel">Cancel</button>
+      <button class="btn primary" id="exgo" value="go">Export</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" hidden></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

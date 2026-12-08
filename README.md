@@ -1,0 +1,70 @@
+# Filmlab
+
+A simple photo editor that runs in your web browser. It edits RAW and JPEG files and comes with 68 film looks.
+
+- **Private:** photos are decoded and developed on your own device. Nothing is uploaded.
+- **Non-destructive:** your originals are only ever read. Edits are slider values, remembered in this browser (IndexedDB) and re-applied when you open the same file again. Export writes a new JPEG.
+- **RAW + JPEG:** Canon, Nikon, Sony, Fujifilm (incl. X-Trans), Olympus, Panasonic, Pentax, DNG (phones) and more, via LibRaw. JPEG/PNG/WebP via the browser.
+- **Auto:** one button sets exposure, highlights, shadows, contrast, whites, blacks, vibrance and lens correction. There is a separate **Auto white balance** button.
+- **Lens correction:** automatic, from the Lensfun database (distortion, vignetting, color fringing) for about 1,500 lenses, plus manual sliders.
+- **Batch:** open many photos, copy one photo's edits and paste them onto the selected ones, run Auto on all of them, and export them together as a .zip.
+- Crop to an aspect ratio (3:2, 4:3, 1:1, 4:5, 16:9…), rotate, flip, straighten. Undo/redo. Hold **Before** (or `\`) to compare.
+
+## Run it
+
+It is a static website with no build step. Browsers won't run it from `file://`, so serve the folder:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000. To use it on your phone too, host the folder on any static host, for example GitHub Pages (Settings → Pages → deploy from branch).
+
+You need a browser with WebGL2: any current Chrome, Edge, Firefox or Safari (desktop, iOS 15+, Android).
+
+## How a photo is developed
+
+All on the GPU (WebGL2), in `js/shaders.js`:
+
+1. Crop, rotation and straightening, then lens correction (Lensfun's distortion, TCA and vignetting models).
+2. White balance, then exposure. RAWs are first metered to a key of 0.11, as M-Film's darkroom does.
+3. Highlights, shadows, contrast, whites and blacks, in stops around mid grey, partly local, so shadows open up without flattening the picture.
+4. Vibrance and saturation.
+5. The film: halation (glow around bright light), Cineon log code, then the film's 33×33×33 color table with tetrahedral interpolation, then grain. This follows M-Film's documented pipeline (`ml-dev/DEVELOPING.md`). With no film, a Canon-Standard-like tone curve is used for RAWs, and the plain sRGB curve for JPEGs.
+
+## Where the parts come from
+
+Very little here is new; the work is in putting existing open pieces together:
+
+| Part | From | License |
+|---|---|---|
+| 68 film color tables + per-film grain/halation settings | [M-Film](https://github.com/HNGSeries/mfilm-canon-film-simulation), built with its own `make out/tables/TABLES.txt` | 53 adapted from Pat David's film emulation tables ([patdavid.net](https://patdavid.net)), 9 derived from [spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato: **CC BY-SA 4.0**. 6 from M-Film's own model: GPL-2.0 |
+| Film pipeline (halation, Cineon, LUT, grain, photo curve) | M-Film's `DEVELOPING.md` and `lut.py` | GPL-2.0 |
+| RAW decoding | [LibRaw](https://www.libraw.org) via [LibRaw-Wasm](https://github.com/ybouane/LibRaw-Wasm) (`vendor/libraw`) | LibRaw: LGPL-2.1 / CDDL-1.0; wrapper: ISC |
+| Lens profiles | [Lensfun](https://github.com/lensfun/lensfun) database (`data/lensfun.json`) | CC BY-SA 3.0 |
+| Zip files | [fflate](https://github.com/101arrowz/fflate) (`vendor/fflate`) | MIT |
+
+The film looks are *in the style of* each film, made by eye. They are not measurements of real film. Film names are descriptive only; this project is not affiliated with Kodak, Fujifilm, Ilford, Agfa, CineStill or others.
+
+Filmlab's own code is GPL-2.0-or-later, the same as M-Film, whose pipeline it follows. The film tables and lens data keep their CC BY-SA licenses: if you share changed versions of them, credit the authors above and share under the same license.
+
+## Rebuilding the data
+
+```bash
+git clone https://github.com/HNGSeries/mfilm-canon-film-simulation
+git clone https://github.com/YahiaAngelo/Film-Luts    # M-Film pins commit af957b6
+(cd mfilm-canon-film-simulation/ml-dev/films && python3 getluts.py --from ../../../Film-Luts)
+make -C mfilm-canon-film-simulation/ml-dev/filmos/sim out/tables/TABLES.txt
+python3 tools/build_films.py mfilm-canon-film-simulation
+
+git clone --depth 1 https://github.com/lensfun/lensfun
+python3 tools/build_lensfun.py lensfun
+```
+
+## Known limits
+
+- Exported JPEGs carry no EXIF metadata (camera, date, GPS) yet.
+- Phones have little memory for big RAWs, so on touch devices export defaults to 4096 px. Full size may fail on 40+ MP files.
+- The preview is fitted to the screen, with no 100% zoom yet.
+- Colors match M-Film's in-camera darkroom closely (same tables, same metering) but not pixel for pixel. Its RAW decoding differs slightly from LibRaw's.
+- Lens profiles are matched by name and focal length. A lens Lensfun doesn't know gets manual sliders only. JPEGs already have the camera's corrections applied.
