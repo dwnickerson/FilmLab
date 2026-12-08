@@ -29,7 +29,7 @@ You need a browser with WebGL2: any current Chrome, Edge, Firefox or Safari (des
 All on the GPU (WebGL2), in `js/shaders.js`:
 
 1. Crop, rotation and straightening, then lens correction (Lensfun's distortion, TCA and vignetting models).
-2. White balance, then exposure. RAWs are first metered to a key of 0.11, as M-Film's darkroom does.
+2. White balance, then exposure. RAWs are first metered to a key of 0.11, as M-Film's darkroom does, but a dark scene is lifted by at most 1.25 stops, so night shots stay night shots (Auto lifts them a little more).
 3. Highlights, shadows, contrast, whites and blacks, in stops around mid grey, partly local, so shadows open up without flattening the picture.
 4. Vibrance and saturation.
 5. The film: halation (glow around bright light), Cineon log code, then the film's 33×33×33 color table with tetrahedral interpolation, then grain. This follows M-Film's documented pipeline (`ml-dev/DEVELOPING.md`). With no film, a Canon-Standard-like tone curve is used for RAWs, and the plain sRGB curve for JPEGs.
@@ -71,5 +71,5 @@ python3 tools/build_lensfun.py lensfun
 - Exported JPEGs carry no EXIF metadata (camera, date, GPS) yet.
 - Phones have little memory for big RAWs, so on touch devices export defaults to 4096 px. Full size may fail on 40+ MP files.
 - The preview is fitted to the screen, with no 100% zoom yet.
-- Colors match M-Film's in-camera darkroom closely (same tables, same metering) but not pixel for pixel. Its RAW decoding differs slightly from LibRaw's.
+- Colors match M-Film's in-camera darkroom closely (same tables, similar metering) but not pixel for pixel. Its RAW decoding differs slightly from LibRaw's.
 - Lens profiles are matched by name and focal length. A lens Lensfun doesn't know gets manual sliders only. JPEGs already have the camera's corrections applied.

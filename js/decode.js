@@ -85,6 +85,7 @@ export const halfToFloat = () => H2F ??= Float32Array.from({ length: 65536 }, (_
 
 // The scanner's metering, as M-Film's darkroom does it (stage_key): the log-average
 // luminance, every fourth pixel each way, brought to 0.11. Returns stops.
+export const BASE_LIFT = 1.25;   // most a RAW is brightened by default (stops)
 export function meterEV(img) {
   const h2f = halfToFloat(), d = img.half;
   let sum = 0, n = 0;
@@ -94,11 +95,15 @@ export function meterEV(img) {
     sum += Math.log(l + 1e-4); n++;
   }
   const key = Math.exp(sum / Math.max(1, n));
-  return Math.max(-2, Math.min(3.5, Math.log2(0.11 / key)));
+  // Pull bright scenes down freely, but lift dark ones only a little: the camera
+  // already chose the exposure, and a night or low-key shot should stay dark
+  // (darktable trusts the camera the same way). Auto can lift more.
+  return Math.max(-2, Math.min(BASE_LIFT, Math.log2(0.11 / key)));
 }
 
 const RAW_SETTINGS = {
-  outputBps: 16, gamm: [1, 1], noAutoBright: true, useCameraWb: true, outputColor: 1, highlight: 0, userFlip: -1,
+  // gamm must have all 6 entries or LibRaw-Wasm ignores it (and gamma-encodes the output)
+  outputBps: 16, gamm: [1, 1, 0, 0, 0, 0], noAutoBright: 1, useCameraWb: true, outputColor: 1, highlight: 0, userFlip: -1,
 };
 
 function metaOf(m) {

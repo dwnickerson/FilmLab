@@ -357,7 +357,7 @@ function showInfo() {
   if (m.model) { const brand = (m.make || '').split(/[\s,]/)[0]; parts.push(m.model.toLowerCase().startsWith(brand.toLowerCase()) ? m.model : `${brand} ${m.model}`); }
   if (m.lens) parts.push(m.lens);
   if (m.focal) parts.push(`${Math.round(m.focal)} mm`);
-  if (m.aperture) parts.push(`f/${m.aperture}`);
+  if (m.aperture) parts.push(`f/${+m.aperture.toFixed(1)}`);
   if (m.shutter) parts.push(m.shutter >= 1 ? `${m.shutter} s` : `1/${Math.round(1 / m.shutter)} s`);
   if (m.iso) parts.push(`ISO ${m.iso}`);
   $('#info').textContent = parts.join(' · ') || cur.file.name;

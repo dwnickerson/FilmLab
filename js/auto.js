@@ -22,14 +22,14 @@ const round = (v) => Math.round(v * 100) / 100;
 export function autoAdjust(img) {
   const out = {};
   let { L } = samples(img);
-  // exposure: RAWs are already metered to a key of 0.11; nudge for big bright or dark areas
-  let ev = 0;
-  if (!img.raw) {
-    let sum = 0;
-    for (const l of L) sum += Math.log(Math.min(l, 1) + 1e-4);
-    const key = Math.exp(sum / L.length);
-    ev = clamp(Math.log2(0.16 / key) * 0.6, -1.5, 1.5);
-  }
+  // exposure: bright RAWs are already metered to a key of 0.11 and dark ones only
+  // lifted a little (see meterEV), so lift dark scenes part of the rest of the way:
+  // a night shot gets brighter but still reads as night.
+  let sum = 0;
+  for (const l of L) sum += Math.log(Math.min(l, 1) + 1e-4);
+  const key = Math.exp(sum / L.length);
+  let ev = img.raw ? clamp(Math.log2(0.11 / key) * 0.3, 0, 0.75)
+                   : clamp(Math.log2(0.16 / key) * 0.6, -1.5, 1.5);
   const p99 = pct(L, 0.995) * 2 ** ev;
   if (p99 > 6) ev -= Math.min(0.7, (Math.log2(p99) - 2.6) * 0.3);
   out.exposure = round(ev);
