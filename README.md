@@ -66,6 +66,8 @@ python3 tools/build_lensfun.py lensfun
 
 ## Known limits
 
+- **JPEG XL compressed DNGs** (the newest DNG format, used by recent phones and some new cameras) can't be decoded by LibRaw 0.22 yet. Filmlab then opens them with the browser's own RAW support (Safari on Mac and iPhone can read them) or, failing that, the full-size JPEG preview the camera embeds in the file, and tells you which it used.
+
 - Exported JPEGs carry no EXIF metadata (camera, date, GPS) yet.
 - Phones have little memory for big RAWs, so on touch devices export defaults to 4096 px. Full size may fail on 40+ MP files.
 - The preview is fitted to the screen, with no 100% zoom yet.

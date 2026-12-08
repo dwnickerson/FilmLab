@@ -40,7 +40,7 @@ async function developOne(R, item, { maxLong, quality }) {
   let img;
   if (isRaw(item.file)) {
     // for a smaller export the quick half-size decode has pixels enough
-    const half = Number.isFinite(maxLong) && maxLong * 1.15 <= Math.max(item.img.fullW, item.img.fullH) / 2;
+    const half = !item.img.fallback && Number.isFinite(maxLong) && maxLong * 1.15 <= Math.max(item.img.fullW, item.img.fullH) / 2;
     img = await decodeRaw(item.file, { full: !half, maxLong: Math.min(limit, half ? limit : Infinity) });
   } else {
     img = await decodeBitmap(item.file, { maxLong: limit });

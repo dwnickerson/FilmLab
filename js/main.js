@@ -343,6 +343,7 @@ async function select(item) {
   $('#panel').classList.remove('disabled');
   for (const b of ['#before', '#export']) $(b).disabled = false;
   showInfo();
+  if (item.img.fallback && !item.warned) { item.warned = true; toast(item.img.fallback, 9000); }
   syncUi();
   updateUndo();
   requestRender();
@@ -353,7 +354,7 @@ async function select(item) {
 function showInfo() {
   const m = cur.img.meta || {};
   const parts = [];
-  if (m.model) parts.push(m.model.startsWith(m.make) ? m.model : `${m.make} ${m.model}`);
+  if (m.model) { const brand = (m.make || '').split(/[\s,]/)[0]; parts.push(m.model.toLowerCase().startsWith(brand.toLowerCase()) ? m.model : `${brand} ${m.model}`); }
   if (m.lens) parts.push(m.lens);
   if (m.focal) parts.push(`${Math.round(m.focal)} mm`);
   if (m.aperture) parts.push(`f/${m.aperture}`);

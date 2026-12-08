@@ -2,6 +2,7 @@
 // else through the browser. Out comes scene-linear sRGB/Rec.709 light as
 // RGBA half floats, 1.0 = the camera's white.
 import LibRaw from '../vendor/libraw/index.js';
+import { inspectTiff } from './tiff.js';
 
 export const RAW_EXT = new Set(['cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'raf', 'dng', 'orf', 'rw2', 'pef', 'srw',
   'x3f', '3fr', 'fff', 'iiq', 'mos', 'mrw', 'erf', 'kdc', 'dcr', 'raw', 'rwl', 'gpr']);
@@ -112,14 +113,13 @@ function metaOf(m) {
 }
 
 // RAW: preview (half size, quick) or full (demosaiced at full resolution)
-export async function decodeRaw(file, { full = false, maxLong = 2048 } = {}) {
+async function libraw(file, bytes, { full, maxLong }) {
   const lr = new LibRaw();
   try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
     await lr.open(bytes, { ...RAW_SETTINGS, halfSize: !full, userQual: full ? 3 : 0 });
     const meta = await lr.metadata(true);
     const img = await lr.imageData();
-    if (!img?.data) throw new Error('LibRaw could not decode this file.');
+    if (!img?.data || !img.width) throw new Error('LibRaw could not decode the picture data');
     const scale = full ? 1 : 2;
     const packed = pack(img.data, img.width, img.height, img.colors, maxLong, half16());
     const out = { ...packed, raw: true, fullW: img.width * scale, fullH: img.height * scale, meta: metaOf(meta), flip: meta?.flip || 0 };
@@ -128,6 +128,40 @@ export async function decodeRaw(file, { full = false, maxLong = 2048 } = {}) {
   } finally {
     lr.dispose();
   }
+}
+
+// RAW: preview (half size, quick) or full (demosaiced at full resolution).
+// When LibRaw can't decode a file (e.g. a JPEG XL compressed DNG, which LibRaw 0.22
+// has no decoder for), fall back to the browser's own RAW support (Safari reads DNG),
+// then to the full-size JPEG the camera embeds in the file. Those are 8-bit and
+// already developed, so the result says so (fallback).
+export async function decodeRaw(file, { full = false, maxLong = 2048 } = {}) {
+  const buf = await file.arrayBuffer();
+  let why;
+  try {
+    return await libraw(file, new Uint8Array(buf.slice(0)), { full, maxLong });
+  } catch (e) {
+    why = e.message;
+  }
+  const info = (() => { try { return inspectTiff(buf); } catch { return null; } })();
+  const cause = info?.compression === 52546
+    ? 'it is compressed with JPEG XL, which the RAW decoder (LibRaw) cannot read yet'
+    : `the RAW decoder could not read it (${why}${info?.compressionName ? `; raw data: ${info.compressionName}` : ''})`;
+  const meta = { make: info?.make || '', model: info?.model || '' };
+  // 1. the browser itself (Safari/macOS/iOS decode DNG and many RAWs through the system)
+  try {
+    const img = await decodeBitmap(file, { maxLong });
+    if (img.width > 64) return { ...img, meta, fallback: `Opened with your browser's own RAW support, because ${cause}. Edits work, with less highlight headroom than a true RAW.` };
+  } catch { /* not supported here */ }
+  // 2. the camera's embedded full-size JPEG
+  if (info?.preview) {
+    const blob = new Blob([buf.slice(info.preview.offset, info.preview.offset + info.preview.length)], { type: 'image/jpeg' });
+    try {
+      const img = await decodeBitmap(blob, { maxLong });
+      return { ...img, meta, fallback: `Editing the camera's embedded preview (${img.fullW} × ${img.fullH}, JPEG), because ${cause}.` };
+    } catch { /* fall through */ }
+  }
+  throw new Error(cause.charAt(0).toUpperCase() + cause.slice(1) + ', and the file has no usable preview.');
 }
 
 export async function decodeBitmap(file, { maxLong = 2048 } = {}) {
