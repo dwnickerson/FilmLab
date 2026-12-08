@@ -1,0 +1,3 @@
+libraw.wasm / libraw.js / worker.js / index.js: LibRaw-Wasm 1.6.0 (https://github.com/ybouane/LibRaw-Wasm),
+ISC license, unchanged from the npm package. It contains LibRaw (https://www.libraw.org), used under
+the GNU LGPL 2.1 (or CDDL 1.0), and Little CMS (MIT). LibRaw's source: https://github.com/LibRaw/LibRaw
