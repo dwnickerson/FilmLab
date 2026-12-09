@@ -153,6 +153,10 @@ uniform vec2 uOutSize;
 uniform float uMonoGrain;
 uniform float uFilmVig;
 uniform int uNeutral;      // 1: before/after "before"
+uniform int uMixOn;        // colour mixer: hue, saturation, luminance per colour band
+uniform vec3 uMix[8];
+uniform int uCurveOn;      // tone curve, 33 samples over 0..1 of the display value
+uniform float uCurve[33];
 uniform int uOutside;      // outside the picture (uv beyond 0..1): 0 draw, 1 background, 2 dim (crop view)
 uniform vec3 uBg;
 uniform int uClipWarn;     // 1: show clipped highlights red, crushed shadows blue
@@ -269,6 +273,55 @@ vec3 tempGains(float t) {
   return g / dot(g, vec3(0.2126729, 0.7151522, 0.0721750));
 }
 
+// --- colour mixer, in OKLab (Björn Ottosson, public domain matrices) ---
+vec3 toOklab(vec3 c) {
+  vec3 lms = vec3(dot(c, vec3(0.4122214708, 0.5363325363, 0.0514459929)),
+                  dot(c, vec3(0.2119034982, 0.6806995451, 0.1073969566)),
+                  dot(c, vec3(0.0883024619, 0.2817188376, 0.6299787005)));
+  lms = sign(lms) * pow(abs(lms), vec3(1.0 / 3.0));
+  return vec3(dot(lms, vec3(0.2104542553, 0.7936177850, -0.0040720468)),
+              dot(lms, vec3(1.9779984951, -2.4285922050, 0.4505937099)),
+              dot(lms, vec3(0.0259040371, 0.7827717662, -0.8086757660)));
+}
+vec3 fromOklab(vec3 o) {
+  vec3 lms = vec3(o.x + 0.3963377774 * o.y + 0.2158037573 * o.z,
+                  o.x - 0.1055613458 * o.y - 0.0638541728 * o.z,
+                  o.x - 0.0894841775 * o.y - 1.2914855480 * o.z);
+  lms = lms * lms * lms;
+  return vec3(dot(lms, vec3(4.0767416621, -3.3077115913, 0.2309699292)),
+              dot(lms, vec3(-1.2684380046, 2.6097574011, -0.3413193965)),
+              dot(lms, vec3(-0.0044196086, -0.7034186147, 1.7076549330)));
+}
+// band centres (OKLCh hue, degrees): red, orange, yellow, green, aqua, blue, purple, magenta
+const float BAND[8] = float[8](25.0, 55.0, 100.0, 140.0, 195.0, 255.0, 295.0, 335.0);
+vec3 mixer(vec3 c) {
+  vec3 o = toOklab(c);
+  float C = length(o.yz);
+  if (C < 1e-5) return c;
+  float h = degrees(atan(o.z, o.y));
+  if (h < 0.0) h += 360.0;
+  // linear between the neighbouring band centres, round the circle
+  int j = 7;
+  for (int i = 0; i < 8; i++) if (h >= BAND[i]) j = i;
+  int k = (j + 1) % 8;
+  float a = BAND[j], b = BAND[k];
+  if (b <= a) b += 360.0;
+  float hh = h < a ? h + 360.0 : h;
+  float t = clamp((hh - a) / (b - a), 0.0, 1.0);
+  t = t * t * (3.0 - 2.0 * t);
+  vec3 adj = mix(uMix[j], uMix[k], t);
+  float w = smoothstep(0.01, 0.08, C);          // greys stay as they are
+  h = radians(h + adj.x * 30.0 * w);
+  C *= max(1.0 + adj.y * w, 0.0);
+  o.x *= 1.0 + adj.z * 0.3 * w;
+  return max(fromOklab(vec3(o.x, C * cos(h), C * sin(h))), 0.0);
+}
+float curve(float v) {
+  float x = clamp(v, 0.0, 1.0) * 32.0;
+  int i = min(int(x), 31);
+  return mix(uCurve[i], uCurve[i + 1], x - float(i));
+}
+
 void main() {
   bool outside = any(lessThan(vUv, vec2(0.0))) || any(greaterThan(vUv, vec2(1.0)));
   if (outside && uOutside == 1) { oColor = vec4(uBg, 1.0); return; }
@@ -306,6 +359,8 @@ void main() {
   float satNow = mx > 0.0 ? (mx - mn) / mx : 0.0;
   c = max(vec3(Y) + (c - Y) * max(1.0 + uSat + loc.w, 0.0) * (1.0 + uVib * (1.0 - satNow)), 0.0);
 
+  if (uMixOn == 1) c = mixer(c);
+
   vec3 base = baseCurve(c);
   vec3 outc = base;
   if (uFilm >= 0) {
@@ -320,6 +375,8 @@ void main() {
     vec3 film = lut(code);
     outc = mix(base, film, uStrength);
   }
+
+  if (uCurveOn == 1) outc = vec3(curve(outc.r), curve(outc.g), curve(outc.b));
 
   if (uGrain > 0.0) {
     vec3 n = texture(uNoise, vUv * uOutSize * uGrainScale).rgb * 2.0 - 1.0;

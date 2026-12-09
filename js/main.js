@@ -1,11 +1,11 @@
-import { Renderer, DEFAULTS } from './renderer.js';
+import { Renderer, DEFAULTS, BANDS, curveSamples } from './renderer.js';
 import { decode, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
 import { lensProfile, NO_LENS } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
 import { geometry, outputSize, ASPECTS } from './geometry.js';
-import { loadEdit, saveEdit, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating } from './store.js';
+import { loadEdit, saveEdit, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, dumpAll, restoreAll } from './store.js';
 import { readLutFile } from './customlut.js';
-import { exportItems } from './export.js';
+import { exportItems, download } from './export.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#canvas');
@@ -124,7 +124,10 @@ function toggleFav(key) {
   store('favs', [...favs]);
   filmTiles.get(key)?.btn.classList.toggle('fav', favs.has(key));
   showKinds();
+  syncUi();
+  toast(favs.has(key) ? 'Added to ★ Favorites.' : 'Removed from Favorites.', 2000);
 }
+$('#favbtn').onclick = () => { if (cur?.settings.film) toggleFav(cur.settings.film); };
 let presets = keep('presets', []);
 const PRESET_SKIP = new Set(['auto', 'masks', 'rotate', 'flip', 'straighten', 'aspect', 'cropX', 'cropY']);
 function buildPresets() {
@@ -245,12 +248,17 @@ function syncUi() {
   for (const [key, t] of filmTiles) t.btn.classList.toggle('on', (s.film || '') === key);
   for (const k of ['strength', 'grain', 'halation']) sliderEls[k].el.hidden = !s.film;
   $('#removelut').hidden = !s.film?.startsWith('custom-');
+  $('#favbtn').hidden = !s.film;
+  $('#favbtn').textContent = favs.has(s.film) ? '★ In favorites (tap to remove)' : '☆ Add to favorites';
+  $('#favbtn').classList.toggle('on', favs.has(s.film));
   $('#aspects').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.aspect === s.aspect));
   $('#flip').classList.toggle('on', !!s.flip);
   $('#lensAuto').checked = s.lensAuto;
   $('#recover').checked = !!s.recover;
   $('#recoverrow').hidden = !cur.img?.raw;
   syncMasks();
+  drawCurve();
+  syncMix();
   $('#auto').classList.toggle('on', !!s.auto);
   $('#auto').setAttribute('aria-pressed', String(!!s.auto));
   $('#auto').textContent = s.auto ? 'Auto ✓' : 'Auto';
@@ -398,6 +406,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   const [x, y] = pos(e);
+  if (picking) { pickWhite(x, y); pointers.delete(e.pointerId); return; }
   if (cropMode()) drag = { crop: true, x, y, cx: st().cropX || 0, cy: st().cropY || 0 };
   else if (activeTab() === 'local' && maskPointerDown(x, y)) drag = { mask: true };
   else if (shown.zoomed) drag = { pan: true, x, y, cx: view.cx, cy: view.cy };
@@ -445,7 +454,7 @@ canvas.addEventListener('wheel', (e) => {
 function hoverCursor(e) {
   if (!shown) return;
   const [x, y] = pos(e);
-  canvas.style.cursor = cropMode() ? 'move' : activeTab() === 'local' && maskHit(x, y) ? 'move' : shown.zoomed ? 'grab' : 'zoom-in';
+  canvas.style.cursor = picking ? 'crosshair' : cropMode() ? 'move' : activeTab() === 'local' && maskHit(x, y) ? 'move' : shown.zoomed ? 'grab' : 'zoom-in';
 }
 
 // highlight recovery changes how the RAW is decoded: decode the preview again
@@ -979,27 +988,53 @@ let exportList = [];
 $('#exq').oninput = () => ($('#exqout').textContent = $('#exq').value);
 // phones and tablets: default to a size that fits in their memory
 if (matchMedia('(pointer: coarse)').matches) $('#exsize').value = '4096';
+// phones: send the photos to the share sheet (Photos, Messages, apps) instead of downloading
+const probe = new File([new Uint8Array(1)], 'x.jpg', { type: 'image/jpeg' });
+const canShare = !!navigator.canShare?.({ files: [probe] });
+if (canShare) {
+  $('#exdestrow').hidden = false;
+  $('#exdest').value = keep('exdest', matchMedia('(pointer: coarse)').matches ? 'share' : 'download');
+  $('#exdest').onchange = () => store('exdest', $('#exdest').value);
+}
+let shareFiles = null;
+async function shareNow() {
+  try { await navigator.share({ files: shareFiles }); dlg.close(); }
+  catch (err) { if (err.name !== 'AbortError') { $('#exnote').textContent = 'Could not share (' + err.message + '). Downloading instead.'; for (const f of shareFiles) download(f, f.name); } }
+}
 function openExport(list) {
   exportList = list;
   $('#exportn').textContent = list.length > 1 ? `${list.length} photos` : list[0].file.name;
   $('#exnote').textContent = list.length > 1 ? 'They are saved together in one .zip file.' : '';
   $('#exprog').hidden = true;
   $('#exgo').disabled = false;
+  $('#exgo').textContent = 'Export';
+  shareFiles = null;
   dlg.showModal();
 }
 $('#export').onclick = () => cur && openExport([cur]);
 $('#exportsel').onclick = () => openExport(items.filter((i) => i.selected));
 $('#exgo').onclick = async (e) => {
   e.preventDefault();
+  if (shareFiles) { shareNow(); return; }
+  const share = canShare && $('#exdest').value === 'share';
   $('#exgo').disabled = true;
   const prog = $('#exprog'); prog.hidden = false; prog.value = 0;
   try {
-    await exportItems(R, exportList, {
+    const files = await exportItems(R, exportList, {
       maxLong: parseInt($('#exsize').value, 10) || Infinity,
       quality: parseInt($('#exq').value, 10) / 100,
       progress: (f, text) => { prog.value = f; $('#exnote').textContent = text; },
       ensurePreview,
+      share,
     });
+    if (files) {
+      // the browser only opens the share sheet straight after a tap, so ask for one
+      shareFiles = files;
+      $('#exnote').textContent = files.length > 1 ? `${files.length} photos ready.` : 'Ready.';
+      $('#exgo').textContent = files.length > 1 ? `Share ${files.length} photos` : 'Share';
+      $('#exgo').disabled = false;
+      return;
+    }
     dlg.close();
     toast('Exported. Your originals are untouched.');
   } catch (err) {
@@ -1010,8 +1045,225 @@ $('#exgo').onclick = async (e) => {
   }
 };
 
+// ------------------------------------------------------------------ white balance picker
+let picking = false;
+$('#pickwb').onclick = () => {
+  if (!cur) return;
+  picking = !picking;
+  $('#pickwb').classList.toggle('on', picking);
+  canvas.style.cursor = picking ? 'crosshair' : '';
+  if (picking) toast('Tap something in the photo that should be white or grey.');
+};
+function pickWhite(x, y) {
+  picking = false;
+  $('#pickwb').classList.remove('on');
+  canvas.style.cursor = '';
+  const img = cur.img, g = geometry(st(), img.width, img.height);
+  const [cx, cy] = uvToC(...toUv(x, y));
+  const u = cx / (2 * g.srcHalf[0]) + 0.5, v = cy / (2 * g.srcHalf[1]) + 0.5;
+  if (u < 0 || u > 1 || v < 0 || v > 1) return;
+  // average a small patch of the photo as decoded (before white balance)
+  const h2f = halfTable(), px = Math.round(u * (img.width - 1)), py = Math.round(v * (img.height - 1));
+  const r = Math.max(2, Math.round(Math.min(img.width, img.height) / 300));
+  let R0 = 0, G0 = 0, B0 = 0, n = 0, hot = 0;
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    const X = Math.min(img.width - 1, Math.max(0, px + i)), Y = Math.min(img.height - 1, Math.max(0, py + j));
+    const p = (Y * img.width + X) * 4, a = h2f[img.half[p]], b = h2f[img.half[p + 1]], c = h2f[img.half[p + 2]];
+    if (Math.max(a, b, c) >= 0.98) { hot++; continue; }
+    R0 += a; G0 += b; B0 += c; n++;
+  }
+  if (n < 3 || hot > n) { toast('That spot is blown out. Pick something light, but not pure white.'); return; }
+  if (Math.min(R0, G0, B0) / n < 1e-4) { toast('That spot is too dark. Pick something light grey or white.'); return; }
+  const lr = Math.log2(R0), lg = Math.log2(G0), lb = Math.log2(B0);
+  const t = (lb - lr) / 1.2, k = (lg - lr - 0.6 * t) / 0.4;
+  const clampR = (q) => Math.round(Math.max(-1, Math.min(1, q)) * 100) / 100;
+  if (Math.abs(t) > 1.02 || Math.abs(k) > 1.02) toast('That spot is strongly colored, so the correction is as far as the sliders go.');
+  set({ temp: clampR(t), tint: clampR(k) });
+}
+let h2fTable = null;
+function halfTable() {
+  if (h2fTable) return h2fTable;
+  h2fTable = new Float32Array(65536);
+  for (let i = 0; i < 65536; i++) {
+    const e = (i >> 10) & 31, m = i & 1023, sg = i >> 15 ? -1 : 1;
+    h2fTable[i] = sg * (e === 0 ? m * 2 ** -24 : e === 31 ? (m ? NaN : Infinity) : (1 + m / 1024) * 2 ** (e - 15));
+  }
+  return h2fTable;
+}
+
+// ------------------------------------------------------------------ tone curve
+const curveEl = $('#curve');
+const CURVE0 = [[0, 0], [1, 1]];
+const curvePts = () => (st().curve || CURVE0).map((p) => [...p]);
+let curveDrag = null;
+const CPAD = 10;
+function curveXY(e) {
+  const r = curveEl.getBoundingClientRect(), w = r.width - 2 * CPAD, h = r.height - 2 * CPAD;
+  return [(e.clientX - r.left - CPAD) / w, 1 - (e.clientY - r.top - CPAD) / h, w, h];
+}
+function drawCurve() {
+  const dpr = devicePixelRatio || 1, W = curveEl.clientWidth, H = curveEl.clientHeight;
+  if (!W) return;
+  if (curveEl.width !== Math.round(W * dpr)) { curveEl.width = Math.round(W * dpr); curveEl.height = Math.round(H * dpr); }
+  const c = curveEl.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, W, H);
+  const w = W - 2 * CPAD, h = H - 2 * CPAD, X = (x) => CPAD + x * w, Y = (y) => CPAD + (1 - y) * h;
+  c.fillStyle = '#151515'; c.fillRect(CPAD, CPAD, w, h);
+  c.strokeStyle = '#2c2c2c'; c.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(X(i / 4), Y(0)); c.lineTo(X(i / 4), Y(1)); c.moveTo(X(0), Y(i / 4)); c.lineTo(X(1), Y(i / 4)); c.stroke(); }
+  c.strokeStyle = '#3a3a3a'; c.beginPath(); c.moveTo(X(0), Y(0)); c.lineTo(X(1), Y(1)); c.stroke();
+  if (!cur) return;
+  const pts = curvePts(), ys = curveSamples(pts, 129);
+  c.strokeStyle = '#e8e6e3'; c.lineWidth = 2; c.beginPath();
+  ys.forEach((y, i) => (i ? c.lineTo : c.moveTo).call(c, X(i / 128), Y(y)));
+  c.stroke();
+  for (const [i, [x, y]] of pts.entries()) {
+    c.beginPath(); c.arc(X(x), Y(y), curveDrag?.i === i ? 7 : 5, 0, Math.PI * 2);
+    c.fillStyle = '#e8a33d'; c.fill(); c.strokeStyle = '#000'; c.lineWidth = 1.5; c.stroke();
+  }
+}
+new ResizeObserver(() => drawCurve()).observe(curveEl);
+curveEl.addEventListener('pointerdown', (e) => {
+  if (!cur) return;
+  const [x, y, w, h] = curveXY(e), pts = curvePts();
+  let i = pts.findIndex(([px, py]) => Math.hypot((px - x) * w, (py - y) * h) < 14);
+  if (i < 0) {
+    if (x <= 0.01 || x >= 0.99) return;
+    const yy = curveSamples(pts, 257)[Math.round(Math.max(0, Math.min(1, x)) * 256)];
+    if (Math.abs(yy - y) * h > 24) return;                          // only on (or near) the line
+    pts.push([x, yy]); pts.sort((a, b) => a[0] - b[0]);
+    i = pts.findIndex((p) => p[0] === x);
+    set({ curve: pts }, false);
+  }
+  curveDrag = { i };
+  curveEl.setPointerCapture(e.pointerId);
+  drawCurve();
+});
+curveEl.addEventListener('pointermove', (e) => {
+  if (!curveDrag) return;
+  const [x, y, , h] = curveXY(e), pts = curvePts(), i = curveDrag.i, end = i === 0 || i === pts.length - 1;
+  const lo = end ? pts[i][0] : pts[i - 1][0] + 0.02, hi = end ? pts[i][0] : pts[i + 1][0] - 0.02;
+  curveDrag.out = !end && (y < -30 / h || y > 1 + 30 / h);           // dragged out of the box: remove
+  pts[i] = [Math.max(lo, Math.min(hi, x)), Math.max(0, Math.min(1, y))];
+  set({ curve: curveDrag.out ? pts.filter((_, k) => k !== i) : pts }, false);
+  if (curveDrag.out) set({ curve: pts }, false);                    // keep it until released
+  curveEl.style.opacity = curveDrag.out ? 0.6 : '';
+});
+const curveUp = () => {
+  if (!curveDrag) return;
+  if (curveDrag.out) set({ curve: curvePts().filter((_, k) => k !== curveDrag.i) }, false);
+  curveDrag = null; curveEl.style.opacity = '';
+  tidyCurve(); commit();
+};
+curveEl.addEventListener('pointerup', curveUp);
+curveEl.addEventListener('pointercancel', curveUp);
+curveEl.addEventListener('dblclick', (e) => {
+  const [x, y, w, h] = curveXY(e), pts = curvePts();
+  const i = pts.findIndex(([px, py]) => Math.hypot((px - x) * w, (py - y) * h) < 14);
+  if (i > 0 && i < pts.length - 1) { set({ curve: pts.filter((_, k) => k !== i) }, false); tidyCurve(); commit(); }
+});
+// a straight line is stored as "no curve"
+function tidyCurve() {
+  const p = st().curve;
+  if (p && p.length === 2 && p[0][1] === 0 && p[1][1] === 1) set({ curve: null }, false);
+}
+$('#curvereset').onclick = () => set({ curve: null });
+
+// ------------------------------------------------------------------ colour mixer
+const BAND_COLORS = { red: '#e0453a', orange: '#ec8a2f', yellow: '#e6cf3a', green: '#4fb548', aqua: '#3fc4c4', blue: '#3a6fe0', purple: '#8a4fd8', magenta: '#d846b4' };
+let mixBand = 'red';
+const MIX_SLIDERS = [
+  { label: 'Hue', fmt: pct },
+  { label: 'Saturation', fmt: pct },
+  { label: 'Luminance', fmt: pct },
+];
+const bandBtns = {};
+for (const b of BANDS) {
+  const btn = document.createElement('button');
+  btn.className = 'band'; btn.type = 'button';
+  btn.style.setProperty('--c', BAND_COLORS[b]);
+  btn.title = btn.ariaLabel = b[0].toUpperCase() + b.slice(1);
+  btn.setAttribute('role', 'radio');
+  btn.onclick = () => { mixBand = b; syncMix(); };
+  $('#bands').append(btn);
+  bandBtns[b] = btn;
+}
+const mixEls = MIX_SLIDERS.map((d, j) => {
+  const el = document.createElement('div');
+  el.className = 'slider';
+  el.innerHTML = `<label for="x-${j}">${d.label}</label><output></output><input type="range" id="x-${j}" min="-1" max="1" step="0.01">`;
+  const input = el.querySelector('input');
+  input.addEventListener('input', () => setMix(j, parseFloat(input.value), false));
+  input.addEventListener('change', () => commit());
+  input.addEventListener('dblclick', () => setMix(j, 0));
+  $('#mixSliders').append(el);
+  return { el, input, out: el.querySelector('output'), d };
+});
+function setMix(j, v, record = true) {
+  const mix = { ...(st().mix || {}) };
+  const a = [...(mix[mixBand] || [0, 0, 0])]; a[j] = v; mix[mixBand] = a;
+  for (const b of BANDS) if (mix[b] && mix[b].every((q) => !q)) delete mix[b];
+  set({ mix: Object.keys(mix).length ? mix : null }, record);
+}
+function syncMix() {
+  if (!cur) return;
+  const mix = st().mix || {};
+  for (const b of BANDS) {
+    bandBtns[b].classList.toggle('on', b === mixBand);
+    bandBtns[b].setAttribute('aria-checked', String(b === mixBand));
+    bandBtns[b].classList.toggle('changed', !!mix[b]);
+  }
+  mixEls.forEach(({ el, input, out, d }, j) => {
+    const v = mix[mixBand]?.[j] || 0;
+    if (document.activeElement !== input || input.value != v) input.value = v;
+    out.textContent = d.fmt(v);
+    el.classList.toggle('changed', v !== 0);
+  });
+}
+$('#mixreset').onclick = () => set({ mix: null });
+
+// ------------------------------------------------------------------ back up / restore
+const PREFS = ['favs', 'presets', 'exdest'];
+$('#backup').onclick = async () => {
+  try {
+    const data = { app: 'filmlab', version: 1, saved: new Date().toISOString(), ...(await dumpAll()), prefs: Object.fromEntries(PREFS.map((k) => [k, keep(k, null)])) };
+    const n = data.edits.filter(([k]) => !k.startsWith('rating|')).length;
+    download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `filmlab-backup-${data.saved.slice(0, 10)}.json`);
+    toast(`Backed up ${n} edited photo${n === 1 ? '' : 's'}, ${data.luts.length} LUT${data.luts.length === 1 ? '' : 's'}, presets and favorites.`);
+  } catch (e) { toast('Backup failed: ' + e.message); }
+};
+$('#restore').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (data.app !== 'filmlab') throw new Error('this is not a Filmlab backup');
+    const r = await restoreAll(data);
+    const p = data.prefs || {};
+    if (Array.isArray(p.favs)) { for (const k of p.favs) favs.add(k); store('favs', [...favs]); }
+    if (Array.isArray(p.presets)) {
+      const have = new Set(presets.map((q) => q.name));
+      presets = presets.concat(p.presets.filter((q) => q && !have.has(q.name)));
+      store('presets', presets); buildPresets();
+    }
+    await filmsReady.then(async () => buildFilms(R.setCustomFilms(await loadLuts()))).catch(() => {});
+    // photos open right now pick up their restored edits
+    for (const item of items) {
+      const s = await loadEdit(item.key);
+      if (s) { item.settings = { ...DEFAULTS, ...s }; item.history = [{ ...item.settings }]; item.future = []; refreshStripThumb(item); }
+      item.rate = await loadRating(item.key);
+    }
+    if (cur) after();
+    applyFilter?.();
+    const n = r.edits - (data.edits || []).filter(([k]) => String(k).startsWith('rating|')).length;
+    toast(`Restored ${n} photo edit${n === 1 ? '' : 's'} and ${r.luts} LUT${r.luts === 1 ? '' : 's'}. Open the photos to see them.`, 6000);
+  } catch (err) { toast('Could not restore: ' + err.message, 6000); }
+};
+
 // ------------------------------------------------------------------ start
-R.loadFilms(new URL('../data/', import.meta.url))
+const filmsReady = R.loadFilms(new URL('../data/', import.meta.url));
+filmsReady
   .then(async () => { buildKinds(); buildFilms(R.setCustomFilms(await loadLuts())); })
   .catch((e) => toast('Could not load the film looks: ' + e.message, 8000));
 window.addEventListener('beforeunload', () => { for (const [item, t] of saveTimers) { clearTimeout(t); saveEdit(item.key, item.settings); } });

@@ -19,9 +19,43 @@ export const DEFAULTS = Object.freeze({
   lensAuto: true, distortion: 0, vignette: 0, fringe: 0,
   rotate: 0, flip: false, straighten: 0, aspect: 'original', cropX: 0, cropY: 0,
   nrLuma: 0, nrColor: 0, sharpen: 0, recover: false,
+  curve: null,    // tone curve points [[x, y], ...] in 0..1, null = straight
+  mix: null,      // colour mixer: { red: [hue, sat, lum], ... } each -1..1, null = off
   masks: [],      // graduated / radial filters: { type, a: [4], feather, invert, exposure, contrast, temp, saturation }
   auto: null,     // while Auto is on: { before, applied } so switching it off can undo it
 });
+
+export const BANDS = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'];
+
+// Monotone cubic (Fritsch-Carlson) through the curve points, sampled n times over 0..1
+export function curveSamples(pts, n = 33) {
+  const p = [...pts].sort((a, b) => a[0] - b[0]);
+  const m = p.length, out = new Float32Array(n);
+  if (m < 2) { for (let i = 0; i < n; i++) out[i] = i / (n - 1); return out; }
+  const d = [], t = new Array(m).fill(0);
+  for (let i = 0; i < m - 1; i++) d.push((p[i + 1][1] - p[i][1]) / Math.max(p[i + 1][0] - p[i][0], 1e-6));
+  t[0] = d[0]; t[m - 1] = d[m - 2];
+  for (let i = 1; i < m - 1; i++) t[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  for (let i = 0; i < m - 1; i++) {
+    if (d[i] === 0) { t[i] = t[i + 1] = 0; continue; }
+    const a = t[i] / d[i], b = t[i + 1] / d[i], h = a * a + b * b;
+    if (h > 9) { const k = 3 / Math.sqrt(h); t[i] = k * a * d[i]; t[i + 1] = k * b * d[i]; }
+  }
+  for (let j = 0; j < n; j++) {
+    const x = j / (n - 1);
+    let y;
+    if (x <= p[0][0]) y = p[0][1];
+    else if (x >= p[m - 1][0]) y = p[m - 1][1];
+    else {
+      let i = 0; while (x > p[i + 1][0]) i++;
+      const h = p[i + 1][0] - p[i][0], u = (x - p[i][0]) / h, u2 = u * u, u3 = u2 * u;
+      y = (2 * u3 - 3 * u2 + 1) * p[i][1] + (u3 - 2 * u2 + u) * h * t[i] + (-2 * u3 + 3 * u2) * p[i + 1][1] + (u3 - u2) * h * t[i + 1];
+    }
+    out[j] = Math.min(1, Math.max(0, y));
+  }
+  return out;
+}
+const curveIsStraight = (c) => !c || c.length < 2 || c.every(([x, y]) => Math.abs(x - y) < 1e-4);
 
 function wbGains(temp, tint) {
   const g = [Math.pow(2, 0.6 * temp), Math.pow(2, -0.4 * tint), Math.pow(2, -0.6 * temp)];
@@ -325,6 +359,12 @@ export class Renderer {
       gl.uniform1f(loc.uMonoGrain, film?.mono ? 1 : 0.7);
       gl.uniform1f(loc.uFilmVig, film ? 0.06 : 0);
       gl.uniform1i(loc.uNeutral, neutral ? 1 : 0);
+      const mixOn = st.mix && BANDS.some((b) => st.mix[b]?.some((v) => v));
+      gl.uniform1i(loc.uMixOn, mixOn ? 1 : 0);
+      if (mixOn) gl.uniform3fv(loc.uMix, Float32Array.from(BANDS.flatMap((b) => st.mix[b] || [0, 0, 0])));
+      const curveOn = !curveIsStraight(st.curve);
+      gl.uniform1i(loc.uCurveOn, curveOn ? 1 : 0);
+      if (curveOn) gl.uniform1fv(loc.uCurve, curveSamples(st.curve));
     };
     if (!read) {
       this.draw(this.progs.main, null, w ?? this.canvas.width, h ?? this.canvas.height, setMain, view);

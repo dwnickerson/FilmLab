@@ -90,7 +90,7 @@ body.dragging #viewer { outline: 2px dashed var(--accent); outline-offset: -10px
 .film .star::before { content: '☆'; }
 .film:hover .star, .film.fav .star { opacity: .95; }
 .film.fav .star::before { content: '★'; color: var(--accent); }
-@media (pointer: coarse) { .film .star { opacity: .7; } }
+@media (pointer: coarse) { .film .star { opacity: .9; font-size: 20px; top: 0; right: 0; padding: 4px 6px; } }
 #presets button.add { border-style: dashed; }
 .film.on span { color: var(--text); }
 
@@ -148,6 +148,8 @@ dialog .row { justify-content: flex-end; }
   .bar .btn { padding: 6px 8px; font-size: 13px; }
   .bar .spacer { display: none; }
   .brand { display: none; }
+  .bar { overflow-x: auto; scrollbar-width: none; }
+  .bar > * { flex: 0 0 auto; }
   #info { display: none; }
   #histbox { display: none; }
   #zoombar { bottom: 4px; right: 4px; }
@@ -160,4 +162,16 @@ dialog .row { justify-content: flex-end; }
   .thumb { height: 60px; min-width: 60px; }
   .slider input { height: 30px; }
 }
+@media (max-width: 440px) {
+  #undo, #redo { font-size: 0; }
+  #undo::before { content: '↶'; font-size: 18px; }
+  #redo::before { content: '↷'; font-size: 18px; }
+}
 @media (max-width: 480px) { #films { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* tone curve, colour mixer */
+.boxhead { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 6px; font-size: 13px; color: var(--dim); }
+#curve { display: block; width: 100%; max-width: 280px; aspect-ratio: 1; margin: 0 auto; touch-action: none; cursor: crosshair; }
+#bands { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.band { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; background: var(--c); cursor: pointer; padding: 0; position: relative; }
+.band.on { border-color: #fff; box-shadow: 0 0 0 2px #000 inset; }
+.band.changed::after { content: ''; position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); border: 1px solid #000; }

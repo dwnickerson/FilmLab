@@ -15,18 +15,18 @@
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09g</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09h</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     Open photos
   </label>
+  <button class="btn" id="help" title="Help (?)" aria-label="Help">?</button>
   <div class="spacer"></div>
   <button class="btn" id="install" hidden title="Install Filmlab as an app: its own window, works offline">Install</button>
   <button class="btn" id="undo" title="Undo (Ctrl+Z)" disabled>Undo</button>
   <button class="btn" id="redo" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
   <button class="btn" id="before" title="Hold to see the original (or hold \)" disabled>Before</button>
   <button class="btn primary" id="export" disabled>Export</button>
-  <button class="btn" id="help" title="Help (?)" aria-label="Help">?</button>
 </header>
 
 <main>
@@ -77,6 +77,7 @@
         <span class="note" id="kindcount"></span>
         <label class="btn small" title="Add a .cube or HaldCLUT .png look, e.g. from gmic.eu/color_presets or RawTherapee's film simulation pack">
           <input id="addlut" type="file" accept=".cube,.png" multiple hidden>+ Add your own LUT</label>
+        <button class="btn small" id="favbtn" hidden>☆ Add to favorites</button>
         <button class="btn small" id="removelut" hidden>Remove this LUT</button>
       </div>
       <div id="films"></div>
@@ -89,10 +90,19 @@
     <div class="tab" id="tab-light">
       <div class="sliders" data-group="light"></div>
       <label class="toggle" id="recoverrow" title="Rebuilds blown-out areas (street lights, bright sky) from the color channels that still hold detail, instead of flat white. RAW only; takes a moment."><input type="checkbox" id="recover"> Recover blown highlights</label>
+      <div class="boxhead"><span>Tone curve</span><button class="btn small" id="curvereset" type="button">Reset</button></div>
+      <canvas id="curve" aria-label="Tone curve: drag the line to bend it"></canvas>
+      <p class="note">Drag the line to add a point and bend it: up brightens, down darkens. To remove a point, drag it out of the box (or double-click it).</p>
     </div>
     <div class="tab" id="tab-color">
       <div class="sliders" data-group="color"></div>
-      <button class="btn small" id="autowb">Auto white balance</button>
+      <div class="row">
+        <button class="btn small" id="autowb">Auto white balance</button>
+        <button class="btn small" id="pickwb" title="Then tap something in the photo that should be white or grey">Pick white</button>
+      </div>
+      <div class="boxhead"><span>Color mixer</span><button class="btn small" id="mixreset" type="button">Reset</button></div>
+      <div id="bands" role="radiogroup" aria-label="Color to change"></div>
+      <div class="sliders" id="mixSliders"></div>
     </div>
     <div class="tab" id="tab-detail">
       <div class="sliders" data-group="detail"></div>
@@ -184,9 +194,9 @@
 
       <h3>Tabs</h3>
       <dl>
-        <dt>Film</dt><dd>134 film looks in groups. Tap a look to use it; ★ marks a favorite (shown under ★ Favorites). Strength, grain and glow sliders below. <b>+ Add your own LUT</b> takes .cube or HaldCLUT .png files.</dd>
-        <dt>Light</dt><dd>Exposure, contrast, highlights, shadows, whites, blacks. <b>Recover blown highlights</b> rebuilds blown-out skies and lights in RAWs.</dd>
-        <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation.</dd>
+        <dt>Film</dt><dd>134 film looks in groups. Tap a look to use it. To keep a look you like, tap <b>☆ Add to favorites</b> under the sliders (or the ☆ in the corner of its tile); it then shows under <b>★ Favorites</b>. Strength, grain and glow sliders below. <b>+ Add your own LUT</b> takes .cube or HaldCLUT .png files.</dd>
+        <dt>Light</dt><dd>Exposure, contrast, highlights, shadows, whites, blacks. <b>Recover blown highlights</b> rebuilds blown-out skies and lights in RAWs. <b>Tone curve</b>: drag the line to bend it (an S shape adds contrast; lifting the bottom-left corner gives faded, matte blacks).</dd>
+        <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation. <b>Pick white</b>, then tap something in the photo that should be white or grey (a wall, a cloud, paper): the colour cast is gone. <b>Color mixer</b>: choose a colour dot, then change its hue, saturation and brightness, e.g. deeper blue sky, calmer orange skin, darker green leaves.</dd>
         <dt>Detail</dt><dd>Noise reduction (luminance and color) and sharpening. Zoom to 100% to judge them.</dd>
         <dt>Local</dt><dd><b>+ Graduated</b> (e.g. darken a sky) or <b>+ Radial</b> (e.g. brighten a face). Drag the dots on the photo: for graduated, the two lines are where the effect starts and ends; for radial, move the centre and the edge. Each filter has its own sliders, <b>Invert</b> and <b>Delete filter</b>.</dd>
         <dt>Lens</dt><dd>Lens correction (distortion, vignetting, color fringes) is automatic when your camera and lens are known. Manual sliders too.</dd>
@@ -204,7 +214,7 @@
         <li>Tick photos in the library (or <b>All</b>) to select them.</li>
         <li><b>Copy edits</b> (under the sliders) copies the current photo’s edits; <b>Paste</b> puts them on the selected photos. <b>Reset</b> clears a photo’s edits.</li>
         <li><b>Auto selected</b> runs Auto on every selected photo.</li>
-        <li><b>Export</b> with several selected saves them all as one .zip.</li>
+        <li><b>Export</b> with several selected saves them all as one .zip. On a phone you can choose <b>Share…</b> instead, to send the photos straight to Photos, Messages or another app.</li>
         <li>Rate photos with the stars (<kbd>1</kbd>–<kbd>5</kbd>, <kbd>0</kbd> clears) or reject them (✕ or <kbd>X</kbd>). <b>Show all</b> filters the library by rating.</li>
       </ul>
 
@@ -218,6 +228,13 @@
         <tr><td>Ctrl+Z / Ctrl+Shift+Z</td><td>undo / redo</td></tr>
         <tr><td><kbd>?</kbd></td><td>this help</td></tr>
       </table>
+
+      <h3>Back up your edits</h3>
+      <p>Edits, ratings, presets, favorites and your own LUTs live in this browser only. <b>Back up</b> saves them all to one file; <b>Restore</b> loads such a file, on this or another device (computer ↔ phone). Restoring adds to what is here.</p>
+      <div class="row">
+        <button class="btn" type="button" id="backup">Back up</button>
+        <label class="btn" id="restorebtn"><input type="file" id="restore" accept=".json,application/json" hidden>Restore…</label>
+      </div>
 
       <h3>Good to know</h3>
       <ul>
@@ -243,6 +260,12 @@
     </label>
     <label>JPEG quality <output id="exqout">92</output>
       <input type="range" id="exq" min="60" max="100" value="92">
+    </label>
+    <label id="exdestrow" hidden>Send to
+      <select id="exdest">
+        <option value="share">Share… (Photos, Messages, apps)</option>
+        <option value="download">Download</option>
+      </select>
     </label>
     <progress id="exprog" value="0" max="1" hidden></progress>
     <p class="note" id="exnote"></p>

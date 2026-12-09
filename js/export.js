@@ -55,15 +55,23 @@ async function developOne(R, item, { maxLong, quality }) {
   catch { return jpeg; }                    // camera details are nice to have, not worth failing for
 }
 
-export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview }) {
-  if (list.length === 1) {
-    const item = list[0];
-    progress(0.1, `Developing ${item.file.name} at full quality…`);
-    await ensurePreview(item);
-    const blob = await developOne(R, item, { maxLong, quality });
+// share: returns the JPEGs as Files (no download, no zip) for the phone's share sheet
+export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, share = false }) {
+  if (list.length === 1 || share) {
+    const files = [], used = new Set();
+    for (const [n, item] of list.entries()) {
+      progress(n / list.length, list.length > 1 ? `Developing ${n + 1} of ${list.length}: ${item.file.name}` : `Developing ${item.file.name} at full quality…`);
+      await ensurePreview(item);
+      const blob = await developOne(R, item, { maxLong, quality });
+      let name = outName(item.file);
+      for (let k = 2; used.has(name); k++) name = outName(item.file).replace(/\.jpg$/, `-${k}.jpg`);
+      used.add(name);
+      files.push(new File([blob], name, { type: 'image/jpeg', lastModified: Date.now() }));
+    }
     progress(1, 'Done');
-    download(blob, outName(item.file));
-    return;
+    if (share) return files;
+    download(files[0], files[0].name);
+    return null;
   }
   const parts = [];
   const zip = new Zip((err, chunk) => { if (err) throw err; parts.push(chunk); });
@@ -82,4 +90,7 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
   zip.end();
   progress(1, 'Done');
   download(new Blob(parts, { type: 'application/zip' }), `filmlab-${new Date().toISOString().slice(0, 10)}.zip`);
+  return null;
 }
+
+export { download };

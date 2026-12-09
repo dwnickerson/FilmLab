@@ -37,3 +37,39 @@ export const deleteLut = (key) => tx('readwrite', (s) => s.delete(key), LUTS);
 // ratings and reject flags: { rating 0-5, rejected }, next to the edits
 export const loadRating = async (key) => (await tx('readonly', (s) => s.get('rating|' + key))) || { rating: 0, rejected: false };
 export const saveRating = (key, r) => tx('readwrite', (s) => s.put(r, 'rating|' + key));
+
+// Backup: everything this browser remembers (edits, ratings, your LUTs) as plain JSON.
+// Typed arrays (the LUT tables) are written as base64.
+const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const pack = (v) => (v instanceof Uint8Array ? { $u8: b64(v) } : v);
+const unpack = (v) => (v && typeof v === 'object' && typeof v.$u8 === 'string' ? unb64(v.$u8) : v);
+
+async function entries(store) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const out = [];
+    const r = d.transaction(store).objectStore(store).openCursor();
+    r.onsuccess = () => { const c = r.result; if (!c) return res(out); out.push([c.key, c.value]); c.continue(); };
+    r.onerror = () => rej(r.error);
+  });
+}
+
+export async function dumpAll() {
+  const edits = await entries(STORE);
+  const luts = (await entries(LUTS)).map(([k, v]) => [k, { ...v, table: pack(v.table) }]);
+  return { edits, luts };
+}
+
+// Adds the backup to what is here; an entry with the same key is replaced.
+export async function restoreAll({ edits = [], luts = [] }) {
+  const d = await db();
+  await new Promise((res, rej) => {
+    const t = d.transaction([STORE, LUTS], 'readwrite');
+    for (const [k, v] of edits) if (typeof k === 'string') t.objectStore(STORE).put(v, k);
+    for (const [k, v] of luts) if (typeof k === 'string' && v?.table) t.objectStore(LUTS).put({ ...v, table: unpack(v.table) }, k);
+    t.oncomplete = res;
+    t.onerror = () => rej(t.error);
+  });
+  return { edits: edits.length, luts: luts.length };
+}
