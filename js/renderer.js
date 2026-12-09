@@ -24,7 +24,8 @@ export const DEFAULTS = Object.freeze({
   tone: null,     // split toning: [shadow hue°, shadow sat, highlight hue°, highlight sat, balance]
   spots: [],      // spot removal: { x, y, r, sx, sy } in corrected coords (copies from sx, sy)
   vertical: 0, horizontal: 0,   // perspective
-  border: null,   // a key of BORDERS (geometry.js)    // tone curve points [[x, y], ...] in 0..1, null = straight
+  border: null,   // a key of BORDERS (geometry.js)
+  crop: null,     // part of the picture to keep, [x0, y0, x1, y1] in 0..1 (Find picture), null = all
   mix: null,      // colour mixer: { red: [hue, sat, lum], ... } each -1..1, null = off
   masks: [],      // graduated / radial filters: { type, a: [4], feather, invert, exposure, contrast, temp, saturation }
   clarity: 0, dehaze: 0,

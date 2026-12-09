@@ -57,7 +57,7 @@ const SLIDERS = {
     { key: 'cropY', label: 'Crop position ↑ ↓', min: -1, max: 1, step: 0.01, fmt: pct },
   ],
 };
-const GEOMETRY_KEYS = ['rotate', 'flip', 'straighten', 'aspect', 'cropX', 'cropY', 'vertical', 'horizontal', 'spots'];
+const GEOMETRY_KEYS = ['rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'vertical', 'horizontal', 'spots'];
 const sliderEls = {};
 
 for (const [group, list] of Object.entries(SLIDERS)) {
@@ -149,7 +149,7 @@ document.querySelectorAll('[data-fold]').forEach((h) => {
   h.onclick = () => { const f = !h.classList.contains('folded'); store(key, f); show(f); };
 });
 let presets = keep('presets', []);
-const PRESET_SKIP = new Set(['auto', 'masks', 'rotate', 'flip', 'straighten', 'aspect', 'cropX', 'cropY']);
+const PRESET_SKIP = new Set(['auto', 'masks', 'rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY']);
 function buildPresets() {
   const box = $('#presets');
   box.textContent = '';
@@ -180,8 +180,9 @@ buildPresets();
 
 for (const [name] of Object.entries(ASPECTS)) {
   const b = document.createElement('button');
-  b.textContent = name === 'original' ? 'Original' : name; b.dataset.aspect = name;
-  b.onclick = () => set({ aspect: name, cropX: 0, cropY: 0 });
+  b.textContent = name === 'original' ? 'Free' : name; b.dataset.aspect = name;
+  b.title = name === 'original' ? 'Drag the edges and corners to any shape' : `Keeps the crop at ${name}`;
+  b.onclick = () => setAspect(name);
   $('#aspects').append(b);
 }
 for (const [key, label] of [[null, 'None'], ...Object.entries(BORDERS).map(([k, b]) => [k, b.label])]) {
@@ -278,8 +279,8 @@ function syncUi() {
     out.textContent = d.fmt(v);
     el.classList.toggle('changed', v !== DEFAULTS[d.key]);
   }
-  const cropMoves = s.aspect !== 'original';
-  sliderEls.cropX.el.hidden = sliderEls.cropY.el.hidden = !cropMoves;
+  $('#fullpic').hidden = !s.crop && !(s.aspect && s.aspect !== 'original');
+  sliderEls.cropX.el.hidden = sliderEls.cropY.el.hidden = true;   // older edits only: the frame is dragged now
   for (const [key, t] of filmTiles) t.btn.classList.toggle('on', (s.film || '') === key);
   // the film's own sliders: always shown, usable once a look is picked
   for (const k of ['strength', 'grain', 'halation']) { sliderEls[k].input.disabled = !s.film; sliderEls[k].el.classList.toggle('off', !s.film); }
@@ -335,18 +336,18 @@ function layout() {
   const g = geometry(s, img.width, img.height);
   const fs = (img.fullW || img.width) / img.width;
   const FW = g.outW * fs, FH = g.outH * fs;              // the whole output at full resolution
-  // crop view: show the whole picture around the frame, so it can be dragged into place
-  let ex = 1, ey = 1;
+  // crop view: the whole picture, with the crop frame on it; it stays put while the frame changes
+  let ux = [0, 1], vy = [0, 1];
   if (cropMode()) {
-    ex = Math.max(1, (2 * g.Wo - g.cw) * g.z / g.cw);
-    ey = Math.max(1, (2 * g.Ho - g.ch) * g.z / g.ch);
+    ux = [0.5 + (-g.Wo / 2 - g.cx) * g.z / g.cw, 0.5 + (g.Wo / 2 - g.cx) * g.z / g.cw];
+    vy = [0.5 + (-g.Ho / 2 - g.cy) * g.z / g.ch, 0.5 + (g.Ho / 2 - g.cy) * g.z / g.ch];
   }
-  const pad = 16 * dpr;
-  const fit = Math.min((W - pad) / (FW * ex), (H - pad) / (FH * ey));
+  const pad = (cropMode() ? 40 : 16) * dpr;
+  const fit = Math.min((W - pad) / (FW * (ux[1] - ux[0])), (H - pad) / (FH * (vy[1] - vy[0])));
   const zoomed = view.zoom !== 'fit' && !cropMode();
   const scale = zoomed ? view.zoom : fit;
   const uw = W / (FW * scale), uh = H / (FH * scale);
-  let cx = 0.5, cy = 0.5;
+  let cx = (ux[0] + ux[1]) / 2, cy = (vy[0] + vy[1]) / 2;
   if (zoomed) {
     cx = uw >= 1 ? 0.5 : Math.min(1 - uw / 2, Math.max(uw / 2, view.cx));
     cy = uh >= 1 ? 0.5 : Math.min(1 - uh / 2, Math.max(uh / 2, view.cy));
@@ -437,6 +438,85 @@ function drawOverlays() {
   drawMaskOverlay();
 }
 
+// Crop: st.crop is the kept part of the (oriented) picture, [x0, y0, x1, y1] in 0..1. The frame's
+// edges and corners resize it, inside moves it; a ratio (st.aspect) keeps its shape.
+const ratioOf = (name, w, h) => {      // a preset follows the crop's orientation
+  const r = ASPECTS[name] ?? null;
+  return r === null ? null : (w < h && r > 1 ? 1 / r : r);
+};
+function cropRect(s = st()) {          // the crop as it is now, in oriented preview px (older edits used cropX/Y)
+  const g = geometry({ ...s, straighten: 0, vertical: 0, horizontal: 0 }, cur.img.width, cur.img.height);
+  const x0 = g.cx - g.cw / 2 + g.Wo / 2, y0 = g.cy - g.ch / 2 + g.Ho / 2;
+  return { x0, y0, x1: x0 + g.cw, y1: y0 + g.ch, Wo: g.Wo, Ho: g.Ho };
+}
+const toCrop = (r) => {
+  const c = [r.x0 / r.Wo, r.y0 / r.Ho, r.x1 / r.Wo, r.y1 / r.Ho].map((v) => Math.round(Math.min(1, Math.max(0, v)) * 1e5) / 1e5);
+  return c[0] <= 0 && c[1] <= 0 && c[2] >= 1 && c[3] >= 1 ? null : c;
+};
+function setAspect(name) {
+  if (!cur?.img) return;
+  const r = cropRect(), { Wo, Ho } = r;
+  let ratio = ratioOf(name, r.x1 - r.x0, r.y1 - r.y0);
+  if (ratio !== null && name === st().aspect) ratio = 1 / ratio;     // the same ratio again: turn the frame
+  if (ratio === null) { set({ aspect: name, crop: toCrop(r), cropX: 0, cropY: 0 }); return; }
+  // the biggest crop of that shape round the present crop's centre
+  const mx = (r.x0 + r.x1) / 2, my = (r.y0 + r.y1) / 2;
+  let w = Wo, h = Wo / ratio;
+  if (h > Ho) { h = Ho; w = Ho * ratio; }
+  const x0 = Math.min(Wo - w, Math.max(0, mx - w / 2)), y0 = Math.min(Ho - h, Math.max(0, my - h / 2));
+  set({ aspect: name, crop: toCrop({ x0, y0, x1: x0 + w, y1: y0 + h, Wo, Ho }), cropX: 0, cropY: 0 });
+}
+function cropHandle(x, y, tol) {       // [hx, hy]: -1/1 for the left/right (top/bottom) edge, 0 for none; null outside
+  const [x0, y0] = fromUv(0, 0), [x1, y1] = fromUv(1, 1);
+  const t = Math.min(tol, (x1 - x0) / 3, (y1 - y0) / 3);
+  if (x < x0 - tol || x > x1 + tol || y < y0 - tol || y > y1 + tol) return null;
+  const hx = Math.abs(x - x0) <= t ? -1 : Math.abs(x - x1) <= t ? 1 : 0;
+  const hy = Math.abs(y - y0) <= t ? -1 : Math.abs(y - y1) <= t ? 1 : 0;
+  if (!hx && !hy && (x < x0 || x > x1 || y < y0 || y > y1)) return null;
+  return [hx, hy];
+}
+function cropCursor(x, y) {
+  const h = cropHandle(x, y, 12);
+  if (!h) return 'default';
+  const [hx, hy] = h;
+  return hx && hy ? (hx === hy ? 'nwse-resize' : 'nesw-resize') : hx ? 'ew-resize' : hy ? 'ns-resize' : 'move';
+}
+function cropDown(x, y, tol) {
+  const h = cropHandle(x, y, tol);
+  if (!h) return null;
+  const r = cropRect();
+  return { crop: true, x, y, h, r, ratio: ratioOf(st().aspect, r.x1 - r.x0, r.y1 - r.y0) ? (r.x1 - r.x0) / (r.y1 - r.y0) : null };
+}
+function cropMove(x, y) {
+  const { r, h: [hx, hy], ratio } = drag, { Wo, Ho } = r;
+  const k = shown.dpr / shown.scale / shown.fs * shown.g.z;      // CSS px -> oriented preview px
+  const dx = (x - drag.x) * k, dy = (y - drag.y) * k;
+  let { x0, y0, x1, y1 } = r;
+  if (!hx && !hy) {                    // move
+    const w = x1 - x0, hgt = y1 - y0;
+    x0 = Math.min(Wo - w, Math.max(0, x0 + dx)); y0 = Math.min(Ho - hgt, Math.max(0, y0 + dy));
+    x1 = x0 + w; y1 = y0 + hgt;
+  } else {
+    const m = Math.max(16, 0.04 * Math.min(Wo, Ho));
+    if (hx < 0) x0 = Math.min(x1 - m, Math.max(0, x0 + dx));
+    if (hx > 0) x1 = Math.max(x0 + m, Math.min(Wo, x1 + dx));
+    if (hy < 0) y0 = Math.min(y1 - m, Math.max(0, y0 + dy));
+    if (hy > 0) y1 = Math.max(y0 + m, Math.min(Ho, y1 + dy));
+    if (ratio) {                       // keep the shape: grow from the opposite edge, or the middle
+      let w = x1 - x0, hh = y1 - y0;
+      if (hx && hy) { if (w / ratio > hh) hh = w / ratio; else w = hh * ratio; }
+      else if (hx) hh = w / ratio; else w = hh * ratio;
+      const mx = (r.x0 + r.x1) / 2, my = (r.y0 + r.y1) / 2;
+      const aw = hx < 0 ? r.x1 : hx > 0 ? Wo - r.x0 : 2 * Math.min(mx, Wo - mx);
+      const ah = hy < 0 ? r.y1 : hy > 0 ? Ho - r.y0 : 2 * Math.min(my, Ho - my);
+      const f = Math.min(1, aw / w, ah / hh); w *= f; hh *= f;
+      x0 = hx < 0 ? r.x1 - w : hx > 0 ? r.x0 : mx - w / 2; y0 = hy < 0 ? r.y1 - hh : hy > 0 ? r.y0 : my - hh / 2;
+      x1 = x0 + w; y1 = y0 + hh;
+    }
+  }
+  set({ crop: toCrop({ x0, y0, x1, y1, Wo, Ho }), cropX: 0, cropY: 0 }, false);
+}
+
 // pointers on the picture: drag = move the crop (crop tab), move a filter (local tab),
 // or pan (zoomed); wheel / pinch / double-click = zoom
 const pointers = new Map();
@@ -456,7 +536,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (picking) { (picking === 'neg' ? pickBase : pickWhite)(x, y); pointers.delete(e.pointerId); return; }
   if (activeTab() === 'local' && brushMode && st().masks?.[activeMask]) { drag = brushDown(x, y); return; }
   if (spotMode && activeTab() === 'local') { drag = spotPointerDown(x, y) ? { spot: true } : null; canvas.classList.toggle('grabbing', !!drag); return; }
-  if (cropMode()) drag = { crop: true, x, y, cx: st().cropX || 0, cy: st().cropY || 0 };
+  if (cropMode()) drag = cropDown(x, y, e.pointerType === 'touch' ? 24 : 12);
   else if (activeTab() === 'local' && maskPointerDown(x, y)) drag = { mask: true };
   else if (shown.zoomed) drag = { pan: true, x, y, cx: view.cx, cy: view.cy };
   canvas.classList.toggle('grabbing', !!drag);
@@ -469,14 +549,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (drag.pinch && pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     zoomAt(drag.z0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / drag.d0, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-  } else if (drag.crop) {
-    const g = shown.g, k = shown.dpr / shown.scale / shown.fs;  // CSS px -> preview px in the oriented picture
-    const sx = (g.Wo - g.cw) / 2, sy = (g.Ho - g.ch) / 2;
-    set({
-      cropX: sx > 0.5 ? Math.max(-1, Math.min(1, drag.cx - (x - drag.x) * k / sx)) : 0,
-      cropY: sy > 0.5 ? Math.max(-1, Math.min(1, drag.cy - (y - drag.y) * k / sy)) : 0,
-    }, false);
-  } else if (drag.mask) maskPointerMove(x, y);
+  } else if (drag.crop) cropMove(x, y); else if (drag.mask) maskPointerMove(x, y);
   else if (drag.brush) { hoverAt = [x, y]; brushMove(x, y); }
   else if (drag.spot) spotPointerMove(x, y);
   else if (drag.pan) {
@@ -509,7 +582,7 @@ function hoverCursor(e) {
   if (!shown) return;
   const [x, y] = pos(e);
   if (brushMode && activeTab() === 'local') { hoverAt = [x, y]; canvas.style.cursor = 'none'; drawMaskOverlay(); return; }
-  canvas.style.cursor = picking || (spotMode && activeTab() === 'local') ? 'crosshair' : cropMode() ? 'move' : activeTab() === 'local' && maskHit(x, y) ? 'move' : shown.zoomed ? 'grab' : 'zoom-in';
+  canvas.style.cursor = picking || (spotMode && activeTab() === 'local') ? 'crosshair' : cropMode() ? cropCursor(x, y) : activeTab() === 'local' && maskHit(x, y) ? 'move' : shown.zoomed ? 'grab' : 'zoom-in';
 }
 
 // highlight recovery changes how the RAW is decoded: decode the preview again
@@ -1016,9 +1089,83 @@ $('#auto').onclick = () => {
 $('#autowb').onclick = () => { if (cur) set(autoWhiteBalance(cur.img, st().negative)); };
 $('#lensAuto').onchange = (e) => set({ lensAuto: e.target.checked });
 $('#recover').onchange = (e) => set({ recover: e.target.checked });
-$('#rotl').onclick = () => set({ rotate: ((st().rotate || 0) + 3) % 4, cropX: 0, cropY: 0 });
-$('#rotr').onclick = () => set({ rotate: ((st().rotate || 0) + 1) % 4, cropX: 0, cropY: 0 });
-$('#flip').onclick = () => set({ flip: !st().flip });
+// a found crop (st.crop, oriented 0..1) follows the picture when it is turned or flipped
+const turnCrop = (c, right) => (c ? (right ? [1 - c[3], c[0], 1 - c[1], c[2]] : [c[1], 1 - c[2], c[3], 1 - c[0]]) : null);
+$('#rotl').onclick = () => set({ rotate: ((st().rotate || 0) + 3) % 4, cropX: 0, cropY: 0, crop: turnCrop(st().crop, false) });
+$('#rotr').onclick = () => set({ rotate: ((st().rotate || 0) + 1) % 4, cropX: 0, cropY: 0, crop: turnCrop(st().crop, true) });
+$('#flip').onclick = () => {
+  const c = st().crop, odd = (st().rotate || 0) % 2;
+  set({ flip: !st().flip, crop: c ? (odd ? [c[0], 1 - c[3], c[2], 1 - c[1]] : [1 - c[2], c[1], 1 - c[0], c[3]]) : null });
+};
+
+// Find picture: the photo inside a film border (rebate, holder, light table). The border is
+// an even band round the edge; the frame's edges are the strongest steps in brightness
+// across the rows and columns, looked for in the outer third on each side.
+function findPicture() {
+  const s0 = { ...st(), negative: null, crop: null, straighten: 0, vertical: 0, horizontal: 0, aspect: 'original', cropX: 0, cropY: 0, border: null,
+    film: null, masks: [], spots: [], leak: 0, dust: 0, curve: null, mix: null, tone: null, clarity: 0, dehaze: 0 };
+  const g = geometry(s0, cur.img.width, cur.img.height);
+  const w = g.aspect >= 1 ? 800 : Math.round(800 * g.aspect), h = g.aspect >= 1 ? Math.round(800 / g.aspect) : 800;
+  const px = R.render(s0, cur.lens, { w, h, read: true });
+  const L = (i) => 0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2];
+  const prof = (n, m, at) => {          // mean along the middle half of the other direction
+    const out = new Float32Array(n);
+    for (let a = 0; a < n; a++) { let t = 0, c = 0; for (let b = Math.floor(m * 0.25); b < m * 0.75; b++) { t += at(a, b); c++; } out[a] = t / c; }
+    return out;
+  };
+  // as seen, not inverted: on a negative the film base is the clear, even part
+  const cols = [0, 1, 2].map((ch) => prof(w, h, (x, y) => px[(y * w + x) * 4 + ch]));
+  const rows = [0, 1, 2].map((ch) => prof(h, w, (y, x) => px[(y * w + x) * 4 + ch]));
+  // how even each line is (spread of brightness along its middle half): film base is even, a photo is not
+  const spread = (n, m, at) => {
+    const out = new Float32Array(n);
+    for (let a = 0; a < n; a++) {
+      let t = 0, t2 = 0, c = 0;
+      for (let b = Math.floor(m * 0.25); b < m * 0.75; b++) { const v = at(a, b); t += v; t2 += v * v; c++; }
+      out[a] = Math.sqrt(Math.max(0, t2 / c - (t / c) ** 2));
+    }
+    return out;
+  };
+  const colS = spread(w, h, (x, y) => L(y * w + x)), rowS = spread(h, w, (y, x) => L(y * w + x));
+  // the film base (or holder): the colour of the even lines near the edges
+  const evenNear = [];
+  for (const [P, sp] of [[cols, colS], [rows, rowS]]) {
+    const n = sp.length;
+    for (let a = 0; a < n; a++) if ((a < n * 0.15 || a > n * 0.85) && sp[a] < 4) evenNear.push(P.map((p) => p[a]));
+  }
+  if (evenNear.length < 3) return null;
+  const base = [0, 1, 2].map((c) => evenNear.map((v) => v[c]).sort((a, b) => a - b)[evenNear.length >> 1]);
+  // each side: the innermost step with film base just outside it (past sprocket holes and lettering)
+  const edge = (P, sp, fromStart) => {
+    const n = sp.length, k = Math.max(2, Math.round(n * 0.015));
+    const mean = (a, b, q) => { let t = 0; for (let i = a; i < b; i++) t += q[i]; return t / (b - a); };
+    const step = (j) => Math.hypot(...P.map((p) => mean(j, Math.min(n, j + k), p) - mean(Math.max(0, j - k), j, p)));
+    const outside = (j) => (fromStart ? [Math.max(0, j - 3 * k), Math.max(1, j - k)] : [Math.min(n - 1, j + k), Math.min(n, j + 3 * k)]);
+    const ok = (j) => {
+      const [a, b] = outside(j);
+      return mean(a, b, sp) < 6 && Math.hypot(...P.map((p, c) => mean(a, b, p) - base[c])) < 30 && step(j) >= 10;
+    };
+    let j0 = null;
+    for (let i = k; i < n * 0.4; i++) { const j = fromStart ? i : n - i; if (ok(j)) j0 = j; }
+    if (j0 === null) return null;
+    let best = j0, bd = step(j0);             // the sharpest point of that step
+    for (let t = 1; t <= 2 * k; t++) { const j = fromStart ? j0 - t : j0 + t; if (j > 0 && j < n && step(j) > bd) { bd = step(j); best = j; } }
+    return best / n;
+  };
+  const r = [edge(cols, colS, true), edge(rows, rowS, true), edge(cols, colS, false), edge(rows, rowS, false)];
+  if (r.every((v) => v === null)) return null;
+  const inset = 0.006;
+  return [r[0] === null ? 0 : r[0] + inset, r[1] === null ? 0 : r[1] + inset, r[2] === null ? 1 : r[2] - inset, r[3] === null ? 1 : r[3] - inset]
+    .map((v) => Math.round(v * 1e4) / 1e4);
+}
+$('#findpic').onclick = () => {
+  if (!cur?.img) return;
+  const c = findPicture();
+  if (!c || c[2] - c[0] < 0.3 || c[3] - c[1] < 0.3) { toast('No border found around the picture.'); return; }
+  set({ crop: c, aspect: 'original', cropX: 0, cropY: 0 });
+  toast('Cropped to the picture inside the border. Full picture undoes it.');
+};
+$('#fullpic').onclick = () => set({ crop: null, aspect: 'original', cropX: 0, cropY: 0 });
 // Auto straighten: a small Hough transform over the strong edges, for angles within 12°
 // of level and of upright; long straight lines (horizon, poles, walls) win.
 function levelAngle(px, w, h) {
@@ -1095,7 +1242,7 @@ const PASTE_GROUPS = [
   ['lens', 'Lens corrections', ['lensAuto', 'distortion', 'vignette', 'fringe']],
   ['areas', 'Area filters', ['masks']],
   ['spots', 'Removed spots', ['spots']],
-  ['crop', 'Crop, rotation, perspective', ['rotate', 'flip', 'straighten', 'aspect', 'cropX', 'cropY', 'vertical', 'horizontal']],
+  ['crop', 'Crop, rotation, perspective', ['rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'vertical', 'horizontal']],
   ['border', 'Border', ['border']],
 ];
 const pasteOn = new Set(keep('pastegroups', ['film', 'light', 'color', 'negative', 'detail', 'lens', 'border']));
@@ -1395,7 +1542,7 @@ async function forgetCopy(item) {
 
 // ------------------------------------------------------------------ viewer: crop without border, compare
 // while cropping, the border is left off so the whole picture shows round the frame
-const viewSt = () => (cropMode() && st().border ? { ...st(), noBorder: true } : st());
+const viewSt = () => (cropMode() ? { ...st(), noBorder: true } : st());   // borders hide while cropping
 
 let compare = false, splitAt = 0.5;
 const splitEl = $('#splitline');

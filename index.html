@@ -26,7 +26,7 @@
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.0.3</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.0.4</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     <span class="long">Open photos</span><span class="short">Open</span>
@@ -43,7 +43,7 @@
 <main>
   <section id="viewer">
     <canvas id="canvas"></canvas>
-    <div id="cropframe" hidden></div>
+    <div id="cropframe" hidden><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></div>
     <svg id="maskov" hidden></svg>
     <div id="zoombar" hidden>
       <button class="btn small" id="zoomout" title="Zoom out">−</button>
@@ -90,6 +90,8 @@
       <div id="filmhead">
       <div class="boxhead"><button class="fold" type="button" data-fold="filmsl" data-targets="#filmsliders">Strength, grain, glow, leaks, dust</button></div>
       <div class="sliders" data-group="film" id="filmsliders"><p class="note" id="filmhint">Strength, grain and glow need a film look: pick one below.</p></div>
+      <div class="boxhead"><button class="fold" type="button" data-fold="border" data-targets="#borders">Border</button></div>
+      <div class="chips" id="borders"></div>
       <div class="boxhead" id="groupshead"><button class="fold" type="button" data-fold="filmgroups" data-targets="#filmkinds">Groups</button></div>
       <div class="chips" id="filmkinds"></div>
       <div class="row">
@@ -177,10 +179,12 @@
         <button class="btn small" id="flip">Flip</button>
         <button class="btn small" id="autostraight" title="Levels the horizon or upright lines">Auto straighten</button>
       </div>
+      <div class="row">
+        <button class="btn small" id="findpic" title="Crops off a border round the picture, e.g. the film edge on a scanned negative">Find picture (crop off film border)</button>
+        <button class="btn small" id="fullpic" hidden>Reset crop</button>
+      </div>
       <div class="sliders" data-group="crop"></div>
-      <p class="note">Drag the picture to place it in the frame. <b>Vertical / Horizontal perspective</b> straighten leaning buildings.</p>
-      <div class="boxhead"><button class="fold" type="button" data-fold="border" data-targets="#borders">Border</button></div>
-      <div class="chips" id="borders"></div>
+      <p class="note">Drag the edges or corners of the frame to crop, and inside it to move it. A ratio keeps the shape; tap it again to turn the frame. <b>Vertical / Horizontal perspective</b> straighten leaning buildings.</p>
     </div>
 
     <div class="row foot">
@@ -242,13 +246,13 @@
 
       <h3>Tabs</h3>
       <dl>
-        <dt>Film</dt><dd>134 film looks in groups. Tap a look to use it. To keep a look you like, tap <b>☆ Add to favorites</b> under the sliders (or the ☆ in the corner of its tile); it then shows under <b>★ Favorites</b>. Strength, grain and glow sliders below, plus <b>Light leak</b> (warm light bleeding in from an edge) and <b>Dust and hairs</b> (as on a scanned negative); these two work with or without a look, and <b>Shuffle leak and dust</b> moves them somewhere else. <b>+ Add your own LUT</b> takes .cube or HaldCLUT .png files.</dd>
+        <dt>Film</dt><dd>134 film looks in groups. Tap a look to use it. To keep a look you like, tap <b>☆ Add to favorites</b> under the sliders (or the ☆ in the corner of its tile); it then shows under <b>★ Favorites</b>. Strength, grain and glow sliders below, plus <b>Light leak</b> (warm light bleeding in from an edge) and <b>Dust and hairs</b> (as on a scanned negative); these two work with or without a look, and <b>Shuffle leak and dust</b> moves them somewhere else. <b>Border</b> adds a white, black, instant-style or square frame round the photo, also in the export. <b>+ Add your own LUT</b> takes .cube or HaldCLUT .png files.</dd>
         <dt>Light</dt><dd>Exposure, contrast, highlights, shadows, whites, blacks. <b>Clarity</b> adds (or softens) contrast in the mid tones, so texture and detail stand out. <b>Dehaze</b> cuts through haze and fog; to the left it adds haze. <b>Recover blown highlights</b> rebuilds blown-out skies and lights in RAWs. <b>Tone curve</b>: drag the line to bend it (an S shape adds contrast; lifting the bottom-left corner gives faded, matte blacks).</dd>
         <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation. <b>Pick white</b>, then tap something in the photo that should be white or grey (a wall, a cloud, paper): the colour cast is gone. <b>Color mixer</b>: choose a colour dot, then change its hue, saturation and brightness, e.g. deeper blue sky, calmer orange skin, darker green leaves. <b>Split toning</b>: a colour for the shadows and one for the highlights (e.g. blue shadows, warm highlights); <b>Balance</b> moves where one ends and the other begins. <b>Film negative</b>: for a photo of a colour or black and white negative (e.g. taken with a camera over a light table). Tick <b>This is a scanned negative</b> and it turns positive, without the orange mask. For the best colour, tap <b>Pick film base</b>, then tap the clear film beside the frames. Then use Auto, white balance and Exposure as usual.</dd>
         <dt>Detail</dt><dd>Noise reduction (luminance and color) and sharpening. Zoom to 100% to judge them.</dd>
         <dt>Areas</dt><dd>Change just part of the photo. <b>+ Brush</b>: paint the area yourself. <b>+ Sky</b> and <b>+ Subject</b> (people and animals) are found by a small AI model; it downloads once (about 5 MB, needs the internet that first time) and runs on this device. <b>+ Graduated</b> (e.g. darken a sky) or <b>+ Radial</b> (e.g. brighten a face). Drag the dots on the photo: for graduated, the two lines are where the effect starts and ends; for radial, move the centre and the edge. Each filter has its own sliders, <b>Invert</b> and <b>Delete filter</b>. <b>Paint</b> and <b>Erase</b> work on any filter: drag on the photo to add to it or take away from it (e.g. erase a building the sky filter caught); set the brush size, softness and strength. Two fingers still zoom. <b>Show mask</b> (or <kbd>M</kbd>) tints in red the area the filter changes; it also shows while you drag the dots. <b>Remove spots</b>: tap each dust spot or blemish; it is covered with a matching nearby patch (dashed circle). Drag either circle to move it, change its size with the slider. Tap <b>Done with spots</b> when finished.</dd>
         <dt>Lens</dt><dd>Lens correction (distortion, vignetting, color fringes) is automatic when your camera and lens are known. Manual sliders too.</dd>
-        <dt>Crop</dt><dd>Choose a ratio, rotate, flip, straighten. <b>Auto straighten</b> levels the horizon or upright lines. Drag the photo to move it inside the frame. <b>Vertical / Horizontal perspective</b> straighten buildings that lean or converge. <b>Border</b> adds a white, black, instant-style or square frame round the photo (shown everywhere except while cropping, and exported).</dd>
+        <dt>Crop</dt><dd>Drag the edges or corners of the frame to crop, and inside the frame to move it. <b>Free</b> crops to any shape; a ratio (3:2, 1:1…) keeps the shape, and tapping it again turns the frame between wide and tall. Rotate, flip, straighten. <b>Auto straighten</b> levels the horizon or upright lines. <b>Find picture</b> crops off a border round the photo, such as the film edge, lettering and sprocket holes of a scanned negative. <b>Reset crop</b> goes back to the whole picture. <b>Vertical / Horizontal perspective</b> straighten buildings that lean or converge.</dd>
       </dl>
 
       <h3>Viewing</h3>

@@ -32,6 +32,11 @@ main { display: grid; grid-template-columns: 1fr 340px; min-height: 0; }
 #cropframe { position: absolute; pointer-events: none; outline: 1px solid rgba(255, 255, 255, .85);
   background-image: linear-gradient(to right, transparent calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.67% - .5px), rgba(255,255,255,.35) calc(66.67% - .5px), rgba(255,255,255,.35) calc(66.67% + .5px), transparent calc(66.67% + .5px)),
     linear-gradient(to bottom, transparent calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.67% - .5px), rgba(255,255,255,.35) calc(66.67% - .5px), rgba(255,255,255,.35) calc(66.67% + .5px), transparent calc(66.67% + .5px)); }
+#cropframe i { position: absolute; width: 16px; height: 16px; border: 0 solid #fff; filter: drop-shadow(0 0 1px #000); }
+#cropframe .tl { left: -3px; top: -3px; border-width: 3px 0 0 3px; }
+#cropframe .tr { right: -3px; top: -3px; border-width: 3px 3px 0 0; }
+#cropframe .bl { left: -3px; bottom: -3px; border-width: 0 0 3px 3px; }
+#cropframe .br { right: -3px; bottom: -3px; border-width: 0 3px 3px 0; }
 #maskov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 #maskov line, #maskov polygon { stroke: #fff; stroke-width: 1.5; fill: none; filter: drop-shadow(0 0 1px #000); }
 #maskov .axis { stroke-dasharray: 4 4; opacity: .7; }

@@ -10,13 +10,13 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Batch:** open many photos, copy one photo's edits and paste them onto the selected ones, run Auto on all of them, and export them together as a .zip.
 - **Film looks:** 134 built in, in 6 groups: color negative, slide, black & white, instant (Polaroid, Fuji FP-100C/3000B), cross-process and cinema. Fujifilm's in-camera simulations (Classic Chrome, Pro Neg Hi/Std, Provia, Velvia, Astia, Acros and Monochrome with filters, Sepia) are sorted into these by look. Each has strength, grain and glow sliders.
 - **Your own looks:** **+ Add your own LUT** takes `.cube` files and HaldCLUT `.png` images, for example from [G'MIC's color presets](https://gmic.eu/color_presets/) or RawTherapee's Film Simulation Collection. They are converted in the browser into the same kind of table as the built-in looks and kept in this browser only.
-- **Crop** to an aspect ratio (3:2, 4:3, 1:1, 4:5, 16:9…), rotate, flip, straighten. The whole picture shows dimmed around the frame; drag it to move it inside the crop.
+- **Crop** by dragging the frame's edges and corners, freely or at a ratio (3:2, 4:3, 1:1, 4:5, 16:9…, tap again to turn it); rotate, flip, straighten. The whole picture shows dimmed around the frame.
 - **Zoom:** Fit / 100% buttons, double-click, mouse wheel or pinch; drag to pan. At 100% the full-resolution picture is used.
 - **Detail:** luminance and color noise reduction, and sharpening. Auto sets them from the ISO for RAWs. Best judged at 100%.
 - **Highlight recovery** (Light tab): rebuilds clipped highlights from the channels that are not clipped (LibRaw's highlight mode 5). Auto turns it on when a photo has clipped areas.
 - **Area filters** (Areas tab): up to 6 brush, sky, subject, graduated and radial filters, each with its own exposure, contrast, temperature and saturation. Drag the handles on the photo; **Paint** / **Erase** adds to or takes away from any filter. **Sky** and **Subject** (people, animals) are found by a small AI model (SegFormer-B0) that runs on the device; it downloads once.
 - **Clarity** and **Dehaze** (Light tab).
-- **Film negatives** (Color tab): a photo of a colour or black-and-white negative becomes a positive without the orange mask; pick the film base for the best colour.
+- **Film negatives** (Color tab): a photo of a colour or black-and-white negative becomes a positive without the orange mask; pick the film base for the best colour. **Find picture** (Crop tab) crops off the film edge round it.
 - **Light leaks** and **dust and hairs** (Film tab), with a shuffle button.
 - **Snapshots**: named versions of one photo's edit to go back to.
 - **Auto straighten** (Crop tab), **watermark** on export, and **Paste** that asks which edits to use.
@@ -28,7 +28,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Tone curve** (Light tab), **color mixer** with hue, saturation and luminance for 8 colors (Color tab, done in OKLab), and **Pick white**: tap something white or grey to remove a color cast.
 - **Share on phones:** Export → *Share…* sends the photos straight to Photos, Messages or any app (Web Share API).
 - **Back up / Restore** (in Help): all edits, ratings, presets, favorites and your LUTs in one file, to move between computer and phone.
-- **Split toning**, **perspective correction** (vertical / horizontal), **spot removal** (tap a spot; a matching nearby patch covers it, brightness-matched), **borders** (thin/wide white, black, instant, square).
+- **Split toning**, **perspective correction** (vertical / horizontal), **spot removal** (tap a spot; a matching nearby patch covers it, brightness-matched), **borders** (Film tab: thin/wide white, black, instant, square).
 - **Compare**: a split view, original left and edit right, with a draggable line.
 - **Virtual copies**: several versions of one photo, each with its own edits.
 - **Export options**: any size, JPEG or 16-bit TIFF, output sharpening for screen or print, a file name pattern ({name} {film} {date} {n} {copy}).

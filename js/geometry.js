@@ -26,13 +26,18 @@ export function geometry(st, W, H) {
   const hd = Math.hypot(W, H) / 2;
   const k = ((st.rotate || 0) % 4 + 4) % 4;
   const Wo = k % 2 ? H : W, Ho = k % 2 ? W : H;
+  // st.crop: the part of the (oriented) picture to keep, [x0, y0, x1, y1] in 0..1 (e.g. inside a film
+  // border); the ratio presets and the crop position then work within it
+  const rc = Array.isArray(st.crop) ? st.crop : [0, 0, 1, 1];
+  const Rw = Math.max(8, (rc[2] - rc[0]) * Wo), Rh = Math.max(8, (rc[3] - rc[1]) * Ho);
+  const Rx = ((rc[0] + rc[2]) / 2 - 0.5) * Wo, Ry = ((rc[1] + rc[3]) / 2 - 0.5) * Ho;
   let ratio = ASPECTS[st.aspect] ?? null;
-  if (ratio === null) ratio = Wo / Ho;
-  else if (Wo < Ho && ratio > 1) ratio = 1 / ratio;           // presets follow the picture's orientation
+  if (ratio === null) ratio = Rw / Rh;
+  else if (Rw < Rh && ratio > 1) ratio = 1 / ratio;           // presets follow the picture's orientation
   let cw, ch;
-  if (Wo / Ho > ratio) { ch = Ho; cw = Ho * ratio; } else { cw = Wo; ch = Wo / ratio; }
+  if (Rw / Rh > ratio) { ch = Rh; cw = Rh * ratio; } else { cw = Rw; ch = Rw / ratio; }
   // crop centre: the slack on each side, -1..1 (st.cropX/Y)
-  const cx = (st.cropX || 0) * (Wo - cw) / 2, cy = (st.cropY || 0) * (Ho - ch) / 2;
+  const cx = Rx + (st.cropX || 0) * (Rw - cw) / 2, cy = Ry + (st.cropY || 0) * (Rh - ch) / 2;
   const th = (st.straighten || 0) * Math.PI / 180;
   // perspective (keystone), in the oriented picture centred on its middle:
   // (x, y) -> (x, y) / (1 + kh x + kv y)
@@ -80,7 +85,7 @@ export function geometry(st, W, H) {
     border = { rect, col: B.col };
     outW = W2; outH = H2;
   }
-  return { m, outW, outH, aspect: outW / outH, hd, srcHalf: [W / 2 / hd, H / 2 / hd], Wo, Ho, cw, ch, z, border };
+  return { m, outW, outH, aspect: outW / outH, hd, srcHalf: [W / 2 / hd, H / 2 / hd], Wo, Ho, cw, ch, cx, cy, Rw, Rh, z, border };
 }
 
 // output uv -> corrected coords, and back (m is projective)
