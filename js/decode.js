@@ -9,7 +9,7 @@ export const RAW_EXT = new Set(['cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf',
 export const isRaw = (file) => RAW_EXT.has(file.name.split('.').pop().toLowerCase());
 // Both cases: some file pickers (e.g. Flatpak/portal ones on Linux) match the pattern
 // case-sensitively, which hid camera files named like R0000737.DNG
-export const ACCEPT = [...RAW_EXT, 'tif', 'tiff'].flatMap((e) => ['.' + e, '.' + e.toUpperCase()]).join(',') + ',image/*';
+export const ACCEPT = [...RAW_EXT, 'tif', 'tiff', 'xmp'].flatMap((e) => ['.' + e, '.' + e.toUpperCase()]).join(',') + ',image/*';
 
 // float -> half, for the 65536 16-bit levels and the 256 8-bit sRGB levels
 function toHalf(v) {
@@ -109,6 +109,7 @@ function metaOf(m) {
     lens: (lens?.Lens || lens?.makernotes?.Lens || '').trim(), lensMake: lens?.LensMake || '',
     focal: m?.focal_len || 0, aperture: m?.aperture || 0, iso: m?.iso_speed || 0, shutter: m?.shutter || 0,
     focal35: lens?.FocalLengthIn35mmFormat || lens?.makernotes?.FocalLengthIn35mmFormat || 0,
+    camMul: Array.isArray(m?.color_data?.cam_mul) || ArrayBuffer.isView(m?.color_data?.cam_mul) ? [...m.color_data.cam_mul].slice(0, 4) : null,
     time: m?.timestamp instanceof Date && !isNaN(m.timestamp) ? m.timestamp.toISOString() : null,
   };
 }
@@ -205,6 +206,8 @@ export async function decodeTiff(file, { maxLong = 2048 } = {}) {
   U.decodeImage(buf, ifd);
   const w = ifd.width, h = ifd.height;
   const bps = ifd.t258?.[0] || 8, spp = ifd.t277?.[0] || 1, photo = ifd.t262?.[0];
+  let icc = null;
+  try { icc = photo === 2 ? parseIcc(ifd.t34675) : null; } catch { icc = null; }
   let packed;
   if (bps === 16 && (photo === 2 || photo === 1) && ifd.data.length >= w * h * spp * 2) {
     const src = new Uint16Array(ifd.data.buffer.slice(ifd.data.byteOffset, ifd.data.byteOffset + w * h * spp * 2));
@@ -214,12 +217,67 @@ export async function decodeTiff(file, { maxLong = 2048 } = {}) {
       for (let i = 0, q = 0; i < w * h; i++, q += spp) { let v = src[q]; if (photo === 0) v = 65535 - v; data[i * 3] = data[i * 3 + 1] = data[i * 3 + 2] = v; }
       ch = 3;
     }
-    packed = pack(data, w, h, ch, maxLong, half16srgb());
+    packed = pack(data, w, h, ch, maxLong, icc ? iccTable(icc.trc, 65536) : half16srgb());
   } else {
-    packed = pack(U.toRGBA8(ifd), w, h, 4, maxLong, half8());
+    packed = pack(U.toRGBA8(ifd), w, h, 4, maxLong, icc && bps === 8 ? iccTable(icc.trc, 256) : half8());
   }
+  if (icc?.M) applyMatrix(packed.half, icc.M);
   const str = (t) => (Array.isArray(t) ? t[0] : t) || '';
   return { ...packed, raw: false, fullW: w, fullH: h, meta: { make: str(ifd.t271), model: str(ifd.t272) }, baseEV: 0 };
+}
+
+// ICC profiles of the matrix + curve kind (sRGB, Adobe RGB, ProPhoto, Display P3…):
+// a table for the curve (shared by the three channels: rTRC) and the matrix to linear sRGB.
+function parseIcc(bytes) {
+  if (!bytes || bytes.length < 132) return null;
+  const b = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const tags = {};
+  const n = v.getUint32(128);
+  for (let i = 0; i < n && 132 + i * 12 + 12 <= b.length; i++) {
+    const o = 132 + i * 12;
+    tags[String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3])] = [v.getUint32(o + 4), v.getUint32(o + 8)];
+  }
+  if (!tags.rXYZ || !tags.gXYZ || !tags.bXYZ || !tags.rTRC) return null;
+  const s15 = (o) => v.getInt32(o) / 65536;
+  const xyz = (t) => [s15(tags[t][0] + 8), s15(tags[t][0] + 12), s15(tags[t][0] + 16)];
+  const [r, g, bl] = [xyz('rXYZ'), xyz('gXYZ'), xyz('bXYZ')];
+  // XYZ (D50) -> linear sRGB, Bradford-adapted
+  const S = [3.1338561, -1.6168667, -0.4906146, -0.9787684, 1.9161415, 0.0334540, 0.0719453, -0.2289914, 1.4052427];
+  const P = [r[0], g[0], bl[0], r[1], g[1], bl[1], r[2], g[2], bl[2]];
+  const M = Array.from({ length: 9 }, (_, k) => { const i = Math.floor(k / 3), j = k % 3; return S[i * 3] * P[j] + S[i * 3 + 1] * P[3 + j] + S[i * 3 + 2] * P[6 + j]; });
+  // the curve
+  const o = tags.rTRC[0], type = String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+  let trc;
+  if (type === 'curv') {
+    const cnt = v.getUint32(o + 8);
+    if (cnt === 0) trc = (x) => x;
+    else if (cnt === 1) { const gm = v.getUint16(o + 12) / 256; trc = (x) => Math.pow(x, gm); }
+    else {
+      const t = Array.from({ length: cnt }, (_, k) => v.getUint16(o + 12 + k * 2) / 65535);
+      trc = (x) => { const f = x * (cnt - 1), k = Math.min(cnt - 2, Math.floor(f)); return t[k] + (t[k + 1] - t[k]) * (f - k); };
+    }
+  } else if (type === 'para') {
+    const fn = v.getUint16(o + 8), p = Array.from({ length: 7 }, (_, k) => (o + 12 + k * 4 + 4 <= b.length ? s15(o + 12 + k * 4) : 0));
+    const [G, a, bb, c, d, e, f] = p;
+    trc = fn === 0 ? (x) => Math.pow(x, G)
+      : fn === 1 ? (x) => (x >= -bb / a ? Math.pow(a * x + bb, G) : 0)
+      : fn === 2 ? (x) => (x >= -bb / a ? Math.pow(a * x + bb, G) + c : c)
+      : fn === 3 ? (x) => (x >= d ? Math.pow(a * x + bb, G) : c * x)
+      : (x) => (x >= d ? Math.pow(a * x + bb, G) + e : c * x + f);
+  } else return null;
+  const identity = M.every((m, k) => Math.abs(m - (k % 4 === 0 ? 1 : 0)) < 0.02);
+  return { trc, M: identity ? null : M };
+}
+const iccTable = (trc, size) => Uint16Array.from({ length: size }, (_, i) => toHalf(Math.max(0, trc(i / (size - 1)))));
+function applyMatrix(half, M) {
+  const h2f = halfToFloat();
+  for (let p = 0; p < half.length; p += 4) {
+    const r = h2f[half[p]], g = h2f[half[p + 1]], b = h2f[half[p + 2]];
+    half[p] = toHalf(Math.max(0, M[0] * r + M[1] * g + M[2] * b));
+    half[p + 1] = toHalf(Math.max(0, M[3] * r + M[4] * g + M[5] * b));
+    half[p + 2] = toHalf(Math.max(0, M[6] * r + M[7] * g + M[8] * b));
+  }
 }
 
 export const decode = (file, opts) => (isRaw(file) ? decodeRaw(file, opts) : isTiff(file) ? decodeTiff(file, opts) : decodeBitmap(file, opts));

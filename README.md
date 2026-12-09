@@ -23,6 +23,12 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Tone curve** (Light tab), **color mixer** with hue, saturation and luminance for 8 colors (Color tab, done in OKLab), and **Pick white**: tap something white or grey to remove a color cast.
 - **Share on phones:** Export → *Share…* sends the photos straight to Photos, Messages or any app (Web Share API).
 - **Back up / Restore** (in Help): all edits, ratings, presets, favorites and your LUTs in one file, to move between computer and phone.
+- **Split toning**, **perspective correction** (vertical / horizontal), **spot removal** (tap a spot; a matching nearby patch covers it, brightness-matched), **borders** (thin/wide white, black, instant, square).
+- **Compare**: a split view, original left and edit right, with a draggable line.
+- **Virtual copies**: several versions of one photo, each with its own edits.
+- **Export options**: any size, JPEG or 16-bit TIFF, output sharpening for screen or print, a file name pattern ({name} {film} {date} {n} {copy}).
+- **XMP sidecars**: export writes IMG.xmp with Lightroom/Camera Raw settings (read by Lightroom and darktable's Lightroom import) plus Filmlab's own; opening an .xmp with its photo reads Filmlab's, Lightroom's, or darktable's basics (exposure, hand-set white balance, crop).
+- **TIFF color profiles**: matrix/curve ICC profiles (Adobe RGB, ProPhoto, Display P3…) are applied.
 - **Help:** the **?** button (or the `?` key) explains everything in the app.
 - Undo/redo. Hold **Before** (or `\`) to compare.
 
@@ -84,7 +90,8 @@ python3 tools/build_lensfun.py lensfun
 - **JPEG XL compressed DNGs** (the newest DNG format, used by recent phones and some new cameras) can't be decoded by LibRaw 0.22 yet. Filmlab then opens them with the browser's own RAW support (Safari on Mac and iPhone can read them) or, failing that, the full-size JPEG preview the camera embeds in the file, and tells you which it used.
 
 - Phones have little memory for big RAWs, so on touch devices export defaults to 4096 px. Full size may fail on 40+ MP files.
-- TIFFs are read as sRGB; an embedded ICC profile (e.g. ProPhoto) is not applied.
+- TIFF color profiles of the table (LUT) kind, as some scanners write, are not applied; matrix profiles (Adobe RGB, ProPhoto, P3) are.
+- From darktable's sidecars only exposure, hand-set white balance and the crop's ratio and position are read: darktable's other modules have no Filmlab equivalent.
 - Installing as an app needs Chrome or Edge (Firefox on desktop can't install web apps, but offline use still works). On a phone the site must be served over https, e.g. GitHub Pages.
 - Colors match M-Film's in-camera darkroom closely (same tables; Auto meters as it does) but not pixel for pixel. Its RAW decoding differs slightly from LibRaw's.
 - Lens profiles are matched by name and focal length. A lens Lensfun doesn't know gets manual sliders only. JPEGs already have the camera's corrections applied.

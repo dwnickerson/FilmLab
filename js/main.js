@@ -2,10 +2,11 @@ import { Renderer, DEFAULTS, BANDS, curveSamples } from './renderer.js';
 import { decode, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
 import { lensProfile, NO_LENS } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
-import { geometry, outputSize, ASPECTS } from './geometry.js';
+import { geometry, outputSize, ASPECTS, BORDERS, apply, invert } from './geometry.js';
 import { loadEdit, saveEdit, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, dumpAll, restoreAll } from './store.js';
 import { readLutFile } from './customlut.js';
-import { exportItems, download } from './export.js';
+import { exportItems, download, DEFAULT_PATTERN } from './export.js';
+import { toXmp, fromXmp, xmpName } from './xmp.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#canvas');
@@ -46,11 +47,13 @@ const SLIDERS = {
   ],
   crop: [
     { key: 'straighten', label: 'Straighten', min: -45, max: 45, step: 0.1, fmt: (v) => `${v.toFixed(1)}°` },
+    { key: 'vertical', label: 'Vertical perspective', min: -1, max: 1, step: 0.01, fmt: pct },
+    { key: 'horizontal', label: 'Horizontal perspective', min: -1, max: 1, step: 0.01, fmt: pct },
     { key: 'cropX', label: 'Crop position ← →', min: -1, max: 1, step: 0.01, fmt: pct },
     { key: 'cropY', label: 'Crop position ↑ ↓', min: -1, max: 1, step: 0.01, fmt: pct },
   ],
 };
-const GEOMETRY_KEYS = ['rotate', 'flip', 'straighten', 'aspect', 'cropX', 'cropY'];
+const GEOMETRY_KEYS = ['rotate', 'flip', 'straighten', 'aspect', 'cropX', 'cropY', 'vertical', 'horizontal', 'spots'];
 const sliderEls = {};
 
 for (const [group, list] of Object.entries(SLIDERS)) {
@@ -164,6 +167,12 @@ for (const [name] of Object.entries(ASPECTS)) {
   b.onclick = () => set({ aspect: name, cropX: 0, cropY: 0 });
   $('#aspects').append(b);
 }
+for (const [key, label] of [[null, 'None'], ...Object.entries(BORDERS).map(([k, b]) => [k, b.label])]) {
+  const b = document.createElement('button');
+  b.textContent = label; b.dataset.border = key ?? '';
+  b.onclick = () => set({ border: key });
+  $('#borders').append(b);
+}
 
 document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
@@ -252,6 +261,7 @@ function syncUi() {
   $('#favbtn').textContent = favs.has(s.film) ? '★ In favorites (tap to remove)' : '☆ Add to favorites';
   $('#favbtn').classList.toggle('on', favs.has(s.film));
   $('#aspects').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.aspect === s.aspect));
+  $('#borders').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.border === (s.border || '')));
   $('#flip').classList.toggle('on', !!s.flip);
   $('#lensAuto').checked = s.lensAuto;
   $('#recover').checked = !!s.recover;
@@ -259,6 +269,8 @@ function syncUi() {
   syncMasks();
   drawCurve();
   syncMix();
+  syncTone();
+  syncSpots();
   $('#auto').classList.toggle('on', !!s.auto);
   $('#auto').setAttribute('aria-pressed', String(!!s.auto));
   $('#auto').textContent = s.auto ? 'Auto ✓' : 'Auto';
@@ -288,7 +300,7 @@ function layout() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const W = Math.max(1, Math.round(box.width * dpr)), H = Math.max(1, Math.round(box.height * dpr));
   if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-  const s = st(), img = cur.img;
+  const s = viewSt(), img = cur.img;
   const g = geometry(s, img.width, img.height);
   const fs = (img.fullW || img.width) / img.width;
   const FW = g.outW * fs, FH = g.outH * fs;              // the whole output at full resolution
@@ -323,10 +335,12 @@ function frame() {
   const hires = shown.scale * shown.FW > shown.g.outW * 1.15;
   if (hires) ensureFull(cur);
   if (thumbJobs.length) runThumbJobs();
-  R.render(st(), cur.lens, {
+  R.render(viewSt(), cur.lens, {
     w: shown.W, h: shown.H, view: shown.rect, virt: [shown.FW * shown.scale, shown.FH * shown.scale],
     outside: cropMode() ? 2 : 1, neutral, clipWarn, hires: hires && cur.full === R.fullOf,
+    splitX: compare && !cropMode() ? Math.round(splitAt * shown.W) : -1,
   });
+  placeSplit();
   drawOverlays();
   updateZoomUi();
   queueHistogram();
@@ -407,6 +421,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   const [x, y] = pos(e);
   if (picking) { pickWhite(x, y); pointers.delete(e.pointerId); return; }
+  if (spotMode && activeTab() === 'local') { drag = spotPointerDown(x, y) ? { spot: true } : null; canvas.classList.toggle('grabbing', !!drag); return; }
   if (cropMode()) drag = { crop: true, x, y, cx: st().cropX || 0, cy: st().cropY || 0 };
   else if (activeTab() === 'local' && maskPointerDown(x, y)) drag = { mask: true };
   else if (shown.zoomed) drag = { pan: true, x, y, cx: view.cx, cy: view.cy };
@@ -428,6 +443,7 @@ canvas.addEventListener('pointermove', (e) => {
       cropY: sy > 0.5 ? Math.max(-1, Math.min(1, drag.cy - (y - drag.y) * k / sy)) : 0,
     }, false);
   } else if (drag.mask) maskPointerMove(x, y);
+  else if (drag.spot) spotPointerMove(x, y);
   else if (drag.pan) {
     view.cx = drag.cx - (x - drag.x) * shown.dpr / (shown.FW * shown.scale);
     view.cy = drag.cy - (y - drag.y) * shown.dpr / (shown.FH * shown.scale);
@@ -437,7 +453,7 @@ canvas.addEventListener('pointermove', (e) => {
 const endPointer = (e) => {
   pointers.delete(e.pointerId);
   if (drag && pointers.size === 0) {
-    if (drag.crop || drag.mask) commit();
+    if (drag.crop || drag.mask || drag.spot) commit();
     drag = null;
     canvas.classList.remove('grabbing');
   }
@@ -454,7 +470,7 @@ canvas.addEventListener('wheel', (e) => {
 function hoverCursor(e) {
   if (!shown) return;
   const [x, y] = pos(e);
-  canvas.style.cursor = picking ? 'crosshair' : cropMode() ? 'move' : activeTab() === 'local' && maskHit(x, y) ? 'move' : shown.zoomed ? 'grab' : 'zoom-in';
+  canvas.style.cursor = picking || (spotMode && activeTab() === 'local') ? 'crosshair' : cropMode() ? 'move' : activeTab() === 'local' && maskHit(x, y) ? 'move' : shown.zoomed ? 'grab' : 'zoom-in';
 }
 
 // highlight recovery changes how the RAW is decoded: decode the preview again
@@ -503,13 +519,9 @@ function setMask(patch, record = true) {
   const masks = (st().masks || []).map((m, i) => (i === activeMask ? { ...m, ...patch } : m));
   set({ masks }, record);
 }
-const M = () => geometry(st(), cur.img.width, cur.img.height).m;
-const uvToC = (u, v) => { const m = M(); return [m[0] * u + m[1] * v + m[2], m[3] * u + m[4] * v + m[5]]; };
-function cToUv(x, y) {
-  const m = M(), det = m[0] * m[4] - m[1] * m[3];
-  const dx = x - m[2], dy = y - m[5];
-  return [(m[4] * dx - m[1] * dy) / det, (-m[3] * dx + m[0] * dy) / det];
-}
+const M = () => geometry(viewSt(), cur.img.width, cur.img.height).m;
+const uvToC = (u, v) => apply(M(), u, v);
+const cToUv = (x, y) => apply(invert(M()), x, y);
 const cToScreen = (x, y) => fromUv(...cToUv(x, y));
 const screenToC = (x, y) => uvToC(...toUv(x, y));
 function addMask(type) {
@@ -590,6 +602,7 @@ function maskPointerMove(x, y) {
 }
 function drawMaskOverlay() {
   const svg = $('#maskov');
+  if (spotMode && activeTab() === 'local') { drawSpotOverlay(svg); return; }
   const h = activeTab() === 'local' ? maskHandles() : null;
   svg.toggleAttribute('hidden', !h);
   if (!h) return;
@@ -619,9 +632,10 @@ function queueHistogram() {             // at most every 150 ms, and always afte
 }
 function drawHistogram() {
   if (!cur?.img) return;
-  const g = geometry(st(), cur.img.width, cur.img.height);
+  const hs = { ...st(), noBorder: true };
+  const g = geometry(hs, cur.img.width, cur.img.height);
   const w = 240, h = Math.max(1, Math.round(w / g.aspect));
-  const px = R.render(st(), cur.lens, { w, h, read: true, neutral });
+  const px = R.render(hs, cur.lens, { w, h, read: true, neutral });
   const bins = [new Uint32Array(128), new Uint32Array(128), new Uint32Array(128)];
   let lo = 0, hi = 0;
   for (let i = 0; i < px.length; i += 4) {
@@ -690,8 +704,10 @@ const busy = (text) => { $('#busy').hidden = !text; $('#busytext').textContent =
 const toast = (text, ms = 3500) => { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); };
 
 async function openFiles(list) {
-  const files = [...list].filter((f) => isRaw(f) || isTiff(f) || f.type.startsWith('image/'));
-  if (!files.length) { toast('Those files are not photos Filmlab can open.'); return; }
+  const xmps = [...list].filter((f) => /\.xmp$/i.test(f.name));
+  const files = [...list].filter((f) => !/\.xmp$/i.test(f.name) && (isRaw(f) || isTiff(f) || f.type.startsWith('image/')));
+  if (!files.length && !xmps.length) { toast('Those files are not photos Filmlab can open.'); return; }
+  if (!files.length) { await readSidecars(xmps); return; }
   const fresh = [];
   for (const file of files) {
     const key = fileKey(file);
@@ -704,10 +720,12 @@ async function openFiles(list) {
     addThumb(item);
     items.push(item);
     fresh.push(item);
+    for (const n of (await loadEdit('copies|' + key)) || []) fresh.push(await addCopy(item, n));
   }
   $('#library').hidden = false;
   $('#empty').hidden = true;
   updateSelection();
+  if (xmps.length) await readSidecars(xmps);
   if (fresh.length) await select(fresh[0]);
   // strip thumbnails, one at a time so phones are not swamped
   for (const item of fresh) {
@@ -721,7 +739,7 @@ function addThumb(item) {
   const el = document.createElement('div');
   el.className = 'thumb';
   el.innerHTML = `<canvas width="114" height="76"></canvas><input type="checkbox" title="Select"><span class="edited" hidden></span><span class="stars"></span><span class="name"></span>`;
-  el.querySelector('.name').textContent = item.file.name;
+  el.querySelector('.name').textContent = item.copyNo ? `${item.file.name} (${item.copyNo})` : item.file.name;
   el.querySelector('.edited').hidden = !isEdited(item.settings);
   const box = el.querySelector('input');
   box.onclick = (e) => { e.stopPropagation(); item.selected = box.checked; updateSelection(); };
@@ -791,6 +809,8 @@ function updateSelection() {
 const cache = [];          // previews kept in memory (most recent last)
 async function ensurePreview(item) {
   if (item.img) return item.img;
+  const twin = items.find((i) => i !== item && i.file === item.file && i.img && !!i.img.recover === !!item.settings.recover);
+  if (twin) { item.img = twin.img; item.lens = twin.lens; return item.img; }
   item.img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex), recover: !!item.settings.recover });
   item.lens = item.img.raw ? await lensProfile(item.img.meta).catch(() => NO_LENS) : NO_LENS;
   cache.push(item);
@@ -912,6 +932,7 @@ $('#autosel').onclick = async () => {
 };
 $('#removesel').onclick = () => {
   for (const i of items.filter((x) => x.selected)) {
+    if (i.copyNo) forgetCopy(i);
     i.el.remove(); items.splice(items.indexOf(i), 1);
     if (i === cur) cur = null;
   }
@@ -964,6 +985,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input')) return;
   else if (e.key === 'j' || e.key === 'J') $('#clipwarn').click();
   else if (e.key === 'z' || e.key === 'Z') zoomAt(shown?.zoomed ? 'fit' : 1);
+  else if (e.key === 'c' || e.key === 'C') $('#compare').click();
   else if (e.key === '?') $('#helpdlg').showModal();
   else onKey?.(e);
 });
@@ -988,6 +1010,27 @@ let exportList = [];
 $('#exq').oninput = () => ($('#exqout').textContent = $('#exq').value);
 // phones and tablets: default to a size that fits in their memory
 if (matchMedia('(pointer: coarse)').matches) $('#exsize').value = '4096';
+// export settings are remembered
+$('#exxmp').checked = !!keep('exxmp', false);
+$('#exxmp').onchange = () => store('exxmp', $('#exxmp').checked);
+for (const [id, k] of [['#exsize', 'exsize'], ['#excustom', 'excustom'], ['#exformat', 'exformat'], ['#exsharp', 'exsharp'], ['#exname', 'exname'], ['#exq', 'exq']]) {
+  const v = keep(k, null);
+  if (v != null) $(id).value = v;
+  $(id).addEventListener('change', () => { store(k, $(id).value); exportUi(); });
+  $(id).addEventListener('input', exportUi);
+}
+if (!$('#exname').value) $('#exname').value = DEFAULT_PATTERN;
+$('#exqout').textContent = $('#exq').value;
+function exportUi() {
+  $('#excustomrow').hidden = $('#exsize').value !== 'custom';
+  $('#exqrow').hidden = $('#exformat').value !== 'jpeg';
+  const it = exportList[0];
+  if (it) {
+    const base = it.file.name.replace(/\.[^.]+$/, ''), film = it.settings.film ? R.filmByKey?.[it.settings.film]?.name || '' : 'no-film';
+    const eg = ($('#exname').value || DEFAULT_PATTERN).replace(/\{name\}/g, base).replace(/\{film\}/g, film).replace(/\{date\}/g, new Date().toISOString().slice(0, 10)).replace(/\{n\}/g, '001').replace(/\{copy\}/g, it.copyNo ? `copy${it.copyNo}` : '');
+    $('#exnameeg').textContent = `e.g. ${eg}.${$('#exformat').value === 'jpeg' ? 'jpg' : 'tif'}`;
+  }
+}
 // phones: send the photos to the share sheet (Photos, Messages, apps) instead of downloading
 const probe = new File([new Uint8Array(1)], 'x.jpg', { type: 'image/jpeg' });
 const canShare = !!navigator.canShare?.({ files: [probe] });
@@ -1009,6 +1052,7 @@ function openExport(list) {
   $('#exgo').disabled = false;
   $('#exgo').textContent = 'Export';
   shareFiles = null;
+  exportUi();
   dlg.showModal();
 }
 $('#export').onclick = () => cur && openExport([cur]);
@@ -1021,8 +1065,12 @@ $('#exgo').onclick = async (e) => {
   const prog = $('#exprog'); prog.hidden = false; prog.value = 0;
   try {
     const files = await exportItems(R, exportList, {
-      maxLong: parseInt($('#exsize').value, 10) || Infinity,
+      maxLong: ($('#exsize').value === 'custom' ? parseInt($('#excustom').value, 10) : parseInt($('#exsize').value, 10)) || Infinity,
       quality: parseInt($('#exq').value, 10) / 100,
+      format: $('#exformat').value,
+      sharpen: parseInt($('#exsharp').value, 10) || 0,
+      pattern: $('#exname').value.trim() || DEFAULT_PATTERN,
+      sidecar: $('#exxmp').checked && !share ? (item) => ({ name: item.copyNo ? xmpName(item.file).replace(/\.xmp$/, `_copy${item.copyNo}.xmp`) : xmpName(item.file), text: toXmp(item.settings) }) : null,
       progress: (f, text) => { prog.value = f; $('#exnote').textContent = text; },
       ensurePreview,
       share,
@@ -1044,6 +1092,249 @@ $('#exgo').onclick = async (e) => {
     if (cur?.img) restoreCur();
   }
 };
+
+// ------------------------------------------------------------------ XMP sidecars (Lightroom, darktable, Filmlab)
+// IMG_1234.xmp (Lightroom, Filmlab) or IMG_1234.CR2.xmp (darktable), opened with the photo or dropped on it
+async function readSidecars(xmps) {
+  const said = [];
+  for (const x of xmps) {
+    const n = x.name.toLowerCase();
+    const item = items.find((i) => !i.copyNo && (xmpName(i.file).toLowerCase() === n || (i.file.name + '.xmp').toLowerCase() === n))
+      || (xmps.length === 1 && cur ? cur : null);
+    if (!item) { said.push(`${x.name}: open its photo too`); continue; }
+    try {
+      await ensurePreview(item);
+      const r = fromXmp(await x.text(), item.img);
+      if (!r) { said.push(`${x.name}: not settings Filmlab can read`); continue; }
+      item.settings = { ...item.settings, ...r.patch };
+      item.history.push({ ...item.settings }); item.future = [];
+      persist(item);
+      if (item === cur) after();
+      said.push(`${item.file.name}: settings from ${r.source}${r.notes?.length ? ' (' + r.notes.join('; ') + ')' : ''}`);
+    } catch (e) { said.push(`${x.name}: ${e.message}`); }
+  }
+  if (said.length) toast(said.join('\n'), 9000);
+}
+
+// ------------------------------------------------------------------ virtual copies
+// Another library entry for the same file, with its own edits (key: file key + #n).
+// Which copies a file has is remembered under 'copies|' + file key.
+async function addCopy(base, n) {
+  const key = `${base.key}#${n}`;
+  const item = { id: nextId++, file: base.file, key, baseKey: base.key, copyNo: n, settings: { ...DEFAULTS }, history: [], future: [], selected: false };
+  const saved = await loadEdit(key);
+  if (saved) item.settings = { ...DEFAULTS, ...saved };
+  item.rate = await loadRating(key);
+  item.history.push({ ...item.settings });
+  addThumb(item);
+  // keep copies next to their original in the strip
+  const sibs = items.filter((i) => (i.baseKey || i.key) === base.key);
+  const last = sibs[sibs.length - 1];
+  last.el.after(item.el);
+  items.splice(items.indexOf(last) + 1, 0, item);
+  return item;
+}
+$('#vcopy').onclick = async () => {
+  if (!cur) return;
+  const base = cur.copyNo ? items.find((i) => i.key === cur.baseKey) || cur : cur;
+  const baseKey = cur.baseKey || cur.key;
+  const list = (await loadEdit('copies|' + baseKey)) || [];
+  const n = Math.max(1, ...list, ...items.filter((i) => i.baseKey === baseKey).map((i) => i.copyNo)) + 1;
+  await saveEdit('copies|' + baseKey, [...list, n]);
+  await saveEdit(`${baseKey}#${n}`, { ...cur.settings, auto: null });
+  const item = await addCopy(base.key === baseKey ? base : { key: baseKey, file: cur.file }, n);
+  if (!item.el.isConnected) $('#strip').append(item.el);
+  item.img = cur.img; item.lens = cur.lens;
+  updateSelection();
+  await select(item);
+  toast(`Virtual copy ${n}: edit it without changing the original. It is remembered like any photo.`);
+};
+async function forgetCopy(item) {
+  const list = (await loadEdit('copies|' + item.baseKey)) || [];
+  await saveEdit('copies|' + item.baseKey, list.filter((n) => n !== item.copyNo));
+}
+
+// ------------------------------------------------------------------ viewer: crop without border, compare
+// while cropping, the border is left off so the whole picture shows round the frame
+const viewSt = () => (cropMode() && st().border ? { ...st(), noBorder: true } : st());
+
+let compare = false, splitAt = 0.5;
+const splitEl = $('#splitline');
+$('#compare').onclick = () => {
+  compare = !compare;
+  $('#compare').classList.toggle('on', compare);
+  requestRender();
+};
+function placeSplit() {
+  const on = compare && !cropMode() && !!shown;
+  splitEl.hidden = !on;
+  if (on) splitEl.style.left = `${splitAt * shown.W / shown.dpr}px`;
+}
+splitEl.addEventListener('pointerdown', (e) => {
+  splitEl.setPointerCapture(e.pointerId);
+  const move = (ev) => {
+    const r = canvas.getBoundingClientRect();
+    splitAt = Math.min(0.98, Math.max(0.02, (ev.clientX - r.left) / r.width));
+    requestRender();
+  };
+  const up = () => { splitEl.removeEventListener('pointermove', move); splitEl.removeEventListener('pointerup', up); splitEl.removeEventListener('pointercancel', up); };
+  splitEl.addEventListener('pointermove', move);
+  splitEl.addEventListener('pointerup', up);
+  splitEl.addEventListener('pointercancel', up);
+  e.preventDefault();
+});
+
+// ------------------------------------------------------------------ spot removal
+// Spots live in corrected-image coordinates, like the filters. Each one covers a
+// circle (x, y, r) with the same circle moved to (sx, sy), brightness matched.
+let spotMode = false, activeSpot = -1, spotDrag = null;
+const SPOT_R = 0.02;
+$('#spotmode').onclick = () => {
+  spotMode = !spotMode;
+  $('#spotmode').classList.toggle('on', spotMode);
+  $('#spotmode').textContent = spotMode ? 'Done with spots' : 'Remove spots';
+  if (spotMode) { activeMask = -1; syncMasks(); toast('Tap each spot to remove it.'); }
+  syncSpots(); drawMaskOverlay(); requestRender();
+};
+const spotEl = (() => {
+  const el = document.createElement('div');
+  el.className = 'slider';
+  el.innerHTML = `<label for="sp-r">Spot size</label><output></output><input type="range" id="sp-r" min="0.004" max="0.12" step="0.001">`;
+  const input = el.querySelector('input');
+  input.addEventListener('input', () => setSpot({ r: parseFloat(input.value) }, false));
+  input.addEventListener('change', () => commit());
+  $('#spotSliders').append(el);
+  return { el, input, out: el.querySelector('output') };
+})();
+function setSpot(patch, record = true) {
+  const spots = (st().spots || []).map((q, i) => (i === activeSpot ? { ...q, ...patch } : q));
+  set({ spots }, record);
+}
+function syncSpots() {
+  const spots = st()?.spots || [];
+  if (activeSpot >= spots.length) activeSpot = spots.length - 1;
+  $('#spotedit').hidden = !spotMode;
+  $('#spotdel').disabled = activeSpot < 0;
+  $('#spotclear').disabled = !spots.length;
+  spotEl.el.hidden = activeSpot < 0;
+  if (activeSpot >= 0) {
+    const r = spots[activeSpot].r;
+    if (document.activeElement !== spotEl.input) spotEl.input.value = r;
+    spotEl.out.textContent = `${Math.round(r * 1000) / 10}%`;
+  }
+}
+$('#spotdel').onclick = () => { if (activeSpot < 0) return; const spots = st().spots.filter((_, i) => i !== activeSpot); activeSpot = spots.length - 1; set({ spots }); };
+$('#spotclear').onclick = () => { activeSpot = -1; set({ spots: [] }); };
+
+// a patch to copy from: of 12 places round the spot, the one whose surroundings look most alike
+function findSource(x, y, r) {
+  const img = cur.img, g = geometry(st(), img.width, img.height), h2f = halfTable();
+  const at = (cx, cy) => {
+    const u = cx / (2 * g.srcHalf[0]) + 0.5, v = cy / (2 * g.srcHalf[1]) + 0.5;
+    if (u < 0 || u > 1 || v < 0 || v > 1) return null;
+    const p = (Math.round(v * (img.height - 1)) * img.width + Math.round(u * (img.width - 1))) * 4;
+    return [h2f[img.half[p]], h2f[img.half[p + 1]], h2f[img.half[p + 2]]];
+  };
+  const ringAt = (cx, cy, k) => Array.from({ length: 16 }, (_, i) => at(cx + k * r * Math.cos(i * Math.PI / 8), cy + k * r * Math.sin(i * Math.PI / 8)));
+  const ref = ringAt(x, y, 1.3);
+  let best = null, bs = Infinity;
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6, d = 2.4 * r, cx = x + d * Math.cos(a), cy = y + d * Math.sin(a);
+    const ringC = [...ringAt(cx, cy, 1.3), ...ringAt(cx, cy, 0.5), at(cx, cy)];
+    if (ringC.some((q) => !q) || ref.some((q) => !q)) continue;
+    let sc = 0;
+    for (let k = 0; k < 16; k++) for (let c = 0; c < 3; c++) sc += Math.abs(Math.log2((ringC[k][c] + 1e-3) / (ref[k][c] + 1e-3)));
+    // a flat patch is the safest thing to copy
+    const inner = ringC.slice(16);
+    const mean = inner.reduce((s2, q) => s2 + q[1], 0) / inner.length;
+    sc += 8 * inner.reduce((s2, q) => s2 + Math.abs(Math.log2((q[1] + 1e-3) / (mean + 1e-3))), 0) / inner.length;
+    if (sc < bs) { bs = sc; best = [cx, cy]; }
+  }
+  return best || [x + 2.4 * r, y];
+}
+function spotHit(x, y) {
+  const spots = st().spots || [];
+  for (let i = spots.length - 1; i >= 0; i--) {
+    const q = spots[i];
+    for (const [k, cx, cy] of [['t', q.x, q.y], ['s', q.sx, q.sy]]) {
+      const c = cToScreen(cx, cy), e = cToScreen(cx + q.r, cy);
+      if (Math.hypot(c[0] - x, c[1] - y) <= Math.max(14, Math.hypot(e[0] - c[0], e[1] - c[1]))) return { i, k };
+    }
+  }
+  return null;
+}
+function spotPointerDown(x, y) {
+  const hit = spotHit(x, y);
+  const [cx, cy] = screenToC(x, y);
+  if (hit) {
+    activeSpot = hit.i;
+    spotDrag = { k: hit.k, c0: [cx, cy], q: { ...st().spots[hit.i] } };
+    syncSpots(); drawMaskOverlay();
+    return true;
+  }
+  const spots = st().spots || [];
+  if (spots.length >= 16) { toast('Up to 16 spots per photo.'); return false; }
+  const r = spots[activeSpot]?.r ?? SPOT_R;
+  const [sx, sy] = findSource(cx, cy, r);
+  activeSpot = spots.length;
+  set({ spots: [...spots, { x: cx, y: cy, r, sx, sy }] });
+  return false;
+}
+function spotPointerMove(x, y) {
+  if (!spotDrag) return;
+  const [cx, cy] = screenToC(x, y), dx = cx - spotDrag.c0[0], dy = cy - spotDrag.c0[1], q = spotDrag.q;
+  setSpot(spotDrag.k === 't' ? { x: q.x + dx, y: q.y + dy, sx: q.sx + dx, sy: q.sy + dy } : { sx: q.sx + dx, sy: q.sy + dy }, false);
+}
+function drawSpotOverlay(svg) {
+  const spots = st().spots || [];
+  svg.toggleAttribute('hidden', false);
+  const r = canvas.getBoundingClientRect();
+  svg.setAttribute('viewBox', `0 0 ${r.width} ${r.height}`);
+  let out = '';
+  spots.forEach((q, i) => {
+    const c = cToScreen(q.x, q.y), s2 = cToScreen(q.sx, q.sy), e = cToScreen(q.x + q.r, q.y);
+    const rr = Math.max(4, Math.hypot(e[0] - c[0], e[1] - c[1]));
+    const on = i === activeSpot ? ' class="on"' : '';
+    out += `<line class="axis" x1="${c[0]}" y1="${c[1]}" x2="${s2[0]}" y2="${s2[1]}"/>`;
+    out += `<circle class="ring${i === activeSpot ? ' on' : ''}" cx="${c[0]}" cy="${c[1]}" r="${rr}"/>`;
+    out += `<circle class="ring src${i === activeSpot ? ' on' : ''}" cx="${s2[0]}" cy="${s2[1]}" r="${rr}"/>`;
+  });
+  svg.innerHTML = out;
+}
+
+// ------------------------------------------------------------------ split toning
+const TONE_SLIDERS = [
+  { label: 'Shadows hue', min: 0, max: 360, step: 1, fmt: (v) => `${Math.round(v)}°`, hue: true },
+  { label: 'Shadows amount', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
+  { label: 'Highlights hue', min: 0, max: 360, step: 1, fmt: (v) => `${Math.round(v)}°`, hue: true },
+  { label: 'Highlights amount', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
+  { label: 'Balance (shadows – highlights)', min: -1, max: 1, step: 0.01, fmt: pct },
+];
+const TONE0 = [220, 0, 40, 0, 0];
+const toneEls = TONE_SLIDERS.map((d, j) => {
+  const el = document.createElement('div');
+  el.className = 'slider' + (d.hue ? ' hue' : '');
+  el.innerHTML = `<label for="t-${j}">${d.label}</label><output></output><input type="range" id="t-${j}" min="${d.min}" max="${d.max}" step="${d.step}">`;
+  const input = el.querySelector('input');
+  input.addEventListener('input', () => setTone(j, parseFloat(input.value), false));
+  input.addEventListener('change', () => commit());
+  input.addEventListener('dblclick', () => setTone(j, TONE0[j]));
+  $('#toneSliders').append(el);
+  return { el, input, out: el.querySelector('output'), d };
+});
+function setTone(j, v, record = true) {
+  const t = [...(st().tone || TONE0)]; t[j] = v;
+  set({ tone: t[1] || t[3] || t[4] ? t : (t[0] === TONE0[0] && t[2] === TONE0[2] ? null : t) }, record);
+}
+function syncTone() {
+  const t = st()?.tone || TONE0;
+  toneEls.forEach(({ el, input, out, d }, j) => {
+    if (document.activeElement !== input || input.value != t[j]) input.value = t[j];
+    out.textContent = d.fmt(t[j]);
+    el.classList.toggle('changed', t[j] !== TONE0[j]);
+  });
+}
+$('#tonereset').onclick = () => set({ tone: null });
 
 // ------------------------------------------------------------------ white balance picker
 let picking = false;
@@ -1228,7 +1519,7 @@ const PREFS = ['favs', 'presets', 'exdest'];
 $('#backup').onclick = async () => {
   try {
     const data = { app: 'filmlab', version: 1, saved: new Date().toISOString(), ...(await dumpAll()), prefs: Object.fromEntries(PREFS.map((k) => [k, keep(k, null)])) };
-    const n = data.edits.filter(([k]) => !k.startsWith('rating|')).length;
+    const n = data.edits.filter(([k]) => !/^(rating|copies)\|/.test(k)).length;
     download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `filmlab-backup-${data.saved.slice(0, 10)}.json`);
     toast(`Backed up ${n} edited photo${n === 1 ? '' : 's'}, ${data.luts.length} LUT${data.luts.length === 1 ? '' : 's'}, presets and favorites.`);
   } catch (e) { toast('Backup failed: ' + e.message); }
@@ -1256,7 +1547,7 @@ $('#restore').onchange = async (e) => {
     }
     if (cur) after();
     applyFilter?.();
-    const n = r.edits - (data.edits || []).filter(([k]) => String(k).startsWith('rating|')).length;
+    const n = r.edits - (data.edits || []).filter(([k]) => /^(rating|copies)\|/.test(String(k))).length;
     toast(`Restored ${n} photo edit${n === 1 ? '' : 's'} and ${r.luts} LUT${r.luts === 1 ? '' : 's'}. Open the photos to see them.`, 6000);
   } catch (err) { toast('Could not restore: ' + err.message, 6000); }
 };

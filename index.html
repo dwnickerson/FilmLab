@@ -15,7 +15,7 @@
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09h</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09i</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     Open photos
@@ -39,8 +39,10 @@
       <button class="btn small" id="zoomfit" title="Fit (Z)">Fit</button>
       <button class="btn small" id="zoom100" title="100% (Z, or double-click the picture)">100%</button>
       <button class="btn small" id="zoomin" title="Zoom in (or scroll / pinch)">+</button>
+      <button class="btn small" id="compare" title="Compare: original on the left, your edit on the right (C)">Compare</button>
       <span id="zoomlevel">Fit</span>
     </div>
+    <div id="splitline" hidden><span>Original</span><span>Edited</span></div>
     <div id="empty">
       <h1>Drop photos here</h1>
       <p>RAW (Canon, Nikon, Sony, Fujifilm, DNG and more), JPEG or TIFF.<br>
@@ -103,6 +105,8 @@
       <div class="boxhead"><span>Color mixer</span><button class="btn small" id="mixreset" type="button">Reset</button></div>
       <div id="bands" role="radiogroup" aria-label="Color to change"></div>
       <div class="sliders" id="mixSliders"></div>
+      <div class="boxhead"><span>Split toning</span><button class="btn small" id="tonereset" type="button">Reset</button></div>
+      <div class="sliders" id="toneSliders"></div>
     </div>
     <div class="tab" id="tab-detail">
       <div class="sliders" data-group="detail"></div>
@@ -112,6 +116,12 @@
       <div class="row">
         <button class="btn small" id="addgrad" title="A gradual change from one edge, e.g. darken a sky">+ Graduated</button>
         <button class="btn small" id="addradial" title="An oval area, e.g. lift a face">+ Radial</button>
+        <button class="btn small" id="spotmode" title="Then tap each dust spot or blemish">Remove spots</button>
+      </div>
+      <div id="spotedit" hidden>
+        <p class="note">Tap a spot to remove it; it is covered from a nearby area (dashed circle). Drag either circle to move it.</p>
+        <div class="sliders" id="spotSliders"></div>
+        <div class="row"><button class="btn small" id="spotdel">Delete spot</button><button class="btn small" id="spotclear">Delete all spots</button></div>
       </div>
       <div class="chips" id="masklist"></div>
       <div id="maskedit" hidden>
@@ -136,7 +146,9 @@
         <button class="btn small" id="flip">Flip</button>
       </div>
       <div class="sliders" data-group="crop"></div>
-      <p class="note">Drag the picture to place it in the frame.</p>
+      <p class="note">Drag the picture to place it in the frame. <b>Vertical / Horizontal perspective</b> straighten leaning buildings.</p>
+      <div class="boxhead"><span>Border</span></div>
+      <div class="chips" id="borders"></div>
     </div>
 
     <div class="row foot">
@@ -160,6 +172,7 @@
     <button class="btn small" id="autosel">Auto selected</button>
     <button class="btn small" id="pastesel" disabled>Paste to selected</button>
     <button class="btn small" id="exportsel">Export selected</button>
+    <button class="btn small" id="vcopy" title="Another version of this photo with its own edits (e.g. one color, one black and white)">Virtual copy</button>
     <button class="btn small" id="removesel">Remove</button>
   </div>
   <div id="strip"></div>
@@ -196,15 +209,16 @@
       <dl>
         <dt>Film</dt><dd>134 film looks in groups. Tap a look to use it. To keep a look you like, tap <b>☆ Add to favorites</b> under the sliders (or the ☆ in the corner of its tile); it then shows under <b>★ Favorites</b>. Strength, grain and glow sliders below. <b>+ Add your own LUT</b> takes .cube or HaldCLUT .png files.</dd>
         <dt>Light</dt><dd>Exposure, contrast, highlights, shadows, whites, blacks. <b>Recover blown highlights</b> rebuilds blown-out skies and lights in RAWs. <b>Tone curve</b>: drag the line to bend it (an S shape adds contrast; lifting the bottom-left corner gives faded, matte blacks).</dd>
-        <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation. <b>Pick white</b>, then tap something in the photo that should be white or grey (a wall, a cloud, paper): the colour cast is gone. <b>Color mixer</b>: choose a colour dot, then change its hue, saturation and brightness, e.g. deeper blue sky, calmer orange skin, darker green leaves.</dd>
+        <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation. <b>Pick white</b>, then tap something in the photo that should be white or grey (a wall, a cloud, paper): the colour cast is gone. <b>Color mixer</b>: choose a colour dot, then change its hue, saturation and brightness, e.g. deeper blue sky, calmer orange skin, darker green leaves. <b>Split toning</b>: a colour for the shadows and one for the highlights (e.g. blue shadows, warm highlights); <b>Balance</b> moves where one ends and the other begins.</dd>
         <dt>Detail</dt><dd>Noise reduction (luminance and color) and sharpening. Zoom to 100% to judge them.</dd>
-        <dt>Local</dt><dd><b>+ Graduated</b> (e.g. darken a sky) or <b>+ Radial</b> (e.g. brighten a face). Drag the dots on the photo: for graduated, the two lines are where the effect starts and ends; for radial, move the centre and the edge. Each filter has its own sliders, <b>Invert</b> and <b>Delete filter</b>.</dd>
+        <dt>Local</dt><dd><b>+ Graduated</b> (e.g. darken a sky) or <b>+ Radial</b> (e.g. brighten a face). Drag the dots on the photo: for graduated, the two lines are where the effect starts and ends; for radial, move the centre and the edge. Each filter has its own sliders, <b>Invert</b> and <b>Delete filter</b>. <b>Remove spots</b>: tap each dust spot or blemish; it is covered with a matching nearby patch (dashed circle). Drag either circle to move it, change its size with the slider. Tap <b>Done with spots</b> when finished.</dd>
         <dt>Lens</dt><dd>Lens correction (distortion, vignetting, color fringes) is automatic when your camera and lens are known. Manual sliders too.</dd>
-        <dt>Crop</dt><dd>Choose a ratio, rotate, flip, straighten. Drag the photo to move it inside the frame.</dd>
+        <dt>Crop</dt><dd>Choose a ratio, rotate, flip, straighten. Drag the photo to move it inside the frame. <b>Vertical / Horizontal perspective</b> straighten buildings that lean or converge. <b>Border</b> adds a white, black, instant-style or square frame round the photo (shown everywhere except while cropping, and exported).</dd>
       </dl>
 
       <h3>Viewing</h3>
       <ul>
+        <li><b>Compare</b> (or <kbd>C</kbd>) splits the photo: original on the left, your edit on the right. Drag the line.</li>
         <li><b>Fit / 100%</b> at the bottom of the photo, or double-click it, scroll, or pinch. Drag to move around when zoomed in.</li>
         <li><b>Histogram</b> (top right on a computer): the triangles light up when shadows or highlights are clipped. The button next to them (<kbd>J</kbd>) shows clipped areas on the photo: red for blown highlights, blue for crushed shadows.</li>
       </ul>
@@ -215,7 +229,17 @@
         <li><b>Copy edits</b> (under the sliders) copies the current photo’s edits; <b>Paste</b> puts them on the selected photos. <b>Reset</b> clears a photo’s edits.</li>
         <li><b>Auto selected</b> runs Auto on every selected photo.</li>
         <li><b>Export</b> with several selected saves them all as one .zip. On a phone you can choose <b>Share…</b> instead, to send the photos straight to Photos, Messages or another app.</li>
+        <li><b>Virtual copy</b> adds another version of the current photo with its own edits, e.g. one in color and one in black and white. It is remembered like any photo; <b>Remove</b> deletes a copy.</li>
         <li>Rate photos with the stars (<kbd>1</kbd>–<kbd>5</kbd>, <kbd>0</kbd> clears) or reject them (✕ or <kbd>X</kbd>). <b>Show all</b> filters the library by rating.</li>
+      </ul>
+
+      <h3>Export</h3>
+      <ul>
+        <li><b>Size</b>: full, 4096, 2048 px or any size you type. <b>Format</b>: JPEG, or 16-bit TIFF for printing and further editing.</li>
+        <li><b>Output sharpening</b> for screens or print, applied at the exported size.</li>
+        <li><b>File name</b>: a pattern with {name} (the original's), {film}, {date} (taken), {n} (number in the batch), {copy}.</li>
+        <li><b>.xmp sidecar</b>: also saves your settings next to the photo (IMG_1234.xmp). Lightroom reads it, darktable can import it (its Lightroom import), and Filmlab reads it back exactly.</li>
+        <li>Open an .xmp together with its photo (or drop it on the open photo) to use its settings: Filmlab's own, Lightroom's, or the basics of darktable's (exposure, white balance set by hand, crop ratio and position).</li>
       </ul>
 
       <h3>Keyboard</h3>
@@ -224,6 +248,7 @@
         <tr><td><kbd>1</kbd>–<kbd>5</kbd>, <kbd>0</kbd>, <kbd>X</kbd></td><td>rate, clear rating, reject</td></tr>
         <tr><td><kbd>Z</kbd></td><td>zoom 100% / fit</td></tr>
         <tr><td><kbd>J</kbd></td><td>show clipping</td></tr>
+        <tr><td><kbd>C</kbd></td><td>compare</td></tr>
         <tr><td>hold <kbd>\</kbd></td><td>before</td></tr>
         <tr><td>Ctrl+Z / Ctrl+Shift+Z</td><td>undo / redo</td></tr>
         <tr><td><kbd>?</kbd></td><td>this help</td></tr>
@@ -256,9 +281,31 @@
         <option value="0">Full size</option>
         <option value="4096">4096 px long side</option>
         <option value="2048">2048 px long side (sharing)</option>
+        <option value="custom">Custom…</option>
       </select>
     </label>
-    <label>JPEG quality <output id="exqout">92</output>
+    <label id="excustomrow" hidden>Long side in pixels
+      <input type="number" id="excustom" min="200" max="20000" step="1" value="3000">
+    </label>
+    <label>Format
+      <select id="exformat">
+        <option value="jpeg">JPEG</option>
+        <option value="tiff16">TIFF, 16-bit (for printing and further editing)</option>
+      </select>
+    </label>
+    <label>Output sharpening
+      <select id="exsharp">
+        <option value="0">None</option>
+        <option value="1">For screens</option>
+        <option value="2">For print</option>
+      </select>
+    </label>
+    <label>File name <span class="dim" id="exnameeg"></span>
+      <input type="text" id="exname" spellcheck="false" autocomplete="off">
+      <span class="note">Use {name} {film} {date} {n} {copy}</span>
+    </label>
+    <label class="toggle"><input type="checkbox" id="exxmp"> Also save an .xmp sidecar (Lightroom, darktable, Filmlab)</label>
+    <label id="exqrow">JPEG quality <output id="exqout">92</output>
       <input type="range" id="exq" min="60" max="100" value="92">
     </label>
     <label id="exdestrow" hidden>Send to

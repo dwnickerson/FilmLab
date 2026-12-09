@@ -19,7 +19,11 @@ export const DEFAULTS = Object.freeze({
   lensAuto: true, distortion: 0, vignette: 0, fringe: 0,
   rotate: 0, flip: false, straighten: 0, aspect: 'original', cropX: 0, cropY: 0,
   nrLuma: 0, nrColor: 0, sharpen: 0, recover: false,
-  curve: null,    // tone curve points [[x, y], ...] in 0..1, null = straight
+  curve: null,
+  tone: null,     // split toning: [shadow hue°, shadow sat, highlight hue°, highlight sat, balance]
+  spots: [],      // spot removal: { x, y, r, sx, sy } in corrected coords (copies from sx, sy)
+  vertical: 0, horizontal: 0,   // perspective
+  border: null,   // a key of BORDERS (geometry.js)    // tone curve points [[x, y], ...] in 0..1, null = straight
   mix: null,      // colour mixer: { red: [hue, sat, lum], ... } each -1..1, null = off
   masks: [],      // graduated / radial filters: { type, a: [4], feather, invert, exposure, contrast, temp, saturation }
   auto: null,     // while Auto is on: { before, applied } so switching it off can undo it
@@ -228,6 +232,21 @@ export class Renderer {
     return t;
   }
 
+  // 32-bit float target, for 16-bit exports (needs EXT_color_buffer_float)
+  targetF(name, w, h) {
+    const gl = this.gl;
+    if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('this browser cannot export 16-bit files');
+    let t = this.targets[name];
+    if (t && t.w === w && t.h === h) return t;
+    if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
+    const tex = this.tex(w, h, { internal: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT, filter: gl.NEAREST });
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    this.targets[name] = t = { tex, fb, w, h };
+    return t;
+  }
+
   draw(prog, fb, w, h, set, uvRect = [0, 0, 1, 1]) {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
@@ -256,6 +275,8 @@ export class Renderer {
     this.bindTex(0, src, loc.uSrc);
     gl.uniformMatrix3fv(loc.uGeo, false, colMajor(g.m));
     gl.uniform2fv(loc.uSrcHalf, g.srcHalf);
+    gl.uniform1i(loc.uBorderOn, g.border ? 1 : 0);
+    gl.uniform4fv(loc.uBorderRect, g.border ? g.border.rect : [0, 0, 1, 1]);
     gl.uniform1i(loc.uDistModel, p.distModel);
     gl.uniform3fv(loc.uDistK, p.distK);
     gl.uniform1f(loc.uKd, p.Kd);
@@ -276,7 +297,7 @@ export class Renderer {
   // Render to the canvas or to pixels ({ w, h, read } -> Uint8Array RGBA, top row first).
   // Viewing: view is the part of the picture (uv rect, may reach outside 0..1) drawn
   // onto the w x h canvas, and virt the size the whole picture has at this zoom.
-  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile, view, virt, outside = 1, bg = [0.08, 0.08, 0.08], clipWarn = false, hires = false } = {}) {
+  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile, view, virt, outside = 1, bg = [0.08, 0.08, 0.08], clipWarn = false, hires = false, splitX = -1, float = false } = {}) {
     const gl = this.gl;
     if (!this.src) return null;
     const film = st.film ? this.filmByKey?.[st.film] : null;
@@ -359,6 +380,18 @@ export class Renderer {
       gl.uniform1f(loc.uMonoGrain, film?.mono ? 1 : 0.7);
       gl.uniform1f(loc.uFilmVig, film ? 0.06 : 0);
       gl.uniform1i(loc.uNeutral, neutral ? 1 : 0);
+      gl.uniform1f(loc.uSplitX, splitX);
+      gl.uniform1f(loc.uDither, float ? 0 : 1);
+      gl.uniform3fv(loc.uBorderCol, g.border ? g.border.col : [1, 1, 1]);
+      const tn = st.tone;
+      gl.uniform4f(loc.uSplitTone, tn ? tn[0] / 360 : 0, tn ? tn[1] : 0, tn ? tn[2] / 360 : 0, tn ? tn[3] : 0);
+      gl.uniform1f(loc.uToneBal, tn ? tn[4] || 0 : 0);
+      const spots = (st.spots || []).slice(0, 16);
+      gl.uniform1i(loc.uSpotN, spots.length);
+      if (spots.length) {
+        gl.uniform4fv(loc.uSpot, Float32Array.from({ length: 64 }, (_, i) => { const q = spots[i >> 2]; return q ? [q.x, q.y, q.r, 0][i & 3] : 0; }));
+        gl.uniform2fv(loc.uSpotSrc, Float32Array.from({ length: 32 }, (_, i) => { const q = spots[i >> 1]; return q ? [q.sx, q.sy][i & 1] : 0; }));
+      }
       const mixOn = st.mix && BANDS.some((b) => st.mix[b]?.some((v) => v));
       gl.uniform1i(loc.uMixOn, mixOn ? 1 : 0);
       if (mixOn) gl.uniform3fv(loc.uMix, Float32Array.from(BANDS.flatMap((b) => st.mix[b] || [0, 0, 0])));
@@ -370,13 +403,23 @@ export class Renderer {
       this.draw(this.progs.main, null, w ?? this.canvas.width, h ?? this.canvas.height, setMain, view);
       return null;
     }
-    // tiled render into a pixel buffer, top row first
-    const out = new Uint8Array(outW * outH * 4);
+    // tiled render into a pixel buffer, top row first: RGBA 8-bit, or RGB 16-bit (float)
+    const out = float ? new Uint16Array(outW * outH * 3) : new Uint8Array(outW * outH * 4);
     for (let ty = 0; ty < outH; ty += tile) {
       for (let tx = 0; tx < outW; tx += tile) {
         const tw = Math.min(tile, outW - tx), th = Math.min(tile, outH - ty);
-        const T = this.target('tile', tw, th);
+        const T = float ? this.targetF('tilef', tw, th) : this.target('tile', tw, th);
         this.draw(this.progs.main, T.fb, tw, th, setMain, [tx / outW, ty / outH, tw / outW, th / outH]);
+        if (float) {
+          const buf = new Float32Array(tw * th * 4);
+          gl.readPixels(0, 0, tw, th, gl.RGBA, gl.FLOAT, buf);
+          for (let y = 0; y < th; y++) {
+            const src = (th - 1 - y) * tw * 4, dst = ((ty + y) * outW + tx) * 3;
+            for (let x = 0; x < tw; x++) for (let c = 0; c < 3; c++) out[dst + x * 3 + c] = Math.round(Math.min(1, Math.max(0, buf[src + x * 4 + c])) * 65535);
+          }
+          onTile?.();
+          continue;
+        }
         const buf = new Uint8Array(tw * th * 4);
         gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, buf);
         for (let y = 0; y < th; y++) {

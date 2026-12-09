@@ -1,6 +1,15 @@
 // Crop, rotation and straightening as one affine map from output uv to the
 // corrected image (centred, source orientation, half-diagonal = 1).
 
+// borders: sizes as a fraction of the picture's short side, and the colour
+export const BORDERS = {
+  thin: { t: 0.025, r: 0.025, b: 0.025, l: 0.025, col: [1, 1, 1], label: 'Thin white' },
+  wide: { t: 0.08, r: 0.08, b: 0.08, l: 0.08, col: [1, 1, 1], label: 'Wide white' },
+  black: { t: 0.03, r: 0.03, b: 0.03, l: 0.03, col: [0.02, 0.02, 0.02], label: 'Black' },
+  instant: { t: 0.06, r: 0.06, b: 0.24, l: 0.06, col: [0.95, 0.94, 0.91], label: 'Instant' },
+  square: { square: true, col: [1, 1, 1], label: 'Square, white' },
+};
+
 export const ASPECTS = { original: null, '3:2': 3 / 2, '4:3': 4 / 3, '5:4': 5 / 4, '1:1': 1, '16:9': 16 / 9, '4:5': 4 / 5 };
 
 // 3x3 matrices, row-major arrays of 9
@@ -25,12 +34,23 @@ export function geometry(st, W, H) {
   // crop centre: the slack on each side, -1..1 (st.cropX/Y)
   const cx = (st.cropX || 0) * (Wo - cw) / 2, cy = (st.cropY || 0) * (Ho - ch) / 2;
   const th = (st.straighten || 0) * Math.PI / 180;
-  // zoom so the straightened window stays inside the frame
+  // perspective (keystone), in the oriented picture centred on its middle:
+  // (x, y) -> (x, y) / (1 + kh x + kv y)
+  const kv = (st.vertical || 0) * 0.45 / (Ho / 2), kh = (st.horizontal || 0) * 0.45 / (Wo / 2);
+  const P = [1, 0, 0, 0, 1, 0, kh, kv, 1];
+  const inside = (zz) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([dx, dy]) => {
+    const x = dx * cw / 2 / zz, y = dy * ch / 2 / zz;
+    const ox = x * Math.cos(th) - y * Math.sin(th) + cx, oy = x * Math.sin(th) + y * Math.cos(th) + cy;
+    const w = 1 + kh * ox + kv * oy;
+    return w > 0.05 && Math.abs(ox / w) <= Wo / 2 + 1e-6 && Math.abs(oy / w) <= Ho / 2 + 1e-6;
+  });
+  // zoom so the straightened, keystoned window stays inside the frame
   let z = 1;
-  for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    const x = dx * cw / 2, y = dy * ch / 2;
-    const rx = x * Math.cos(th) - y * Math.sin(th), ry = x * Math.sin(th) + y * Math.cos(th);
-    z = Math.max(z, rx > 0 ? rx / (Wo / 2 - cx) : -rx / (Wo / 2 + cx), ry > 0 ? ry / (Ho / 2 - cy) : -ry / (Ho / 2 + cy));
+  if (!inside(1)) {
+    let lo = 1, hi = 2;
+    while (!inside(hi) && hi < 64) { lo = hi; hi *= 2; }
+    for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; inside(mid) ? (hi = mid) : (lo = mid); }
+    z = hi;
   }
   // oriented -> source: undo k quarter turns clockwise, then the flip
   let un = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -39,11 +59,36 @@ export function geometry(st, W, H) {
   if (st.flip) un = mul(S(-1, 1), un);
   let m = S(1 / hd, 1 / hd);
   m = mul(m, un);
+  m = mul(m, P);
   m = mul(m, T(cx, cy));
   m = mul(m, R(th));
   m = mul(m, S(cw / z, ch / z));
   m = mul(m, T(-0.5, -0.5));
-  return { m, outW: cw / z, outH: ch / z, aspect: cw / ch, hd, srcHalf: [W / 2 / hd, H / 2 / hd], Wo, Ho, cw, ch, z };
+  let outW = cw / z, outH = ch / z, border = null;
+  const B = st.border && !st.noBorder ? BORDERS[st.border] : null;
+  if (B) {
+    // the picture sits in the inner rect of a bigger output; m starts from output uv
+    let { t, r, b, l } = B;
+    const sh = Math.min(outW, outH);
+    if (B.square) {
+      const side = Math.max(outW, outH) * 1.06;
+      l = r = (side - outW) / 2 / sh; t = b = (side - outH) / 2 / sh;
+    }
+    const W2 = outW + (l + r) * sh, H2 = outH + (t + b) * sh;
+    const rect = [l * sh / W2, t * sh / H2, outW / W2, outH / H2];
+    m = mul(m, mul(S(1 / rect[2], 1 / rect[3]), T(-rect[0], -rect[1])));
+    border = { rect, col: B.col };
+    outW = W2; outH = H2;
+  }
+  return { m, outW, outH, aspect: outW / outH, hd, srcHalf: [W / 2 / hd, H / 2 / hd], Wo, Ho, cw, ch, z, border };
+}
+
+// output uv -> corrected coords, and back (m is projective)
+export function apply(m, u, v) { const w = m[6] * u + m[7] * v + m[8]; return [(m[0] * u + m[1] * v + m[2]) / w, (m[3] * u + m[4] * v + m[5]) / w]; }
+export function invert(m) {
+  const [a, b, c, d, e, f, g, h, i] = m;
+  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
+  return [A, -(b * i - c * h), b * f - c * e, B, a * i - c * g, -(a * f - c * d), C, -(a * h - b * g), a * e - b * d].map((x) => x / det);
 }
 
 // column-major for gl.uniformMatrix3fv

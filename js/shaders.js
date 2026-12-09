@@ -55,8 +55,17 @@ float tcaF(int ch, float r) {
 
 vec2 toSrcUv(vec2 c) { return c / (2.0 * uSrcHalf) + 0.5; }
 
-// picture uv -> corrected image coords (centred, half-diagonal = 1); masks live here
-vec2 corrAt(vec2 uv) { return (uGeo * vec3(uv, 1.0)).xy; }
+uniform int uBorderOn;     // a border round the picture: inner rect (picture) in output uv
+uniform vec4 uBorderRect;
+
+// picture uv -> corrected image coords (centred, half-diagonal = 1); masks live here.
+// uGeo is projective (perspective correction), so divide by w. With a border the
+// picture is the inner rect; the border itself samples the picture's edge.
+vec2 corrAt(vec2 uv) {
+  if (uBorderOn == 1) uv = clamp(uv, uBorderRect.xy, uBorderRect.xy + uBorderRect.zw);
+  vec3 h = uGeo * vec3(uv, 1.0);
+  return h.xy / h.z;
+}
 
 // Where a pixel samples the source, and the gain (vignetting, WB, exposure) it gets
 vec2 srcUvAt(vec2 uv, out vec3 gain) {
@@ -68,8 +77,8 @@ vec2 srcUvAt(vec2 uv, out vec3 gain) {
   return toSrcUv(cd);
 }
 
-vec3 sceneAt(vec2 uv) {
-  vec2 c = corrAt(uv) * uLensScale;
+vec3 sceneC(vec2 cc) {
+  vec2 c = cc * uLensScale;
   float r = length(c);
   vec2 cd = c * distF(r);
   vec2 g = toSrcUv(cd);
@@ -86,6 +95,7 @@ vec3 sceneAt(vec2 uv) {
   col *= max(1.0 + uManVig * rd * rd, 0.0);
   return max(col * uWB * uExpo, 0.0);
 }
+vec3 sceneAt(vec2 uv) { return sceneC(corrAt(uv)); }
 
 float luma(vec3 c) { return dot(c, vec3(0.2126729, 0.7151522, 0.0721750)); }
 `;
@@ -157,6 +167,14 @@ uniform int uMixOn;        // colour mixer: hue, saturation, luminance per colou
 uniform vec3 uMix[8];
 uniform int uCurveOn;      // tone curve, 33 samples over 0..1 of the display value
 uniform float uCurve[33];
+uniform float uDither;     // 0 for 16-bit exports
+uniform float uSplitX;     // compare: left of this pixel column shows the original (-1: off)
+uniform vec4 uSplitTone;   // split toning: shadow hue, shadow sat, highlight hue, highlight sat
+uniform float uToneBal;
+uniform vec3 uBorderCol;
+uniform int uSpotN;        // spot removal: centre + radius, and where it copies from (corrected coords)
+uniform vec4 uSpot[16];
+uniform vec2 uSpotSrc[16];
 uniform int uOutside;      // outside the picture (uv beyond 0..1): 0 draw, 1 background, 2 dim (crop view)
 uniform vec3 uBg;
 uniform int uClipWarn;     // 1: show clipped highlights red, crushed shadows blue
@@ -273,6 +291,37 @@ vec3 tempGains(float t) {
   return g / dot(g, vec3(0.2126729, 0.7151522, 0.0721750));
 }
 
+
+vec3 hue3(float h) { return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
+vec3 splitTone(vec3 c) {
+  float l = luma(c), pivot = 0.5 + 0.25 * uToneBal;
+  float ws = 1.0 - smoothstep(pivot - 0.45, pivot + 0.15, l);
+  float wh = smoothstep(pivot - 0.15, pivot + 0.45, l);
+  vec3 ts = hue3(uSplitTone.x), th = hue3(uSplitTone.z);
+  c += (ts - luma(ts)) * uSplitTone.y * ws * 0.3;
+  c += (th - luma(th)) * uSplitTone.w * wh * 0.3;
+  return clamp(c, 0.0, 1.0);
+}
+// mean of a ring round p (for matching the brightness of a copied patch)
+vec3 ring(vec2 p, float r) {
+  vec3 s = vec3(0.0);
+  for (int i = 0; i < 8; i++) { float a = float(i) * 0.785398; s += sceneC(p + r * vec2(cos(a), sin(a))); }
+  return s / 8.0;
+}
+vec3 spots(vec3 c, vec2 p) {
+  for (int i = 0; i < 16; i++) {
+    if (i >= uSpotN) break;
+    vec4 s = uSpot[i];
+    float d = length(p - s.xy) / s.z;
+    if (d >= 1.0) continue;
+    float w = 1.0 - smoothstep(0.55, 1.0, d);
+    vec2 q = uSpotSrc[i] + (p - s.xy);
+    vec3 gain = (ring(s.xy, s.z * 1.15) + 1e-4) / (ring(uSpotSrc[i], s.z * 1.15) + 1e-4);
+    c = mix(c, sceneC(q) * clamp(gain, 0.5, 2.0), w);
+  }
+  return c;
+}
+
 // --- colour mixer, in OKLab (Björn Ottosson, public domain matrices) ---
 vec3 toOklab(vec3 c) {
   vec3 lms = vec3(dot(c, vec3(0.4122214708, 0.5363325363, 0.0514459929)),
@@ -325,13 +374,17 @@ float curve(float v) {
 void main() {
   bool outside = any(lessThan(vUv, vec2(0.0))) || any(greaterThan(vUv, vec2(1.0)));
   if (outside && uOutside == 1) { oColor = vec4(uBg, 1.0); return; }
+  if (uBorderOn == 1 && !outside && (any(lessThan(vUv, uBorderRect.xy)) || any(greaterThan(vUv, uBorderRect.xy + uBorderRect.zw)))) {
+    oColor = vec4(uBorderCol, 1.0); return;
+  }
   vec3 c = sceneAt(vUv);
-  if (uNeutral == 1) { oColor = vec4(baseCurve(c), 1.0); return; }
+  if (uNeutral == 1 || gl_FragCoord.x < uSplitX) { oColor = vec4(baseCurve(c) * (outside ? 0.35 : 1.0), 1.0); return; }
   if (uNRL > 0.0 || uNRC > 0.0 || uSharp > 0.0) {
     vec3 gain;
     vec2 g = srcUvAt(vUv, gain);
     c = detail(c, g, gain);
   }
+  if (uSpotN > 0) c = spots(c, corrAt(vUv));
 
   // local adjustments
   vec4 loc = vec4(0.0);
@@ -377,6 +430,7 @@ void main() {
   }
 
   if (uCurveOn == 1) outc = vec3(curve(outc.r), curve(outc.g), curve(outc.b));
+  if (uSplitTone.y > 0.0 || uSplitTone.w > 0.0) outc = splitTone(outc);
 
   if (uGrain > 0.0) {
     vec3 n = texture(uNoise, vUv * uOutSize * uGrainScale).rgb * 2.0 - 1.0;
@@ -387,7 +441,7 @@ void main() {
   }
   // tiny dither against banding
   float dn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  outc = clamp(outc + dn / 255.0, 0.0, 1.0);
+  outc = clamp(outc + uDither * dn / 255.0, 0.0, 1.0);
   if (uClipWarn == 1) {
     if (max(outc.r, max(outc.g, outc.b)) >= 0.995) outc = vec3(1.0, 0.15, 0.1);
     else if (max(outc.r, max(outc.g, outc.b)) <= 0.008) outc = vec3(0.1, 0.35, 1.0);
