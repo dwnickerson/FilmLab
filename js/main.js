@@ -325,7 +325,7 @@ let shown = null;          // the last frame's mapping, for pointers and overlay
 let clipWarn = false;
 let onKey = null;          // set by the library (ratings)
 const activeTab = () => document.querySelector('.tabs button.on')?.dataset.tab;
-const cropMode = () => activeTab() === 'crop';
+const cropMode = () => !!cur && activeTab() === 'crop';
 
 function layout() {
   const box = $('#viewer').getBoundingClientRect();
@@ -1356,7 +1356,7 @@ $('#removesel').onclick = () => {
   }
   updateSelection();
   if (!cur && items.length) select(items[0]);
-  if (!items.length) { $('#library').hidden = true; $('#empty').hidden = false; $('#panel').classList.add('disabled'); canvas.width = canvas.height = 1; $('#info').textContent = ''; }
+  if (!items.length) { $('#library').hidden = true; $('#empty').hidden = false; $('#panel').classList.add('disabled'); canvas.width = canvas.height = 1; $('#info').textContent = ''; drawOverlays(); }
 };
 
 // your own LUTs
