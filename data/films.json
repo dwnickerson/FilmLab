@@ -3117,6 +3117,44 @@
     0.06
    ],
    "index": 163
+  },
+  {
+   "key": "spl-plus-x-125",
+   "name": "Kodak Plus-X 125",
+   "iso": 125,
+   "kind": "bw",
+   "source": "spektralab",
+   "ev": 0.0,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "grain": 0.02,
+   "grain_size": 1.0,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 164
+  },
+  {
+   "key": "spl-double-x-5222",
+   "name": "Eastman Double-X 5222",
+   "iso": 250,
+   "kind": "bw",
+   "source": "spektralab",
+   "ev": 0.0,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "grain": 0.03,
+   "grain_size": 1.2,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 165
   }
  ]
 }

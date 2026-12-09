@@ -25,4 +25,19 @@ Kodak Aerochrome III (PictureFX) and CineStill 800T v2 (PictureFX)
   were baked into the same 33x33x33 tables by js/customlut.js, the code that bakes a
   .cube file you add in the app.
 
-Film names are descriptive only. Filmlab is not affiliated with Kodak, CineStill or PictureFX.
+Kodak Plus-X 125 and Eastman Double-X 5222 (source "spektralab")
+
+  From SpektraLab (https://github.com/jegly/Develop, GPL-3.0-or-later), whose own
+  black-and-white film profiles in engine/resources_product/profiles/ were built from Kodak's
+  published datasheets: Plus-X 125 from publication F-4018 (May 2007), Double-X 5222 from
+  H-1-5222 (March 2022). Its NOTICE.md in that folder says how. Filmlab's own code is
+  GPL-2.0-or-later, so these tables are distributed under GPL-3.0-or-later.
+
+  What was done: spektrafilm 0.3.4's pipeline, as above, rendered each film printed on
+  SpektraLab's Ilford Multigrade IV RC profile with SpektraLab's grade-2 filter pack
+  (neutral_print_filters.json). SpektraLab's profiles have no spectral-upsampling window,
+  so none was used (SpektraLab's own engine skips it the same way). Descriptive metadata
+  keys that spektrafilm 0.3.4 does not read were left out when loading. The profiles
+  themselves were not changed.
+
+Film names are descriptive only. Filmlab is not affiliated with Kodak, CineStill, PictureFX or SpektraLab.

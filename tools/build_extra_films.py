@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Add the films that build_films.py doesn't make to data/films.png and data/films.json.
 
-    python3 tools/build_extra_films.py PICTUREFX_DIR
+    python3 tools/build_extra_films.py PICTUREFX_DIR SPEKTRALAB_DIR
 
 Run it after build_films.py (which rewrites both files). Running it again replaces
 what it added before.
@@ -19,6 +19,13 @@ what it added before.
    in the app is baked. Download them from https://picturefx.itch.io:
      PictureFX-Kodak-Aerochrome.cube    (picturefx-kodak-aerochrome)
      CineStill-800-T-V2.0.cube          (picturefx-cinestill-800t-v20)
+3. Black-and-white films from SpektraLab's own profiles (SPEKTRALAB_DIR is a checkout of
+   https://github.com/jegly/Develop, GPL-3.0; the profiles are in
+   engine/resources_product/, built from Kodak's datasheets: Plus-X 125 from F-4018,
+   Double-X 5222 from H-1-5222). They are in spektrafilm's profile format, so spektrafilm
+   renders them, printed on SpektraLab's Ilford Multigrade IV RC profile at filter grade 2
+   (SpektraLab's own filter pack). Read from the checkout; the installed spektrafilm is
+   not changed.
 """
 
 import json
@@ -32,7 +39,7 @@ from PIL import Image
 GRID = 33
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
-SOURCES = ("spektrafilm", "picturefx")
+SOURCES = ("spektrafilm", "picturefx", "spektralab")
 CIN_BLACK = 10 ** ((95 - 685) * 0.002 / 0.6)
 
 VISION3 = [  # profile, name, iso, grain, grain size, halation (as M-Film's CineStill 800T/400T, without the remjet glow)
@@ -67,6 +74,12 @@ DARKROOM = [("warm", "warm print", {"y_filter_shift": -5}, 0.3),
             ("soft", "soft print (pre-flashed)", {"preflash_exposure": 0.02}, 0.6)]
 PAIRINGS = [("kodak_portra_400", "kodak_supra_endura"), ("kodak_portra_400", "fujifilm_crystal_archive_typeii"),
             ("kodak_ektar_100", "kodak_endura_premier"), ("kodak_gold_200", "kodak_ektacolor_edge")]
+SPEKTRALAB_PAPER = "ilford_multigrade_iv_rc"
+SPEKTRALAB_BW = [  # profile, key, name, iso, grain, grain size (as the other B&W films of that speed)
+    ("kodak_plus_x_125", "spl-plus-x-125", "Kodak Plus-X 125", 125, 0.02, 1.0),
+    ("kodak_double_x_5222", "spl-double-x-5222", "Eastman Double-X 5222", 250, 0.03, 1.2),
+]
+
 PICTUREFX = [  # file, key, name, kind, iso, grain, grain size, halation
     ("PictureFX-Kodak-Aerochrome.cube", "pfx-aerochrome", "Kodak Aerochrome III (PictureFX)", "slide", 400, 0.02, 1.1, 0.15),
     ("CineStill-800-T-V2.0.cube", "pfx-cinestill800t-v2", "CineStill 800T v2 (PictureFX)", "cine", 800, 0.026, 1.4, 0.4),
@@ -77,9 +90,10 @@ def from_cineon(v):
     return (10 ** ((v * 1023 - 685) / 300) - CIN_BLACK) / (1 - CIN_BLACK)
 
 
-def spektrafilm_table(film, prnt, enlarger=None, scan=False):
+def spektrafilm_table(film, prnt, enlarger=None, scan=False, settings=None):
     """33^3 x 3 bytes, red fastest, then green, then blue. enlarger: EnlargerParams to change
-    (filter shifts in Kodak CC, preflash); scan: scan the film itself (slides), no print."""
+    (filter shifts in Kodak CC, preflash); scan: scan the film itself (slides), no print;
+    settings: SettingsParams to change."""
     import colour
     from spektrafilm.runtime.params_builder import digest_params, init_params
     from spektrafilm.runtime.pipeline import SimulationPipeline
@@ -90,6 +104,8 @@ def spektrafilm_table(film, prnt, enlarger=None, scan=False):
     p.io.scan_film = scan
     for k, v in (enlarger or {}).items():
         setattr(p.enlarger, k, v)
+    for k, v in (settings or {}).items():
+        setattr(p.settings, k, v)
     pipe = SimulationPipeline(digest_params(p))
     c = from_cineon(np.arange(GRID) / (GRID - 1))
     b, g, r = np.meshgrid(c, c, c, indexing="ij")
@@ -97,6 +113,42 @@ def spektrafilm_table(film, prnt, enlarger=None, scan=False):
     out = np.clip(np.asarray(pipe.process(img)), 0, 1)
     enc = np.clip(colour.cctf_encoding(out, function="sRGB"), 0, 1)
     return (enc * 255 + 0.5).astype(np.uint8).tobytes()
+
+
+def use_spektralab(checkout):
+    """Let spektrafilm load SpektraLab's profiles and filter packs from the checkout too.
+    Their metadata has a few descriptive keys this spektrafilm doesn't know: those are left
+    out. Their B&W profiles have no spectral-upsampling window: render them without one."""
+    import dataclasses
+    from spektrafilm.profiles import io as pio
+    from spektrafilm.runtime import params_builder as pb
+    from spektrafilm.utils import io as uio
+    res = Path(checkout) / "engine" / "resources_product"
+    known = {k: {f.name for f in dataclasses.fields(c)} for k, c in (("metadata", pio.ProfileMetadata), ("info", pio.ProfileInfo))}
+    stock_load = pio.load_profile
+
+    def load(stock):
+        f = res / "profiles" / f"{stock}.json"
+        if not f.exists():
+            return stock_load(stock)
+        d = json.loads(f.read_text())
+        for k in known:
+            d[k] = {a: b for a, b in d[k].items() if a in known[k]}
+        return pio.profile_from_dict(d)
+
+    stock_filters = uio.read_neutral_print_filters
+
+    def filters():
+        d = stock_filters()
+        for paper, v in json.loads((res / "neutral_print_filters.json").read_text()).items():
+            for illuminant, films in v.items():
+                d.setdefault(paper, {}).setdefault(illuminant, {}).update(films)
+        return d
+
+    pio.load_profile = pb.load_profile = load
+    uio.read_neutral_print_filters = pb.read_neutral_print_filters = filters
+    if hasattr(pb, "_get_neutral_print_filters") and hasattr(pb._get_neutral_print_filters, "cache_clear"):
+        pb._get_neutral_print_filters.cache_clear()
 
 
 def cube_table(path):
@@ -110,6 +162,7 @@ def cube_table(path):
 
 def main():
     pfx = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+    spl = Path(sys.argv[2]) if len(sys.argv) > 2 else None
     meta = json.loads((DATA / "films.json").read_text())
     cols = meta["cols"]
     atlas = np.asarray(Image.open(DATA / "films.png").convert("RGB"))
@@ -158,6 +211,14 @@ def main():
             print(name, flush=True)
             add(cube_table(pfx / file), key=key, name=name, iso=iso, kind=kind, source="picturefx", ev=0.0,
                 halation=hal, grain=grain, grain_size=size)
+
+    if spl:
+        use_spektralab(spl)
+        for film, key, name, iso, grain, size in SPEKTRALAB_BW:
+            print(name, flush=True)
+            add(spektrafilm_table(film, SPEKTRALAB_PAPER, settings={"apply_hanatos2025_adaptation_window": False}),
+                key=key, name=name, iso=iso, kind="bw", source="spektralab", ev=0.0, mono=True,
+                halation=0.15, hal_thr=0.93, grain=grain, grain_size=size)
 
     n = len(blocks)
     rows = -(-n // cols)
