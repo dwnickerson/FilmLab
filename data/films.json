@@ -2701,6 +2701,386 @@
    "index": 141
   },
   {
+   "key": "spk-kodak_ultramax_400",
+   "name": "Kodak Ultramax 400",
+   "iso": 400,
+   "kind": "neg",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.02,
+   "grain_size": 1.15,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 142
+  },
+  {
+   "key": "spk-kodak_verita_200d",
+   "name": "Kodak Verita 200D",
+   "iso": 200,
+   "kind": "neg",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.015,
+   "grain_size": 1.0,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 143
+  },
+  {
+   "key": "spk-fujifilm_c200",
+   "name": "Fujifilm C200",
+   "iso": 200,
+   "kind": "neg",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.017,
+   "grain_size": 1.1,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 144
+  },
+  {
+   "key": "spk-fujifilm_xtra_400",
+   "name": "Fujifilm Superia X-TRA 400",
+   "iso": 400,
+   "kind": "neg",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.02,
+   "grain_size": 1.15,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 145
+  },
+  {
+   "key": "spk-kodak_ektachrome_100",
+   "name": "Kodak Ektachrome 100",
+   "iso": 100,
+   "kind": "slide",
+   "source": "spektrafilm",
+   "ev": 0.0,
+   "halation": 0.15,
+   "grain": 0.0105,
+   "grain_size": 0.92,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 146
+  },
+  {
+   "key": "spk-kodak_portra_800_push1",
+   "name": "Kodak Portra 800 pushed 1 stop",
+   "iso": 1600,
+   "kind": "neg",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.033,
+   "grain_size": 1.35,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 147
+  },
+  {
+   "key": "spk-kodak_portra_800_push2",
+   "name": "Kodak Portra 800 pushed 2 stops",
+   "iso": 3200,
+   "kind": "neg",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.04,
+   "grain_size": 1.45,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 148
+  },
+  {
+   "key": "spk-kodak_portra_400-warm",
+   "name": "Kodak Portra 400 \u00b7 warm print",
+   "iso": 400,
+   "kind": "print",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.014,
+   "grain_size": 0.95,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 149
+  },
+  {
+   "key": "spk-kodak_portra_400-cool",
+   "name": "Kodak Portra 400 \u00b7 cool print",
+   "iso": 400,
+   "kind": "print",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.014,
+   "grain_size": 0.95,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 150
+  },
+  {
+   "key": "spk-kodak_portra_400-soft",
+   "name": "Kodak Portra 400 \u00b7 soft print (pre-flashed)",
+   "iso": 400,
+   "kind": "print",
+   "source": "spektrafilm",
+   "ev": 0.6,
+   "halation": 0.3,
+   "grain": 0.014,
+   "grain_size": 0.95,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 151
+  },
+  {
+   "key": "spk-kodak_ektar_100-warm",
+   "name": "Kodak Ektar 100 \u00b7 warm print",
+   "iso": 100,
+   "kind": "print",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.009,
+   "grain_size": 0.8,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 152
+  },
+  {
+   "key": "spk-kodak_ektar_100-cool",
+   "name": "Kodak Ektar 100 \u00b7 cool print",
+   "iso": 100,
+   "kind": "print",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.009,
+   "grain_size": 0.8,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 153
+  },
+  {
+   "key": "spk-kodak_ektar_100-soft",
+   "name": "Kodak Ektar 100 \u00b7 soft print (pre-flashed)",
+   "iso": 100,
+   "kind": "print",
+   "source": "spektrafilm",
+   "ev": 0.6,
+   "halation": 0.3,
+   "grain": 0.009,
+   "grain_size": 0.8,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 154
+  },
+  {
+   "key": "spk-kodak_gold_200-warm",
+   "name": "Kodak Gold 200 \u00b7 warm print",
+   "iso": 200,
+   "kind": "print",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.016,
+   "grain_size": 1.1,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 155
+  },
+  {
+   "key": "spk-kodak_gold_200-cool",
+   "name": "Kodak Gold 200 \u00b7 cool print",
+   "iso": 200,
+   "kind": "print",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.016,
+   "grain_size": 1.1,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 156
+  },
+  {
+   "key": "spk-kodak_gold_200-soft",
+   "name": "Kodak Gold 200 \u00b7 soft print (pre-flashed)",
+   "iso": 200,
+   "kind": "print",
+   "source": "spektrafilm",
+   "ev": 0.6,
+   "halation": 0.3,
+   "grain": 0.016,
+   "grain_size": 1.1,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 157
+  },
+  {
+   "key": "spk-kodak_portra_400-kodak_supra_endura",
+   "name": "Kodak Portra 400 on Kodak Supra Endura",
+   "iso": 400,
+   "kind": "print",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.014,
+   "grain_size": 0.95,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 158
+  },
+  {
+   "key": "spk-kodak_portra_400-fujifilm_crystal_archive_typeii",
+   "name": "Kodak Portra 400 on Fujifilm Crystal Archive",
+   "iso": 400,
+   "kind": "print",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.014,
+   "grain_size": 0.95,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 159
+  },
+  {
+   "key": "spk-kodak_ektar_100-kodak_endura_premier",
+   "name": "Kodak Ektar 100 on Kodak Endura Premier",
+   "iso": 100,
+   "kind": "print",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.009,
+   "grain_size": 0.8,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 160
+  },
+  {
+   "key": "spk-kodak_gold_200-kodak_ektacolor_edge",
+   "name": "Kodak Gold 200 on Kodak Ektacolor Edge",
+   "iso": 200,
+   "kind": "print",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.016,
+   "grain_size": 1.1,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 161
+  },
+  {
    "key": "pfx-aerochrome",
    "name": "Kodak Aerochrome III (PictureFX)",
    "iso": 400,
@@ -2717,7 +3097,7 @@
     0.28,
     0.06
    ],
-   "index": 142
+   "index": 162
   },
   {
    "key": "pfx-cinestill800t-v2",
@@ -2736,7 +3116,7 @@
     0.28,
     0.06
    ],
-   "index": 143
+   "index": 163
   }
  ]
 }

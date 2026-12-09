@@ -6,9 +6,11 @@
 Run it after build_films.py (which rewrites both files). Running it again replaces
 what it added before.
 
-1. Kodak cinema films from spektrafilm (https://github.com/andreavolpato/spektrafilm,
-   profiles CC BY-SA 4.0): each Vision3 camera negative printed on Kodak 2383 and on
-   Kodak 2393 print film, rendered by spektrafilm's own pipeline in its LUT mode
+1. Films from spektrafilm (https://github.com/andreavolpato/spektrafilm, profiles
+   CC BY-SA 4.0): each Vision3 camera negative printed on Kodak 2383 and on Kodak 2393
+   print film; the stocks the other sources lack (Kodak paper for Kodak film, Fujifilm
+   paper for Fujifilm film, slides scanned); and darkroom prints (other papers, warm/cool
+   enlarger filtration, pre-flash). Rendered by spektrafilm's own pipeline in its LUT mode
    (as its LUT creator does), on the same 33^3 grid over Cineon code as the other
    films. Needs spektrafilm installed (pip install -e <checkout>) in this Python.
 2. PictureFX looks (https://marcrphoto.wordpress.com/picturefx-pro-2024/, "free to
@@ -40,6 +42,31 @@ VISION3 = [  # profile, name, iso, grain, grain size, halation (as M-Film's Cine
     ("kodak_vision3_500t", "Kodak Vision3 500T", 500, 0.022, 1.25, 0.15),
 ]
 PRINTS = [("kodak_2383", "2383"), ("kodak_2393", "2393")]
+
+KODAK_PAPER, FUJI_PAPER = "kodak_portra_endura", "fujifilm_crystal_archive_typeii"
+PAPERS = {"kodak_portra_endura": "Kodak Portra Endura", "fujifilm_crystal_archive_typeii": "Fujifilm Crystal Archive",
+          "kodak_supra_endura": "Kodak Supra Endura", "kodak_endura_premier": "Kodak Endura Premier",
+          "kodak_ektacolor_edge": "Kodak Ektacolor Edge"}
+MORE = [  # profile, name, kind, iso, paper (None: the slide itself is scanned), grain, grain size, halation, ev
+    ("kodak_ultramax_400", "Kodak Ultramax 400", "neg", 400, KODAK_PAPER, 0.02, 1.15, 0.3, 0.3),
+    ("kodak_verita_200d", "Kodak Verita 200D", "neg", 200, KODAK_PAPER, 0.015, 1.0, 0.3, 0.3),
+    ("fujifilm_c200", "Fujifilm C200", "neg", 200, FUJI_PAPER, 0.017, 1.1, 0.3, 0.3),
+    ("fujifilm_xtra_400", "Fujifilm Superia X-TRA 400", "neg", 400, FUJI_PAPER, 0.02, 1.15, 0.3, 0.3),
+    ("kodak_ektachrome_100", "Kodak Ektachrome 100", "slide", 100, None, 0.0105, 0.92, 0.15, 0.0),
+    ("kodak_portra_800_push1", "Kodak Portra 800 pushed 1 stop", "neg", 1600, KODAK_PAPER, 0.033, 1.35, 0.3, 0.3),
+    ("kodak_portra_800_push2", "Kodak Portra 800 pushed 2 stops", "neg", 3200, KODAK_PAPER, 0.04, 1.45, 0.3, 0.3),
+]
+# Darkroom prints: a film on another paper, or printed with the enlarger's filters moved off neutral
+# (Kodak CC: less yellow filtration warms the print, more cools it) or with a pre-flash of the paper,
+# which greys its highlights and softens them (given a little more exposure to keep the mid-tones).
+DARKROOM_FILMS = [("kodak_portra_400", "Kodak Portra 400", 400, 0.014, 0.95),
+                  ("kodak_ektar_100", "Kodak Ektar 100", 100, 0.009, 0.8),
+                  ("kodak_gold_200", "Kodak Gold 200", 200, 0.016, 1.1)]
+DARKROOM = [("warm", "warm print", {"y_filter_shift": -5}, 0.3),
+            ("cool", "cool print", {"y_filter_shift": 5}, 0.3),
+            ("soft", "soft print (pre-flashed)", {"preflash_exposure": 0.02}, 0.6)]
+PAIRINGS = [("kodak_portra_400", "kodak_supra_endura"), ("kodak_portra_400", "fujifilm_crystal_archive_typeii"),
+            ("kodak_ektar_100", "kodak_endura_premier"), ("kodak_gold_200", "kodak_ektacolor_edge")]
 PICTUREFX = [  # file, key, name, kind, iso, grain, grain size, halation
     ("PictureFX-Kodak-Aerochrome.cube", "pfx-aerochrome", "Kodak Aerochrome III (PictureFX)", "slide", 400, 0.02, 1.1, 0.15),
     ("CineStill-800-T-V2.0.cube", "pfx-cinestill800t-v2", "CineStill 800T v2 (PictureFX)", "cine", 800, 0.026, 1.4, 0.4),
@@ -50,8 +77,9 @@ def from_cineon(v):
     return (10 ** ((v * 1023 - 685) / 300) - CIN_BLACK) / (1 - CIN_BLACK)
 
 
-def spektrafilm_table(film, prnt):
-    """33^3 x 3 bytes, red fastest, then green, then blue."""
+def spektrafilm_table(film, prnt, enlarger=None, scan=False):
+    """33^3 x 3 bytes, red fastest, then green, then blue. enlarger: EnlargerParams to change
+    (filter shifts in Kodak CC, preflash); scan: scan the film itself (slides), no print."""
     import colour
     from spektrafilm.runtime.params_builder import digest_params, init_params
     from spektrafilm.runtime.pipeline import SimulationPipeline
@@ -59,6 +87,9 @@ def spektrafilm_table(film, prnt):
     p.debug.lut_mode = True                      # per pixel, no grain/halation/blur: the app adds its own
     p.io.input_color_space = p.io.output_color_space = "sRGB"
     p.io.input_cctf_decoding = p.io.output_cctf_encoding = False
+    p.io.scan_film = scan
+    for k, v in (enlarger or {}).items():
+        setattr(p.enlarger, k, v)
     pipe = SimulationPipeline(digest_params(p))
     c = from_cineon(np.arange(GRID) / (GRID - 1))
     b, g, r = np.meshgrid(c, c, c, indexing="ij")
@@ -107,6 +138,21 @@ def main():
             print(name, pname, flush=True)
             add(spektrafilm_table(film, prnt), key=f"spk-{film}-{prnt}", name=f"{name} → {pname} print", iso=iso,
                 kind="cine", source="spektrafilm", ev=0.3, halation=hal, grain=grain, grain_size=size)
+    for film, name, kind, iso, paper, grain, size, hal, ev in MORE:
+        print(name, flush=True)
+        add(spektrafilm_table(film, paper or KODAK_PAPER, scan=paper is None), key=f"spk-{film}", name=name, iso=iso,
+            kind=kind, source="spektrafilm", ev=ev, halation=hal, grain=grain, grain_size=size)
+    films_by = {f: (n, iso, g, sz) for f, n, iso, g, sz in DARKROOM_FILMS}
+    for film, name, iso, grain, size in DARKROOM_FILMS:
+        for key, label, enl, ev in DARKROOM:
+            print(name, label, flush=True)
+            add(spektrafilm_table(film, KODAK_PAPER, enl), key=f"spk-{film}-{key}", name=f"{name} · {label}", iso=iso,
+                kind="print", source="spektrafilm", ev=ev, halation=0.3, grain=grain, grain_size=size)
+    for film, paper in PAIRINGS:
+        name, iso, grain, size = films_by[film]
+        print(name, paper, flush=True)
+        add(spektrafilm_table(film, paper), key=f"spk-{film}-{paper}", name=f"{name} on {PAPERS[paper]}", iso=iso,
+            kind="print", source="spektrafilm", ev=0.3, halation=0.3, grain=grain, grain_size=size)
     if pfx:
         for file, key, name, kind, iso, grain, size, hal in PICTUREFX:
             print(name, flush=True)

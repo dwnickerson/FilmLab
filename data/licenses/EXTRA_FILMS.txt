@@ -1,7 +1,9 @@
 Films added by tools/build_extra_films.py
 
-Kodak Vision3 50D, 250D, 200T and 500T, each printed on Kodak 2383 and on Kodak 2393
-(8 looks, source "spektrafilm" in data/films.json)
+Kodak Vision3 50D, 250D, 200T and 500T, each printed on Kodak 2383 and on Kodak 2393;
+Kodak Ultramax 400, Verita 200D, Ektachrome 100, Portra 800 pushed 1 and 2 stops;
+Fujifilm C200 and Superia X-TRA 400; and the Darkroom prints
+(28 looks, source "spektrafilm" in data/films.json)
 
   Derived from spektrafilm by Andrea Volpato, https://github.com/andreavolpato/spektrafilm,
   whose film and print profiles are licensed CC BY-SA 4.0 (SPEKTRAFILM_LICENSE.txt in this
@@ -11,7 +13,8 @@ Kodak Vision3 50D, 250D, 200T and 500T, each printed on Kodak 2383 and on Kodak 
 
   What was done: spektrafilm 0.3.4's own pipeline was run in its LUT mode (no grain,
   halation or blur), from linear sRGB in to sRGB out, on a 33x33x33 grid of Cineon-coded
-  values, and the result stored as 8-bit tables tiled into data/films.png. Filmlab adds
+  values, with the enlarger's filter shift or pre-flash set for the darkroom prints
+  and the film scanned directly for Ektachrome 100, and the result stored as 8-bit tables tiled into data/films.png. Filmlab adds
   its own grain and glow on top.
 
 Kodak Aerochrome III (PictureFX) and CineStill 800T v2 (PictureFX)
