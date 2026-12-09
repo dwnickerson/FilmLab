@@ -78,7 +78,7 @@ for (const [group, list] of Object.entries(SLIDERS)) {
   }
 }
 
-const KINDS = [['all', 'All'], ['fav', '★ Favorites'], ['fuji', 'Fujifilm camera'], ['neg', 'Color negative'], ['slide', 'Slide'], ['bw', 'Black & white'], ['instant', 'Instant'], ['xpro', 'Cross-process'], ['cine', 'Cinema'], ['mine', 'Mine']];
+const KINDS = [['all', 'All'], ['fav', '★ Favorites'], ['neg', 'Color negative'], ['slide', 'Slide'], ['bw', 'Black & white'], ['instant', 'Instant'], ['xpro', 'Cross-process'], ['cine', 'Cinema'], ['mine', 'Mine']];
 let filmKind = 'all';
 const filmTiles = new Map();     // key (or '' for none) -> { btn, canvas }
 

@@ -123,8 +123,9 @@ def main():
         data = (rgb * 255 + 0.5).astype(np.uint8).tobytes()
         name = pretty(stem)
         mono = bool(re.search(r"acros|mono|sepia|hp_?5|tri-x|tmax|neopan|delta|664|667|672|3000b", stem))
-        if folder == "fujixtransiii":
-            kind = "fuji"
+        digital = folder == "fujixtransiii"     # Fujifilm cameras' own colour modes, sorted by look like the rest
+        if digital and not mono:
+            kind = "slide" if re.search(r"provia|velvia|astia", stem) else "neg"
         elif folder.startswith("instant") or "polaroid" in stem or "fp_100c" in stem:
             kind = "instant"
         elif mono:
@@ -135,7 +136,7 @@ def main():
             kind = "neg"
         m = re.findall(r"(?<![\d-])(\d{2,4})(?!\d)", stem)
         iso = min(speeds, key=lambda s: abs(s - int(m[-1]))) if m and kind in ("neg", "slide", "bw") else None
-        if kind == "fuji":
+        if digital:
             grain, size, hal = 0.0, 1.0, 0.0           # a digital camera's own looks: no grain, no glow
         else:
             grain, size = filmluts.grain_for(iso or 100, "slide" if kind == "slide" else "neg")
@@ -146,7 +147,7 @@ def main():
             while name.lower() in names:
                 name, k = f"{base[:-1]} {k})", k + 1
         names.add(name.lower())
-        add(data, dict(key="gmic-" + re.sub(r"[^a-z0-9]+", "-", rel.lower()).strip("-"), name=name, iso=iso, kind=kind,
+        add(data, dict(key="gmic-" + re.sub(r"[^a-z0-9]+", "-", rel.lower()).strip("-"), name=name, iso=None if digital else iso, kind=kind,
                        source="gmic", ev=0.2 if kind == "neg" else 0.0, mono=mono,
                        halation=hal, hal_thr=0.93, hal_tint=[1.0, 0.28, 0.06], grain=grain, grain_size=size))
 
