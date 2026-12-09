@@ -76,7 +76,10 @@
         adapted by <a href="https://github.com/HNGSeries/mfilm-canon-film-simulation" target="_blank" rel="noopener">M-Film</a>.
         Your own LUTs stay in this browser.</p>
     </div>
-    <div class="tab" id="tab-light"><div class="sliders" data-group="light"></div></div>
+    <div class="tab" id="tab-light">
+      <div class="sliders" data-group="light"></div>
+      <label class="toggle" id="recoverrow" title="Rebuilds blown-out areas (street lights, bright sky) from the color channels that still hold detail, instead of flat white. RAW only; takes a moment."><input type="checkbox" id="recover"> Recover blown highlights</label>
+    </div>
     <div class="tab" id="tab-color">
       <div class="sliders" data-group="color"></div>
       <button class="btn small" id="autowb">Auto white balance</button>

@@ -58,6 +58,13 @@ export function autoAdjust(img) {
   out.nrLuma = img.raw ? round(clamp(Math.log2(Math.max(iso, 100) / 400) * 0.15, 0, 0.6)) : 0;
   out.sharpen = img.raw ? 0.3 : 0;
   out.lensAuto = true;
+  // blown highlights in a RAW: rebuild them (any channel at the sensor's white)
+  if (img.raw) {
+    const h2f = halfToFloat(), d = img.half;
+    let n = 0, clipped = 0;
+    for (let i = 0; i < d.length; i += 4 * 7) { n++; if (Math.max(h2f[d[i]], h2f[d[i + 1]], h2f[d[i + 2]]) >= 0.98) clipped++; }
+    out.recover = clipped / n > 0.0005;
+  }
   return out;
 }
 

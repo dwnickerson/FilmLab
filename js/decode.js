@@ -114,10 +114,11 @@ function metaOf(m) {
 }
 
 // RAW: preview (half size, quick) or full (demosaiced at full resolution)
-async function libraw(file, bytes, { full, maxLong }) {
+async function libraw(file, bytes, { full, maxLong, recover }) {
   const lr = new LibRaw();
   try {
-    await lr.open(bytes, { ...RAW_SETTINGS, halfSize: !full, userQual: full ? 3 : 0 });
+    // highlight 5: rebuild blown highlights from the channels that still hold detail (slower)
+    await lr.open(bytes, { ...RAW_SETTINGS, halfSize: !full, userQual: full ? 3 : 0, highlight: recover ? 5 : 0 });
     const meta = await lr.metadata(true);
     const img = await lr.imageData();
     if (!img?.data || !img.width) throw new Error('LibRaw could not decode the picture data');
@@ -135,11 +136,12 @@ async function libraw(file, bytes, { full, maxLong }) {
 // has no decoder for), fall back to the browser's own RAW support (Safari reads DNG),
 // then to the full-size JPEG the camera embeds in the file. Those are 8-bit and
 // already developed, so the result says so (fallback).
-export async function decodeRaw(file, { full = false, maxLong = 2048 } = {}) {
+export async function decodeRaw(file, { full = false, maxLong = 2048, recover = false } = {}) {
   const buf = await file.arrayBuffer();
   let why;
   try {
-    const img = await libraw(file, new Uint8Array(buf.slice(0)), { full, maxLong });
+    const img = await libraw(file, new Uint8Array(buf.slice(0)), { full, maxLong, recover });
+    img.recover = recover;
     img.baseEV = BASE_EV - exposureBias(buf);
     return img;
   } catch (e) {

@@ -133,6 +133,7 @@ const st = () => cur.settings;
 function set(patch, record = true) {
   if (!cur) return;
   cur.settings = { ...cur.settings, ...patch };
+  if ('recover' in patch && cur.img?.raw && !!cur.img.recover !== !!cur.settings.recover) redecode(cur);
   syncUi();
   requestRender();
   if (record) commit();
@@ -178,7 +179,10 @@ function redo() {
   cur.settings = { ...cur.history[cur.history.length - 1] };
   after();
 }
-function after() { syncUi(); requestRender(); persist(cur); queueFilmThumbs(); updateUndo(); }
+function after() {
+  if (cur.img?.raw && !!cur.img.recover !== !!cur.settings.recover) redecode(cur);
+  syncUi(); requestRender(); persist(cur); queueFilmThumbs(); updateUndo();
+}
 
 function syncUi() {
   if (!cur) return;
@@ -197,6 +201,8 @@ function syncUi() {
   $('#aspects').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.aspect === s.aspect));
   $('#flip').classList.toggle('on', !!s.flip);
   $('#lensAuto').checked = s.lensAuto;
+  $('#recover').checked = !!s.recover;
+  $('#recoverrow').hidden = !cur.img?.raw;
   syncMasks();
   $('#auto').classList.toggle('on', !!s.auto);
   $('#auto').setAttribute('aria-pressed', String(!!s.auto));
@@ -279,7 +285,7 @@ async function ensureFull(item) {
   item.fullLoading = true;
   updateZoomUi();
   try {
-    const img = await decode(item.file, { full: true, maxLong: R.maxTex });
+    const img = await decode(item.file, { full: true, maxLong: R.maxTex, recover: !!item.settings.recover });
     if (item !== cur) return;
     img.baseEV = item.img.baseEV;
     R.setFull(img);
@@ -393,6 +399,17 @@ function hoverCursor(e) {
   if (!shown) return;
   const [x, y] = pos(e);
   canvas.style.cursor = cropMode() ? 'move' : activeTab() === 'local' && maskHit(x, y) ? 'move' : shown.zoomed ? 'grab' : 'zoom-in';
+}
+
+// highlight recovery changes how the RAW is decoded: decode the preview again
+async function redecode(item) {
+  busy(cur.settings.recover ? 'Rebuilding blown highlights…' : 'Decoding…');
+  try {
+    const img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex), recover: !!item.settings.recover });
+    img.baseEV = item.img.baseEV;
+    item.img = img; item.full = null;
+    if (item === cur) { restoreCur(); queueFilmThumbs(); refreshStripThumb(item); }
+  } catch (e) { toast(e.message); } finally { busy(null); }
 }
 
 function restoreCur() {
@@ -666,7 +683,7 @@ function updateSelection() {
 const cache = [];          // previews kept in memory (most recent last)
 async function ensurePreview(item) {
   if (item.img) return item.img;
-  item.img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex) });
+  item.img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex), recover: !!item.settings.recover });
   item.lens = item.img.raw ? await lensProfile(item.img.meta).catch(() => NO_LENS) : NO_LENS;
   cache.push(item);
   while (cache.length > 4) { const old = cache.shift(); if (old !== cur) old.img = null; }
@@ -747,6 +764,7 @@ $('#auto').onclick = () => {
 };
 $('#autowb').onclick = () => { if (cur) set(autoWhiteBalance(cur.img)); };
 $('#lensAuto').onchange = (e) => set({ lensAuto: e.target.checked });
+$('#recover').onchange = (e) => set({ recover: e.target.checked });
 $('#rotl').onclick = () => set({ rotate: ((st().rotate || 0) + 3) % 4, cropX: 0, cropY: 0 });
 $('#rotr').onclick = () => set({ rotate: ((st().rotate || 0) + 1) % 4, cropX: 0, cropY: 0 });
 $('#flip').onclick = () => set({ flip: !st().flip });
