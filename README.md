@@ -30,7 +30,7 @@ It is a static website with no build step. Browsers won't run it from `file://`,
 python3 serve.py
 ```
 
-Then open http://localhost:8000. (`serve.py` is `python3 -m http.server 8000` that tells the browser not to cache, so a new version shows up on a plain reload. The version date is next to the Filmlab name.) To use it on your phone too, host the folder on any static host, for example GitHub Pages (Settings → Pages → deploy from branch).
+Then open http://localhost:8000. (`serve.py` is `python3 -m http.server 8000` that tells the browser not to cache, so a new version shows up on a plain reload. The version date is next to the Filmlab name.) **Online:** https://dwnickerson.github.io/FilmLab/ (GitHub Pages, from `main`). Open it on your phone and use *Add to Home Screen* (iPhone: Share menu in Safari; Android: Chrome menu → Install app).
 
 You need a browser with WebGL2: any current Chrome, Edge, Firefox or Safari (desktop, iOS 15+, Android).
 
