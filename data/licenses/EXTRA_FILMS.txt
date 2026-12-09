@@ -25,12 +25,14 @@ Kodak Aerochrome III (PictureFX) and CineStill 800T v2 (PictureFX)
   were baked into the same 33x33x33 tables by js/customlut.js, the code that bakes a
   .cube file you add in the app.
 
-Kodak Plus-X 125 and Eastman Double-X 5222 (source "spektralab")
+Kodak Plus-X 125, Eastman Double-X 5222, and Kodak Tri-X 400, T-Max 100, T-Max 400 and
+T-Max P3200 "(datasheet)" (source "spektralab")
 
   From SpektraLab (https://github.com/jegly/Develop, GPL-3.0-or-later), whose own
   black-and-white film profiles in engine/resources_product/profiles/ were built from Kodak's
   published datasheets: Plus-X 125 from publication F-4018 (May 2007), Double-X 5222 from
-  H-1-5222 (March 2022). Its NOTICE.md in that folder says how. Filmlab's own code is
+  H-1-5222 (March 2022), Tri-X 400 from F-4017 (Feb 2016), T-Max 100 from F-4016 (June 2018),
+  T-Max 400 from F-4043 (Feb 2016), T-Max P3200 from F-4016 (Oct 2007). Its NOTICE.md in that folder says how. Filmlab's own code is
   GPL-2.0-or-later, so these tables are distributed under GPL-3.0-or-later.
 
   What was done: spektrafilm 0.3.4's pipeline, as above, rendered each film printed on
@@ -40,4 +42,15 @@ Kodak Plus-X 125 and Eastman Double-X 5222 (source "spektralab")
   keys that spektrafilm 0.3.4 does not read were left out when loading. The profiles
   themselves were not changed.
 
-Film names are descriptive only. Filmlab is not affiliated with Kodak, CineStill, PictureFX or SpektraLab.
+Eastman Double-X 5222 → 2302 print (source "spectral_film_lut")
+
+  From Spectral Film LUT by Jan Lohse, https://github.com/JanLohse/spectral_film_lut,
+  MIT License (SPECTRAL_FILM_LUT_LICENSE.txt in this folder), whose Kodak 5222 negative and Kodak 2302
+  release positive data were digitised from Kodak's datasheets.
+
+  What was done: its film_conversion was run on the same 33x33x33 grid of Cineon-coded
+  values, linear sRGB in, Rec. 709 / sRGB out, with the negative given 3 stops more
+  exposure and the green printer light at -0.082, so 18% grey prints where the other films
+  put it. Its defaults are otherwise unchanged.
+
+Film names are descriptive only. Filmlab is not affiliated with Kodak, CineStill, PictureFX, SpektraLab or Spectral Film LUT.

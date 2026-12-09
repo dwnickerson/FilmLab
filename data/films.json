@@ -3155,6 +3155,101 @@
     0.06
    ],
    "index": 165
+  },
+  {
+   "key": "spl-tri-x-400",
+   "name": "Kodak Tri-X 400 (datasheet)",
+   "iso": 400,
+   "kind": "bw",
+   "source": "spektralab",
+   "ev": 0.0,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "grain": 0.036,
+   "grain_size": 1.3,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 166
+  },
+  {
+   "key": "spl-tmax-100",
+   "name": "Kodak T-Max 100 (datasheet)",
+   "iso": 100,
+   "kind": "bw",
+   "source": "spektralab",
+   "ev": 0.0,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "grain": 0.015,
+   "grain_size": 0.92,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 167
+  },
+  {
+   "key": "spl-tmax-400",
+   "name": "Kodak T-Max 400 (datasheet)",
+   "iso": 400,
+   "kind": "bw",
+   "source": "spektralab",
+   "ev": 0.0,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "grain": 0.024,
+   "grain_size": 1.14,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 168
+  },
+  {
+   "key": "spl-tmax-p3200",
+   "name": "Kodak T-Max P3200 (datasheet)",
+   "iso": 3200,
+   "kind": "bw",
+   "source": "spektralab",
+   "ev": 0.0,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "grain": 0.0375,
+   "grain_size": 1.47,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 169
+  },
+  {
+   "key": "sfl-double-x-2302",
+   "name": "Eastman Double-X 5222 \u2192 2302 print",
+   "iso": 250,
+   "kind": "bw cine",
+   "source": "spectral_film_lut",
+   "ev": 0.0,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "grain": 0.03,
+   "grain_size": 1.2,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 170
   }
  ]
 }

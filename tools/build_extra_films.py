@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Add the films that build_films.py doesn't make to data/films.png and data/films.json.
 
-    python3 tools/build_extra_films.py PICTUREFX_DIR SPEKTRALAB_DIR
+    python3 tools/build_extra_films.py PICTUREFX_DIR SPEKTRALAB_DIR SFL_PYTHON
 
 Run it after build_films.py (which rewrites both files). Running it again replaces
 what it added before.
@@ -25,7 +25,16 @@ what it added before.
    Double-X 5222 from H-1-5222). They are in spektrafilm's profile format, so spektrafilm
    renders them, printed on SpektraLab's Ilford Multigrade IV RC profile at filter grade 2
    (SpektraLab's own filter pack). Read from the checkout; the installed spektrafilm is
-   not changed.
+   not changed. Also Tri-X 400 (F-4017) and T-Max 100, 400 and P3200 (F-4016, F-4043), as
+   "(datasheet)" versions next to the existing looks of those films.
+4. Eastman Double-X 5222 printed on Eastman Fine Grain Release Positive 2302, by Spectral
+   Film LUT (https://github.com/JanLohse/spectral_film_lut, MIT; both stocks digitised from
+   Kodak's datasheets). SFL_PYTHON is a Python that has it installed (it needs newer
+   packages than spektrafilm, so it usually lives in its own venv):
+     pip install colour-science numba scipy opencv-python-headless imageio matplotlib networkx
+     pip install --no-deps -e spectral_film_lut
+   The negative gets 3 stops more exposure and the print light is set so 18% grey prints
+   where the other films put it (spectral_film_lut's own default prints it near black).
 """
 
 import json
@@ -39,7 +48,7 @@ from PIL import Image
 GRID = 33
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
-SOURCES = ("spektrafilm", "picturefx", "spektralab")
+SOURCES = ("spektrafilm", "picturefx", "spektralab", "spectral_film_lut")
 CIN_BLACK = 10 ** ((95 - 685) * 0.002 / 0.6)
 
 VISION3 = [  # profile, name, iso, grain, grain size, halation (as M-Film's CineStill 800T/400T, without the remjet glow)
@@ -78,7 +87,14 @@ SPEKTRALAB_PAPER = "ilford_multigrade_iv_rc"
 SPEKTRALAB_BW = [  # profile, key, name, iso, grain, grain size (as the other B&W films of that speed)
     ("kodak_plus_x_125", "spl-plus-x-125", "Kodak Plus-X 125", 125, 0.02, 1.0),
     ("kodak_double_x_5222", "spl-double-x-5222", "Eastman Double-X 5222", 250, 0.03, 1.2),
+    ("kodak_tri_x_400", "spl-tri-x-400", "Kodak Tri-X 400 (datasheet)", 400, 0.036, 1.3),
+    ("kodak_tmax_100", "spl-tmax-100", "Kodak T-Max 100 (datasheet)", 100, 0.015, 0.92),
+    ("kodak_tmax_400", "spl-tmax-400", "Kodak T-Max 400 (datasheet)", 400, 0.024, 1.14),
+    ("kodak_tmax_p3200", "spl-tmax-p3200", "Kodak T-Max P3200 (datasheet)", 3200, 0.0375, 1.47),
 ]
+
+# Spectral Film LUT: negative, print, exposure compensation (stops), green printer light
+SFL = [("KODAK_5222", "KODAK_2302", 3.0, -0.082, "sfl-double-x-2302", "Eastman Double-X 5222 → 2302 print", 250, 0.03, 1.2)]
 
 PICTUREFX = [  # file, key, name, kind, iso, grain, grain size, halation
     ("PictureFX-Kodak-Aerochrome.cube", "pfx-aerochrome", "Kodak Aerochrome III (PictureFX)", "slide", 400, 0.02, 1.1, 0.15),
@@ -151,6 +167,28 @@ def use_spektralab(checkout):
         pb._get_neutral_print_filters.cache_clear()
 
 
+def sfl_table(python, neg, prnt, exp_comp, green_light):
+    """33^3 x 3 bytes from spectral_film_lut, run in its own Python, on the same grid."""
+    code = f"""
+import sys, numpy as np, spectral_film_lut as S
+from spectral_film_lut.film_spectral import FilmSpectral
+from spectral_film_lut.core.utils import film_conversion
+G, black = {GRID}, {CIN_BLACK!r}
+c = (10 ** ((np.arange(G) / (G - 1) * 1023 - 685) / 300) - black) / (1 - black)
+b, g, r = np.meshgrid(c, c, c, indexing="ij")
+neg, prn = FilmSpectral(S.{neg}), FilmSpectral(S.{prnt})
+neg.set_color_checker(); prn.set_color_checker()
+out = film_conversion(np.stack([r, g, b], -1).astype(np.float32), neg, prn, input_colorspace="sRGB",
+                      output_gamut="Rec. 709", gamma_func="sRGB", exp_comp={exp_comp}, green_light={green_light})
+out = np.clip(np.asarray(out), 0, 1)
+out = np.repeat(out, 3, -1) if out.shape[-1] == 1 else out
+sys.stdout.buffer.write((out * 255 + 0.5).astype(np.uint8).tobytes())
+"""
+    data = subprocess.run([str(python), "-c", code], check=True, capture_output=True).stdout
+    assert len(data) == GRID ** 3 * 3, (neg, prnt)
+    return data
+
+
 def cube_table(path):
     js = ("import { parseCube, bake } from %s; import { readFileSync } from 'fs';"
           "process.stdout.write(Buffer.from(bake(parseCube(readFileSync(process.argv[1], 'utf8')))));"
@@ -163,6 +201,7 @@ def cube_table(path):
 def main():
     pfx = Path(sys.argv[1]) if len(sys.argv) > 1 else None
     spl = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+    sfl = Path(sys.argv[3]) if len(sys.argv) > 3 else None
     meta = json.loads((DATA / "films.json").read_text())
     cols = meta["cols"]
     atlas = np.asarray(Image.open(DATA / "films.png").convert("RGB"))
@@ -219,6 +258,11 @@ def main():
             add(spektrafilm_table(film, SPEKTRALAB_PAPER, settings={"apply_hanatos2025_adaptation_window": False}),
                 key=key, name=name, iso=iso, kind="bw", source="spektralab", ev=0.0, mono=True,
                 halation=0.15, hal_thr=0.93, grain=grain, grain_size=size)
+    if sfl:
+        for neg, prnt, ec, gl, key, name, iso, grain, size in SFL:
+            print(name, flush=True)
+            add(sfl_table(sfl, neg, prnt, ec, gl), key=key, name=name, iso=iso, kind="bw cine",
+                source="spectral_film_lut", ev=0.0, mono=True, halation=0.15, hal_thr=0.93, grain=grain, grain_size=size)
 
     n = len(blocks)
     rows = -(-n // cols)
