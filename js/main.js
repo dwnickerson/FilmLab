@@ -372,6 +372,7 @@ function frame() {
     outside: cropMode() ? 2 : 1, neutral, clipWarn, hires: hires && cur.full === R.fullOf,
     splitX: compare && !cropMode() ? Math.round(splitAt * shown.W) : -1,
     maskShow: activeTab() === 'local' && !spotMode && activeMask >= 0 && (showMask || drag?.mask || drag?.brush) ? activeMask : -1,
+    bg: viewBg(),
   });
   placeSplit();
   drawOverlays();
@@ -428,6 +429,17 @@ $('#zoomout').onclick = () => zoomAt(shown.scale / 1.5);
 $('#clipwarn').onclick = () => { clipWarn = !clipWarn; $('#clipwarn').classList.toggle('on', clipWarn); requestRender(); };
 
 // crop frame (crop tab): the picture's own edges in the view, with thirds
+// the colour round the photo: the theme's --view, read once per theme
+let viewBgKey = null, viewBgRgb = [0.08, 0.08, 0.08];
+function viewBg() {
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--view').trim();
+  if (v && v !== viewBgKey) {
+    viewBgKey = v;
+    const m = v.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+    if (m) viewBgRgb = m.slice(1).map((h) => parseInt(h, 16) / 255);
+  }
+  return viewBgRgb;
+}
 function drawOverlays() {
   const f = $('#cropframe');
   f.hidden = !cropMode();
@@ -1411,6 +1423,15 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keyup', (e) => { if (e.key === '\\') hold(false); });
 
 // help
+// Settings: the theme (applied by window.filmlabTheme in index.html)
+$('#settings').onclick = () => {
+  const pick = keep('theme', 'auto');
+  for (const r of document.querySelectorAll('#themes input')) r.checked = r.value === pick;
+  $('#setdlg').showModal();
+};
+$('#themes').onchange = (e) => { store('theme', e.target.value); window.filmlabTheme(e.target.value); };
+$('#setdlg').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+window.addEventListener('filmlabtheme', () => { drawCurve?.(); if (cur) requestRender(); });
 const openHelp = (e) => { e?.preventDefault(); $('#helpdlg').showModal(); };
 $('#help').addEventListener('click', openHelp);
 $('#help2').addEventListener('click', openHelp);
@@ -1830,7 +1851,8 @@ function drawCurve() {
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, W, H);
   const w = W - 2 * CPAD, h = H - 2 * CPAD, X = (x) => CPAD + x * w, Y = (y) => CPAD + (1 - y) * h;
-  c.fillStyle = '#151515'; c.fillRect(CPAD, CPAD, w, h);
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#e8a33d';
+  c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--scope').trim() || '#151515'; c.fillRect(CPAD, CPAD, w, h);
   c.strokeStyle = '#2c2c2c'; c.lineWidth = 1;
   for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(X(i / 4), Y(0)); c.lineTo(X(i / 4), Y(1)); c.moveTo(X(0), Y(i / 4)); c.lineTo(X(1), Y(i / 4)); c.stroke(); }
   c.strokeStyle = '#3a3a3a'; c.beginPath(); c.moveTo(X(0), Y(0)); c.lineTo(X(1), Y(1)); c.stroke();
@@ -1841,7 +1863,7 @@ function drawCurve() {
   c.stroke();
   for (const [i, [x, y]] of pts.entries()) {
     c.beginPath(); c.arc(X(x), Y(y), curveDrag?.i === i ? 7 : 5, 0, Math.PI * 2);
-    c.fillStyle = '#e8a33d'; c.fill(); c.strokeStyle = '#000'; c.lineWidth = 1.5; c.stroke();
+    c.fillStyle = accent; c.fill(); c.strokeStyle = '#000'; c.lineWidth = 1.5; c.stroke();
   }
 }
 new ResizeObserver(() => drawCurve()).observe(curveEl);

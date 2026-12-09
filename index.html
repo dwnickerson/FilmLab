@@ -16,6 +16,22 @@
 <meta property="og:image:alt" content="Filmlab icon">
 <meta name="twitter:card" content="summary">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/themes.css">
+<script>
+// The theme (Settings > Theme), set before the page draws. "auto": Contact sheet in light mode, Viewing booth in dark.
+window.filmlabTheme = (pick) => {
+  try { pick = pick ?? JSON.parse(localStorage.getItem('filmlab.theme')) ?? 'auto'; } catch { pick = pick ?? 'auto'; }
+  const light = matchMedia('(prefers-color-scheme: light)');
+  const t = pick === 'auto' ? (light.matches ? 'contact' : 'booth') : pick;
+  document.documentElement.dataset.theme = t;
+  light.onchange = () => window.filmlabTheme();
+  const meta = document.querySelector('meta[name=theme-color]');
+  if (meta) meta.content = { contact: '#151515', booth: '#444444', safelight: '#1a0d0a', mask: '#3a1b0b' }[t] || '#1d1d1d';
+  window.dispatchEvent(new Event('filmlabtheme'));
+  return pick;
+};
+window.filmlabTheme();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -26,12 +42,13 @@
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.1.1</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.2.0</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     <span class="long">Open photos</span><span class="short">Open</span>
   </label>
   <button class="btn" id="help" title="Help (?)" aria-label="Help">?</button>
+  <button class="btn" id="settings" title="Settings" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
   <div class="spacer"></div>
   <button class="btn" id="install" hidden title="Install Filmlab as an app: its own window, works offline">Install</button>
   <button class="btn" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.6-3.6c1.4-1.2 3.2-1.9 5.1-1.9 3.5 0 6.6 2.3 7.6 5.5l2.4-.8C21.1 11 17.2 8 12.5 8z"/></svg><span class="long">Undo</span></button>
@@ -231,6 +248,7 @@
       <ul>
         <li><b>Undo / Redo</b> (Ctrl+Z / Ctrl+Shift+Z).</li>
         <li><b>Before</b>: hold it (or the <kbd>\</kbd> key) to see the photo without edits.</li>
+        <li><b>⚙ Settings</b>: the theme. <b>Auto</b> uses Contact sheet (white proof paper) when your device is in light mode and Viewing booth (neutral grey, so only the photo has colour) in dark mode; Safelight, Orange mask and Classic are there too.</li>
         <li><b>Install</b> (Chrome, Edge): adds Filmlab as an app that works offline. On iPhone use Safari's Share → Add to Home Screen.</li>
       </ul>
 
@@ -321,6 +339,20 @@
   </form>
 </dialog>
 
+<dialog id="setdlg" aria-labelledby="settitle">
+  <form method="dialog">
+    <div class="row" style="justify-content:space-between"><h2 id="settitle">Settings</h2><button class="btn small" value="close" aria-label="Close">✕</button></div>
+    <div><b>Theme</b><p class="note">How Filmlab itself looks. Your photos and exports are not changed.</p></div>
+    <div class="themes" id="themes">
+      <label><input type="radio" name="theme" value="auto"><span class="sw" style="background:linear-gradient(135deg,#f4f4f2 50%,#7f7f7f 50%)"></span><span><b>Auto</b><small>Contact sheet by day, Viewing booth in dark mode</small></span></label>
+      <label><input type="radio" name="theme" value="contact"><span class="sw" style="background:linear-gradient(#151515 0 30%,#fff 30% 70%,#d2261a 70%)"></span><span><b>Contact sheet</b><small>White proof paper, red grease pencil</small></span></label>
+      <label><input type="radio" name="theme" value="booth"><span class="sw" style="background:linear-gradient(#444 0 50%,#7f7f7f 50%)"></span><span><b>Viewing booth</b><small>Neutral grey: only the photo has colour</small></span></label>
+      <label><input type="radio" name="theme" value="safelight"><span class="sw" style="background:linear-gradient(#0e0807 0 60%,#ee3f24 60%)"></span><span><b>Safelight</b><small>The darkroom under its red lamp</small></span></label>
+      <label><input type="radio" name="theme" value="mask"><span class="sw" style="background:linear-gradient(#2a1308 0 60%,#35d0d6 60%)"></span><span><b>Orange mask</b><small>Colour negative base, cyan</small></span></label>
+      <label><input type="radio" name="theme" value="classic"><span class="sw" style="background:linear-gradient(#141414 0 60%,#e8a33d 60%)"></span><span><b>Classic</b><small>Filmlab's first look</small></span></label>
+    </div>
+  </form>
+</dialog>
 <dialog id="exportdlg">
   <form method="dialog">
     <h2>Export <span id="exportn"></span></h2>

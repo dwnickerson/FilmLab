@@ -1,13 +1,14 @@
 // Offline support: every file Filmlab needs is kept in a cache. Network first, so a
 // new version shows up whenever the server is reachable; the cache when it isn't.
 // Photos are never cached: they are read from your disk, not fetched.
-const CACHE = 'filmlab-1.1.1';
+const CACHE = 'filmlab-1.2.0';
 const FILES = [
-  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/themes.css',
   'js/auto.js', 'js/customlut.js', 'js/decode.js', 'js/exif.js', 'js/export.js', 'js/geometry.js', 'js/lens.js',
   'js/main.js', 'js/renderer.js', 'js/segment.js', 'js/shaders.js', 'js/store.js', 'js/tiff.js',
   'vendor/libraw/index.js', 'vendor/libraw/worker.js', 'vendor/libraw/libraw.js', 'vendor/libraw/libraw.wasm',
   'vendor/fflate/fflate.js', 'vendor/utif/UTIF.js', 'vendor/utif/pako_inflate.min.js',
+  'fonts/archivo-400.woff2', 'fonts/archivo-600.woff2', 'fonts/archivo-800.woff2', 'fonts/barlow-400.woff2', 'fonts/barlow-600.woff2', 'fonts/barlow-condensed-600.woff2', 'fonts/ibm-plex-mono-500.woff2', 'fonts/ibm-plex-sans-400.woff2', 'fonts/ibm-plex-sans-600.woff2', 'fonts/sofia-sans-400.woff2', 'fonts/sofia-sans-600.woff2', 'fonts/sofia-sans-condensed-700.woff2',
   'data/films.json', 'data/films.png', 'data/lensfun.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
 ];

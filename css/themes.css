@@ -1,0 +1,89 @@
+/* Themes (Settings > Theme). html[data-theme] is set before the page draws (index.html).
+   "Classic" is the plain :root in app.css. Fonts: fonts/README.txt (SIL OFL 1.1). */
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; font-display: swap; src: url(../fonts/ibm-plex-sans-400.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; font-display: swap; src: url(../fonts/ibm-plex-sans-600.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 500; font-display: swap; src: url(../fonts/ibm-plex-mono-500.woff2) format('woff2'); }
+@font-face { font-family: 'Archivo'; font-weight: 400; font-display: swap; src: url(../fonts/archivo-400.woff2) format('woff2'); }
+@font-face { font-family: 'Archivo'; font-weight: 600; font-display: swap; src: url(../fonts/archivo-600.woff2) format('woff2'); }
+@font-face { font-family: 'Archivo'; font-weight: 800; font-display: swap; src: url(../fonts/archivo-800.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow'; font-weight: 400; font-display: swap; src: url(../fonts/barlow-400.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow'; font-weight: 600; font-display: swap; src: url(../fonts/barlow-600.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 600; font-display: swap; src: url(../fonts/barlow-condensed-600.woff2) format('woff2'); }
+@font-face { font-family: 'Sofia Sans'; font-weight: 400; font-display: swap; src: url(../fonts/sofia-sans-400.woff2) format('woff2'); }
+@font-face { font-family: 'Sofia Sans'; font-weight: 600; font-display: swap; src: url(../fonts/sofia-sans-600.woff2) format('woff2'); }
+@font-face { font-family: 'Sofia Sans Condensed'; font-weight: 700; font-display: swap; src: url(../fonts/sofia-sans-condensed-700.woff2) format('woff2'); }
+
+.brand, .tabs button, #filmkinds button, .btn.primary, #empty h1, .helpbody h3, dialog h2 { font-family: var(--display); }
+.slider output, #zoomlevel, .brand .ver, #kindcount { font-family: var(--num); }
+input[type=range], input[type=checkbox], input[type=radio], progress { accent-color: var(--accent); }
+
+/* Contact sheet: a proof sheet. White paper, red grease pencil; the looks are frames on a negative strip,
+   numbered as on the film's edge; the photo sits on black like film on a lightbox. */
+:root[data-theme=contact] {
+  color-scheme: light;
+  --bg: #f4f4f2; --panel: #ffffff; --line: #dcdcd8; --line2: #b9b9b3; --text: #121211; --dim: #5f5e5a; --dim2: #c4c3be;
+  --accent: #d2261a; --accent-text: #fff; --view: #1b1b1b; --scope: #1b1b1b;
+  --btn: #ffffff; --well: #ececea; --tab-on: #ffffff; --on: #fde4df; --bar-btn: #ffffff; --bar-line: #cfcfca;
+  --auto: #ffffff; --auto-line: #b9b9b3; --auto-on: #d2261a; --auto-on-text: #fff;
+  --font: 'IBM Plex Sans', system-ui, sans-serif; --display: var(--font); --num: 'IBM Plex Mono', ui-monospace, monospace;
+}
+:root[data-theme=contact] .tabs button.on { box-shadow: 0 1px 0 var(--line2); }
+:root[data-theme=contact] #films { counter-reset: frame; gap: 10px 6px; }
+:root[data-theme=contact] .film { counter-increment: frame; background: #111; border: 0; border-radius: 2px; padding: 10px 4px 0; }
+:root[data-theme=contact] .film canvas { border-radius: 1px; background: #262626; }
+:root[data-theme=contact] .film span { color: #d8d8d4; font: 500 10px var(--num); padding: 4px 2px 5px; }
+:root[data-theme=contact] .film::before { content: '▸ ' counter(frame) 'A'; position: absolute; top: 1px; left: 6px; font: 500 8px var(--num); color: #f2b134; letter-spacing: .04em; }
+:root[data-theme=contact] .film.on { outline: 3px solid var(--accent); outline-offset: 2px; }
+:root[data-theme=contact] .film.on span { color: #fff; }
+:root[data-theme=contact] #zoombar { background: #fffffff0; }
+:root[data-theme=contact] #info { color: #b9b9b3; }
+:root[data-theme=contact] #busy, :root[data-theme=contact] #toast { color: #fff; }
+:root[data-theme=contact] .thumb .name { color: #fff; }
+
+/* Viewing booth: neutral grey everywhere, the photo on an 18% grey surround: the only colour on screen is the photo. */
+:root[data-theme=booth] {
+  --bg: #3a3a3a; --panel: #444444; --line: #555555; --line2: #6b6b6b; --text: #f5f5f5; --dim: #c4c4c4; --dim2: #6b6b6b;
+  --accent: #ffffff; --accent-text: #111; --view: #7f7f7f; --scope: #2a2a2a;
+  --btn: #4f4f4f; --well: #383838; --tab-on: #5a5a5a; --on: #666666; --bar-btn: #4f4f4f; --bar-line: #6b6b6b;
+  --auto: #4f4f4f; --auto-line: #6b6b6b; --auto-on: #ffffff; --auto-on-text: #111;
+  --font: Archivo, system-ui, sans-serif; --display: var(--font); --num: var(--font);
+}
+:root[data-theme=booth] .brand { font-weight: 800; }
+:root[data-theme=booth] .btn.primary { font-weight: 800; }
+:root[data-theme=booth] .slider.changed label { color: #fff; font-weight: 600; }
+:root[data-theme=booth] #zoombar { background: #3a3a3acc; }
+
+/* Safelight: the darkroom under its red lamp. */
+:root[data-theme=safelight] {
+  --bg: #0e0807; --panel: #160d0b; --line: #2c1a16; --line2: #4b2a22; --text: #f3e6de; --dim: #ad8b7f; --dim2: #4b2a22;
+  --accent: #ee3f24; --accent-text: #fff; --view: #121212; --scope: #0a0504;
+  --btn: #221310; --well: #0a0504; --tab-on: #221310; --on: #3d1209; --bar-btn: #221310; --bar-line: #4b2a22;
+  --auto: #221310; --auto-line: #4b2a22; --auto-on: #ee3f24; --auto-on-text: #fff;
+  --font: Barlow, system-ui, sans-serif; --display: 'Barlow Condensed', Barlow, sans-serif; --num: var(--font);
+}
+:root[data-theme=safelight] .bar { background: #1a0d0a; border-bottom-color: #3a1a12; }
+:root[data-theme=safelight] .tabs button, :root[data-theme=safelight] .brand { font-size: 16px; }
+
+/* Orange mask: the base of a colour negative, and cyan, the colour it inverts to. */
+:root[data-theme=mask] {
+  --bg: #2a1308; --panel: #34180a; --line: #55290f; --line2: #7a3d17; --text: #ffeadb; --dim: #d9a581; --dim2: #7a3d17;
+  --accent: #35d0d6; --accent-text: #03211f; --view: #151312; --scope: #1f0d05;
+  --btn: #43200c; --well: #1f0d05; --tab-on: #43200c; --on: #0f3e40; --bar-btn: #43200c; --bar-line: #7a3d17;
+  --auto: #43200c; --auto-line: #7a3d17; --auto-on: #35d0d6; --auto-on-text: #03211f;
+  --font: 'Sofia Sans', system-ui, sans-serif; --display: 'Sofia Sans Condensed', 'Sofia Sans', sans-serif; --num: var(--font);
+}
+:root[data-theme=mask] .bar { background: #3a1b0b; }
+:root[data-theme=mask] .tabs button, :root[data-theme=mask] .brand { font-size: 16px; }
+
+/* Settings: the theme choices, each a small swatch of its own colours */
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.themes label { flex-direction: row !important; align-items: center; gap: 10px !important; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; cursor: pointer; }
+.themes label:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.themes input { position: absolute; opacity: 0; pointer-events: none; }
+.themes .sw { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 6px; border: 1px solid #0003; }
+.themes b { display: block; font-size: 13px; }
+.themes small { display: block; color: var(--dim); font-size: 11px; line-height: 1.25; }
+
+/* Contact sheet's top bar is black like the film's edge (and keeps the phone's white status-bar text readable) */
+:root[data-theme=contact] .bar { background: #151515; border-bottom-color: #000; color: #f2f2f0; }
+:root[data-theme=contact] .bar .btn:not(.primary) { background: #262626; border-color: #3c3c3c; color: #f2f2f0; }
