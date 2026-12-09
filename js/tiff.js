@@ -14,6 +14,7 @@ export function inspectTiff(buf) {
   const u16 = (o) => v.getUint16(o, le), u32 = (o) => v.getUint32(o, le);
   if (![42, 0x4f52, 0x5352, 0x55].includes(u16(2))) return null;   // TIFF, ORF, RW2 (CR3/RAF: see exposureBias)
   const ifds = [], seen = new Set();
+  let exifAt;
   const size = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8, 13: 4, 16: 8 };
   const str = (o, n) => { let s = ''; for (let i = 0; i < n && o + i < buf.byteLength; i++) { const c = v.getUint8(o + i); if (!c) break; s += String.fromCharCode(c); } return s.trim(); };
   function walk(off, depth) {
@@ -39,7 +40,7 @@ export function inspectTiff(buf) {
       ifds.push(tags);
       const subs = tags[330];
       for (const s of [].concat(subs ?? [])) walk(s, depth + 1);
-      if (tags[34665]) walk(tags[34665], depth + 1);   // EXIF
+      if (tags[34665]) { exifAt ??= ifds.length; walk(tags[34665], depth + 1); }   // EXIF
       off = u32(off + 2 + n * 12);
     }
   }
@@ -65,6 +66,7 @@ export function inspectTiff(buf) {
     compression: rawIfd ? rawIfd[259] : undefined,
     compressionName: rawIfd ? (COMPRESSION[rawIfd[259]] || `type ${rawIfd[259]}`) : undefined,
     preview: valid[0] || null,
+    tags: { ...first, ...(exifAt !== undefined ? ifds[exifAt] : {}) },   // IFD0 + EXIF
   };
 }
 

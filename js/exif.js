@@ -1,0 +1,116 @@
+// Camera details for exported JPEGs: read them from the original (LibRaw's metadata
+// for RAWs, the file's own EXIF for JPEG/TIFF) and write a small EXIF block.
+// Orientation is always 1: the export is already turned the right way.
+import { inspectTiff } from './tiff.js';
+
+// fields: { make, model, lens, focal, focal35, aperture, shutter (s), iso, time ('YYYY:MM:DD HH:MM:SS') }
+export async function exifFields(file, img) {
+  const m = img.meta || {};
+  if (img.raw) {
+    return {
+      make: m.make, model: m.model, lens: m.lens, focal: m.focal, focal35: m.focal35,
+      aperture: m.aperture, shutter: m.shutter, iso: m.iso,
+      time: m.time ? m.time.slice(0, 19).replace(/-/g, ':').replace('T', ' ') : undefined,
+    };
+  }
+  // JPEG: the TIFF block inside APP1 "Exif"; TIFF: the file itself
+  const buf = await file.slice(0, 1 << 20).arrayBuffer();
+  const b = new Uint8Array(buf);
+  let tiff = null;
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    for (let i = 2; i + 10 < b.length && b[i] === 0xff;) {
+      const len = (b[i + 2] << 8) | b[i + 3];
+      if (b[i + 1] === 0xe1 && String.fromCharCode(...b.subarray(i + 4, i + 8)) === 'Exif') { tiff = buf.slice(i + 10, i + 2 + len); break; }
+      if (b[i + 1] === 0xda) break;
+      i += 2 + len;
+    }
+  } else tiff = buf;
+  const t = tiff ? (() => { try { return inspectTiff(tiff)?.tags; } catch { return null; } })() : null;
+  if (!t) return { make: m.make, model: m.model };
+  return {
+    make: t[271], model: t[272], lens: t[42036], focal: t[37386], focal35: t[41989],
+    aperture: t[33437], shutter: t[33434], iso: Array.isArray(t[34855]) ? t[34855][0] : t[34855],
+    time: t[36867] || t[306],
+  };
+}
+
+// A JPEG APP1 segment with IFD0 + EXIF IFD (little-endian TIFF)
+export function exifSegment(f, w, h) {
+  const ifd0 = [], exif = [];
+  const str = (s) => (s ? String(s).trim() : '');
+  const add = (list, tag, type, value) => { if (value !== undefined && value !== '' && value !== null && !(typeof value === 'number' && !isFinite(value))) list.push({ tag, type, value }); };
+  add(ifd0, 271, 2, str(f.make));
+  add(ifd0, 272, 2, str(f.model));
+  add(ifd0, 274, 3, 1);
+  add(ifd0, 305, 2, 'Filmlab');
+  add(ifd0, 306, 2, f.time);
+  if (f.shutter > 0) add(exif, 33434, 5, f.shutter);
+  if (f.aperture > 0) add(exif, 33437, 5, f.aperture);
+  if (f.iso > 0) add(exif, 34855, 3, Math.min(65535, Math.round(f.iso)));
+  add(exif, 36867, 2, f.time);
+  if (f.focal > 0) add(exif, 37386, 5, f.focal);
+  add(exif, 40961, 3, 1);                     // colour space: sRGB
+  add(exif, 40962, 4, w);
+  add(exif, 40963, 4, h);
+  if (f.focal35 > 0) add(exif, 41989, 3, Math.round(f.focal35));
+  add(exif, 42036, 2, str(f.lens));
+
+  // layout: header(8) | IFD0 | EXIF IFD | data
+  const ifdSize = (n) => 2 + n * 12 + 4;
+  ifd0.push({ tag: 34665, type: 4, value: 0 });   // pointer, filled below
+  ifd0.sort((a, b) => a.tag - b.tag);
+  exif.sort((a, b) => a.tag - b.tag);
+  const exifAt = 8 + ifdSize(ifd0.length);
+  let dataAt = exifAt + ifdSize(exif.length);
+  const data = [];
+  const enc = new TextEncoder();
+  const bytes = (e) => {
+    if (e.type === 2) return enc.encode(e.value + '\0');
+    if (e.type === 5) {                         // unsigned rational
+      let n = e.value, d = 1;
+      if (n < 1 && n > 0) { d = Math.round(1 / n); n = 1; if (Math.abs(1 / d - e.value) > e.value * 0.01) { d = 1000000; n = Math.round(e.value * d); } }
+      else { d = 1000; n = Math.round(n * d); }
+      const a = new Uint8Array(8), v = new DataView(a.buffer);
+      v.setUint32(0, n, true); v.setUint32(4, d, true);
+      return a;
+    }
+    return null;
+  };
+  const out = new Uint8Array(65000);
+  const v = new DataView(out.buffer);
+  out.set([0x49, 0x49, 42, 0, 8, 0, 0, 0]);
+  const writeIfd = (at, list) => {
+    v.setUint16(at, list.length, true);
+    list.forEach((e, i) => {
+      const p = at + 2 + i * 12;
+      if (e.tag === 34665) e.value = exifAt;
+      v.setUint16(p, e.tag, true); v.setUint16(p + 2, e.type, true);
+      const raw = bytes(e);
+      if (raw) {
+        v.setUint32(p + 4, e.type === 2 ? raw.length : 1, true);
+        if (raw.length <= 4) out.set(raw, p + 8);
+        else { v.setUint32(p + 8, dataAt, true); data.push([dataAt, raw]); dataAt += raw.length + (raw.length & 1); }
+      } else {
+        v.setUint32(p + 4, 1, true);
+        if (e.type === 3) v.setUint16(p + 8, e.value, true); else v.setUint32(p + 8, e.value, true);
+      }
+    });
+    v.setUint32(at + 2 + list.length * 12, 0, true);
+  };
+  writeIfd(8, ifd0);
+  writeIfd(exifAt, exif);
+  for (const [at, raw] of data) out.set(raw, at);
+  const tiff = out.subarray(0, dataAt);
+  const seg = new Uint8Array(4 + 6 + tiff.length);
+  seg.set([0xff, 0xe1, (seg.length - 2) >> 8, (seg.length - 2) & 255, 0x45, 0x78, 0x69, 0x66, 0, 0]);
+  seg.set(tiff, 10);
+  return seg;
+}
+
+// Put the segment into a JPEG blob, after its APP0 (JFIF) if it has one
+export async function withExif(blob, seg) {
+  const b = new Uint8Array(await blob.arrayBuffer());
+  let at = 2;
+  if (b[2] === 0xff && b[3] === 0xe0) at = 4 + ((b[4] << 8) | b[5]);
+  return new Blob([b.subarray(0, at), seg, b.subarray(at)], { type: 'image/jpeg' });
+}

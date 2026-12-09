@@ -2,6 +2,7 @@
 // One photo downloads as a .jpg, several as one .zip. Originals are only ever read.
 import { decodeRaw, decode, isRaw } from './decode.js';
 import { outputSize } from './geometry.js';
+import { exifFields, exifSegment, withExif } from './exif.js';
 import { Zip, ZipPassThrough } from '../vendor/fflate/fflate.js';
 
 async function encodeJpeg(px, w, h, quality) {
@@ -49,7 +50,9 @@ async function developOne(R, item, { maxLong, quality }) {
   R.setImage(img);
   let [w, h] = outputSize(item.settings, img.width, img.height, maxLong);
   const px = R.render(item.settings, item.lens, { w, h, read: true });
-  return encodeJpeg(px, w, h, quality);
+  const jpeg = await encodeJpeg(px, w, h, quality);
+  try { return await withExif(jpeg, exifSegment(await exifFields(item.file, item.img), w, h)); }
+  catch { return jpeg; }                    // camera details are nice to have, not worth failing for
 }
 
 export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview }) {
