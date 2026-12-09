@@ -87,7 +87,9 @@ export const halfToFloat = () => H2F ??= Float32Array.from({ length: 65536 }, (_
 
 // The scanner's metering, as M-Film's darkroom does it (stage_key): the log-average
 // luminance, every fourth pixel each way, brought to 0.11. Returns stops.
-export const BASE_LIFT = 1.25;   // most a RAW is brightened by default (stops)
+// Most a RAW is brightened by default (stops). darktable's default is +0.7 EV into its
+// sigmoid; our photo curve puts mid grey ~0.2 EV brighter than sigmoid, so 0.5 matches it.
+export const BASE_LIFT = 0.5;
 export function meterEV(img) {
   const h2f = halfToFloat(), d = img.half;
   let sum = 0, n = 0;
@@ -99,7 +101,7 @@ export function meterEV(img) {
   const key = Math.exp(sum / Math.max(1, n));
   // Pull bright scenes down freely, but lift dark ones only a little: the camera
   // already chose the exposure, and a night or low-key shot should stay dark
-  // (darktable trusts the camera the same way). Auto can lift more.
+  // (darktable trusts the camera the same way, at +0.7 EV). Auto can lift more.
   return Math.max(-2, Math.min(BASE_LIFT, Math.log2(0.11 / key)));
 }
 

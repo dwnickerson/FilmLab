@@ -17,10 +17,10 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 It is a static website with no build step. Browsers won't run it from `file://`, so serve the folder:
 
 ```bash
-python3 -m http.server 8000
+python3 serve.py
 ```
 
-Then open http://localhost:8000. To use it on your phone too, host the folder on any static host, for example GitHub Pages (Settings → Pages → deploy from branch).
+Then open http://localhost:8000. (`serve.py` is `python3 -m http.server 8000` that tells the browser not to cache, so a new version shows up on a plain reload. The version date is next to the Filmlab name.) To use it on your phone too, host the folder on any static host, for example GitHub Pages (Settings → Pages → deploy from branch).
 
 You need a browser with WebGL2: any current Chrome, Edge, Firefox or Safari (desktop, iOS 15+, Android).
 
@@ -29,7 +29,7 @@ You need a browser with WebGL2: any current Chrome, Edge, Firefox or Safari (des
 All on the GPU (WebGL2), in `js/shaders.js`:
 
 1. Crop, rotation and straightening, then lens correction (Lensfun's distortion, TCA and vignetting models).
-2. White balance, then exposure. RAWs are first metered to a key of 0.11, as M-Film's darkroom does, but a dark scene is lifted by at most 1.25 stops, so night shots stay night shots (Auto lifts them a little more).
+2. White balance, then exposure. RAWs are first metered to a key of 0.11, as M-Film's darkroom does, but a dark scene is lifted by at most 0.5 stops (about darktable's default +0.7 EV), so night shots stay night shots (Auto lifts them a little more).
 3. Highlights, shadows, contrast, whites and blacks, in stops around mid grey, partly local, so shadows open up without flattening the picture.
 4. Vibrance and saturation.
 5. The film: halation (glow around bright light), Cineon log code, then the film's 33×33×33 color table with tetrahedral interpolation, then grain. This follows M-Film's documented pipeline (`ml-dev/DEVELOPING.md`). With no film, a Canon-Standard-like tone curve is used for RAWs, and the plain sRGB curve for JPEGs.
