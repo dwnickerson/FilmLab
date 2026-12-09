@@ -9,7 +9,7 @@ export const RAW_EXT = new Set(['cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf',
 export const isRaw = (file) => RAW_EXT.has(file.name.split('.').pop().toLowerCase());
 // Both cases: some file pickers (e.g. Flatpak/portal ones on Linux) match the pattern
 // case-sensitively, which hid camera files named like R0000737.DNG
-export const ACCEPT = [...RAW_EXT, 'tif', 'tiff', 'xmp'].flatMap((e) => ['.' + e, '.' + e.toUpperCase()]).join(',') + ',image/*';
+export const ACCEPT = [...RAW_EXT, 'tif', 'tiff'].flatMap((e) => ['.' + e, '.' + e.toUpperCase()]).join(',') + ',image/*';
 
 // float -> half, for the 65536 16-bit levels and the 256 8-bit sRGB levels
 function toHalf(v) {
@@ -109,7 +109,6 @@ function metaOf(m) {
     lens: (lens?.Lens || lens?.makernotes?.Lens || '').trim(), lensMake: lens?.LensMake || '',
     focal: m?.focal_len || 0, aperture: m?.aperture || 0, iso: m?.iso_speed || 0, shutter: m?.shutter || 0,
     focal35: lens?.FocalLengthIn35mmFormat || lens?.makernotes?.FocalLengthIn35mmFormat || 0,
-    camMul: Array.isArray(m?.color_data?.cam_mul) || ArrayBuffer.isView(m?.color_data?.cam_mul) ? [...m.color_data.cam_mul].slice(0, 4) : null,
     time: m?.timestamp instanceof Date && !isNaN(m.timestamp) ? m.timestamp.toISOString() : null,
   };
 }

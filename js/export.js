@@ -118,7 +118,7 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
 }
 
 // share: returns the files (no download, no zip) for the phone's share sheet
-export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, share = false, format = 'jpeg', sharpen = 0, pattern, sidecar = null }) {
+export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, share = false, format = 'jpeg', sharpen = 0, pattern }) {
   const ext = format === 'tiff16' ? 'tif' : 'jpg', type = format === 'tiff16' ? 'image/tiff' : 'image/jpeg';
   const files = [], used = new Set();
   const zipping = list.length > 1 && !share;
@@ -132,16 +132,11 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
     let name = fileName(item, { pattern, n: n + 1, filmName, ext });
     for (let k = 2; used.has(name); k++) name = fileName(item, { pattern, n: n + 1, filmName, ext }).replace(/(\.\w+)$/, `-${k}$1`);
     used.add(name);
-    const side = sidecar?.(item, name);
     if (zipping) {
       const entry = new ZipPassThrough(name);
       zip.add(entry);
       entry.push(new Uint8Array(await blob.arrayBuffer()), true);
-      if (side) { const e2 = new ZipPassThrough(side.name); zip.add(e2); e2.push(new TextEncoder().encode(side.text), true); }
-    } else {
-      files.push(new File([blob], name, { type, lastModified: Date.now() }));
-      if (side) setTimeout(() => download(new Blob([side.text], { type: 'application/rdf+xml' }), side.name), 400);
-    }
+    } else files.push(new File([blob], name, { type, lastModified: Date.now() }));
   }
   progress(1, 'Done');
   if (share) return files;

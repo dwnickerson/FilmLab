@@ -15,7 +15,7 @@
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09j</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09k</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     Open photos
@@ -233,8 +233,6 @@
         <li><b>Size</b>: full, 4096, 2048 px or any size you type. <b>Format</b>: JPEG, or 16-bit TIFF for printing and further editing.</li>
         <li><b>Output sharpening</b> for screens or print, applied at the exported size.</li>
         <li><b>File name</b>: a pattern with {name} (the original's), {film}, {date} (taken), {n} (number in the batch), {copy}.</li>
-        <li><b>.xmp sidecar</b>: also saves your settings next to the photo (IMG_1234.xmp). Lightroom reads it, darktable can import it (its Lightroom import), and Filmlab reads it back exactly.</li>
-        <li>Open an .xmp together with its photo (or drop it on the open photo) to use its settings: Filmlab's own, Lightroom's, or the basics of darktable's (exposure, white balance set by hand, crop ratio and position).</li>
       </ul>
 
       <h3>Keyboard</h3>
@@ -305,7 +303,6 @@
       <input type="text" id="exname" spellcheck="false" autocomplete="off">
       <span class="note">Use {name} {film} {date} {n} {copy}</span>
     </label>
-    <label class="toggle"><input type="checkbox" id="exxmp"> Also save an .xmp sidecar (Lightroom, darktable, Filmlab)</label>
     <label id="exqrow">JPEG quality <output id="exqout">92</output>
       <input type="range" id="exq" min="60" max="100" value="92">
     </label>

@@ -27,7 +27,6 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Compare**: a split view, original left and edit right, with a draggable line.
 - **Virtual copies**: several versions of one photo, each with its own edits.
 - **Export options**: any size, JPEG or 16-bit TIFF, output sharpening for screen or print, a file name pattern ({name} {film} {date} {n} {copy}).
-- **XMP sidecars**: export writes IMG.xmp with Lightroom/Camera Raw settings (read by Lightroom and darktable's Lightroom import) plus Filmlab's own; opening an .xmp with its photo reads Filmlab's, Lightroom's, or darktable's basics (exposure, hand-set white balance, crop).
 - **TIFF color profiles**: matrix/curve ICC profiles (Adobe RGB, ProPhoto, Display P3…) are applied.
 - **Help:** the **?** button (or the `?` key) explains everything in the app.
 - Undo/redo. Hold **Before** (or `\`) to compare.
@@ -91,7 +90,6 @@ python3 tools/build_lensfun.py lensfun
 
 - Phones have little memory for big RAWs, so on touch devices export defaults to 4096 px. Full size may fail on 40+ MP files.
 - TIFF color profiles of the table (LUT) kind, as some scanners write, are not applied; matrix profiles (Adobe RGB, ProPhoto, P3) are.
-- From darktable's sidecars only exposure, hand-set white balance and the crop's ratio and position are read: darktable's other modules have no Filmlab equivalent.
 - Installing as an app needs Chrome or Edge (Firefox on desktop can't install web apps, but offline use still works). On a phone the site must be served over https, e.g. GitHub Pages.
 - Colors match M-Film's in-camera darkroom closely (same tables; Auto meters as it does) but not pixel for pixel. Its RAW decoding differs slightly from LibRaw's.
 - Lens profiles are matched by name and focal length. A lens Lensfun doesn't know gets manual sliders only. JPEGs already have the camera's corrections applied.

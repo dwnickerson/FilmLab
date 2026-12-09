@@ -6,7 +6,6 @@ import { geometry, outputSize, ASPECTS, BORDERS, apply, invert } from './geometr
 import { loadEdit, saveEdit, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, dumpAll, restoreAll } from './store.js';
 import { readLutFile } from './customlut.js';
 import { exportItems, download, DEFAULT_PATTERN } from './export.js';
-import { toXmp, fromXmp, xmpName } from './xmp.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#canvas');
@@ -704,10 +703,8 @@ const busy = (text) => { $('#busy').hidden = !text; $('#busytext').textContent =
 const toast = (text, ms = 3500) => { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); };
 
 async function openFiles(list) {
-  const xmps = [...list].filter((f) => /\.xmp$/i.test(f.name));
-  const files = [...list].filter((f) => !/\.xmp$/i.test(f.name) && (isRaw(f) || isTiff(f) || f.type.startsWith('image/')));
-  if (!files.length && !xmps.length) { toast('Those files are not photos Filmlab can open.'); return; }
-  if (!files.length) { await readSidecars(xmps); return; }
+  const files = [...list].filter((f) => isRaw(f) || isTiff(f) || f.type.startsWith('image/'));
+  if (!files.length) { toast('Those files are not photos Filmlab can open.'); return; }
   const fresh = [];
   for (const file of files) {
     const key = fileKey(file);
@@ -725,7 +722,6 @@ async function openFiles(list) {
   $('#library').hidden = false;
   $('#empty').hidden = true;
   updateSelection();
-  if (xmps.length) await readSidecars(xmps);
   if (fresh.length) await select(fresh[0]);
   // strip thumbnails, one at a time so phones are not swamped
   for (const item of fresh) {
@@ -1011,8 +1007,6 @@ $('#exq').oninput = () => ($('#exqout').textContent = $('#exq').value);
 // phones and tablets: default to a size that fits in their memory
 if (matchMedia('(pointer: coarse)').matches) $('#exsize').value = '4096';
 // export settings are remembered
-$('#exxmp').checked = !!keep('exxmp', false);
-$('#exxmp').onchange = () => store('exxmp', $('#exxmp').checked);
 for (const [id, k] of [['#exsize', 'exsize'], ['#excustom', 'excustom'], ['#exformat', 'exformat'], ['#exsharp', 'exsharp'], ['#exname', 'exname'], ['#exq', 'exq']]) {
   const v = keep(k, null);
   if (v != null) $(id).value = v;
@@ -1070,7 +1064,6 @@ $('#exgo').onclick = async (e) => {
       format: $('#exformat').value,
       sharpen: parseInt($('#exsharp').value, 10) || 0,
       pattern: $('#exname').value.trim() || DEFAULT_PATTERN,
-      sidecar: $('#exxmp').checked && !share ? (item) => ({ name: item.copyNo ? xmpName(item.file).replace(/\.xmp$/, `_copy${item.copyNo}.xmp`) : xmpName(item.file), text: toXmp(item.settings) }) : null,
       progress: (f, text) => { prog.value = f; $('#exnote').textContent = text; },
       ensurePreview,
       share,
@@ -1092,29 +1085,6 @@ $('#exgo').onclick = async (e) => {
     if (cur?.img) restoreCur();
   }
 };
-
-// ------------------------------------------------------------------ XMP sidecars (Lightroom, darktable, Filmlab)
-// IMG_1234.xmp (Lightroom, Filmlab) or IMG_1234.CR2.xmp (darktable), opened with the photo or dropped on it
-async function readSidecars(xmps) {
-  const said = [];
-  for (const x of xmps) {
-    const n = x.name.toLowerCase();
-    const item = items.find((i) => !i.copyNo && (xmpName(i.file).toLowerCase() === n || (i.file.name + '.xmp').toLowerCase() === n))
-      || (xmps.length === 1 && cur ? cur : null);
-    if (!item) { said.push(`${x.name}: open its photo too`); continue; }
-    try {
-      await ensurePreview(item);
-      const r = fromXmp(await x.text(), item.img);
-      if (!r) { said.push(`${x.name}: not settings Filmlab can read`); continue; }
-      item.settings = { ...item.settings, ...r.patch };
-      item.history.push({ ...item.settings }); item.future = [];
-      persist(item);
-      if (item === cur) after();
-      said.push(`${item.file.name}: settings from ${r.source}${r.notes?.length ? ' (' + r.notes.join('; ') + ')' : ''}`);
-    } catch (e) { said.push(`${x.name}: ${e.message}`); }
-  }
-  if (said.length) toast(said.join('\n'), 9000);
-}
 
 // ------------------------------------------------------------------ virtual copies
 // Another library entry for the same file, with its own edits (key: file key + #n).
