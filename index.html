@@ -11,20 +11,21 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="theme-color" content="#1d1d1d">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.0.0</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.0.1</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
-    Open photos
+    <span class="long">Open photos</span><span class="short">Open</span>
   </label>
   <button class="btn" id="help" title="Help (?)" aria-label="Help">?</button>
   <div class="spacer"></div>
   <button class="btn" id="install" hidden title="Install Filmlab as an app: its own window, works offline">Install</button>
-  <button class="btn" id="undo" title="Undo (Ctrl+Z)" disabled>Undo</button>
-  <button class="btn" id="redo" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+  <button class="btn" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.6-3.6c1.4-1.2 3.2-1.9 5.1-1.9 3.5 0 6.6 2.3 7.6 5.5l2.4-.8C21.1 11 17.2 8 12.5 8z"/></svg><span class="long">Undo</span></button>
+  <button class="btn" id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled><svg class="ico flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.6-3.6c1.4-1.2 3.2-1.9 5.1-1.9 3.5 0 6.6 2.3 7.6 5.5l2.4-.8C21.1 11 17.2 8 12.5 8z"/></svg><span class="long">Redo</span></button>
   <button class="btn" id="before" title="Hold to see the original (or hold \)" disabled>Before</button>
   <button class="btn primary" id="export" disabled>Export</button>
 </header>
