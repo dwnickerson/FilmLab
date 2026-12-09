@@ -1,0 +1,12 @@
+{
+  "name": "filmlab",
+  "private": true,
+  "description": "Tests only: the app itself needs no build step.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.0",
+    "@playwright/test": "1.63.0"
+  }
+}

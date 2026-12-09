@@ -53,6 +53,35 @@ Then open http://localhost:8000. (`serve.py` is `python3 -m http.server 8000` th
 
 You need a browser with WebGL2: any current Chrome, Edge, Firefox or Safari (desktop, iOS 15+, Android).
 
+## Tests
+
+[Playwright](https://playwright.dev) drives a real browser through the app, and [axe-core](https://github.com/dequelabs/axe-core) checks text contrast. You need Node.js. The first time:
+
+```bash
+npm install
+```
+
+```bash
+npx playwright install chromium
+```
+
+Then, before publishing a change:
+
+```bash
+npm test
+```
+
+It starts its own server and takes about two minutes. `tests/app.spec.js` covers:
+- opening a JPEG and a TIFF
+- film looks and undo
+- export
+- working offline with every film preview
+- themes
+- the top bar on phone widths
+- earlier bugs, so they stay fixed
+
+`tests/contrast.spec.js` checks every theme for text below the WCAG AA contrast ratio (4.5:1). Test photos are in `tests/fixtures`.
+
 ## How a photo is developed
 
 All on the GPU (WebGL2), in `js/shaders.js`:

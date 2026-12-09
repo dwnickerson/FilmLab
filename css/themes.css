@@ -56,9 +56,9 @@ input[type=range], input[type=checkbox], input[type=radio], progress { accent-co
 /* Safelight: the darkroom under its red lamp. */
 :root[data-theme=safelight] {
   --bg: #0e0807; --panel: #160d0b; --line: #2c1a16; --line2: #4b2a22; --text: #f3e6de; --dim: #ad8b7f; --dim2: #4b2a22;
-  --accent: #ee3f24; --accent-text: #fff; --view: #121212; --scope: #0a0504;
+  --accent: #ee3f24; --accent-text: #0e0807; --view: #121212; --scope: #0a0504;
   --btn: #221310; --well: #0a0504; --tab-on: #221310; --on: #3d1209; --bar-btn: #221310; --bar-line: #4b2a22;
-  --auto: #221310; --auto-line: #4b2a22; --auto-on: #ee3f24; --auto-on-text: #fff;
+  --auto: #221310; --auto-line: #4b2a22; --auto-on: #ee3f24; --auto-on-text: #0e0807;
   --font: Barlow, system-ui, sans-serif; --display: 'Barlow Condensed', Barlow, sans-serif; --num: var(--font);
 }
 :root[data-theme=safelight] .bar { background: #1a0d0a; border-bottom-color: #3a1a12; }

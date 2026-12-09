@@ -17,7 +17,7 @@ a { color: var(--accent); }
 
 .bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .brand { font-weight: 700; letter-spacing: .04em; margin-right: 8px; }
-.brand .ver { font-weight: 400; font-size: 11px; opacity: .45; letter-spacing: 0; }
+.brand .ver { font-weight: 400; font-size: 11px; opacity: .75; letter-spacing: 0; }
 .spacer { flex: 1; }
 
 .btn { appearance: none; border: 1px solid var(--line); background: var(--btn); color: var(--text); padding: 7px 12px;
