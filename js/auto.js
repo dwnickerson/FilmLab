@@ -52,6 +52,11 @@ export function autoAdjust(img) {
   out.whites = round(p995 < 0.6 ? clamp(Math.log2(0.9 / p995) * 0.18, 0, 0.4) : 0);
   out.blacks = round(p005 > 0.008 ? -clamp(Math.log2(p005 / 0.004) * 0.12, 0, 0.4) : 0);
   out.vibrance = img.raw ? 0.15 : 0.05;
+  // noise reduction and sharpening from the ISO (JPEGs were already done in camera)
+  const iso = img.meta?.iso || 0;
+  out.nrColor = img.raw ? round(clamp(0.2 + Math.log2(Math.max(iso, 100) / 100) * 0.06, 0.2, 0.5)) : 0;
+  out.nrLuma = img.raw ? round(clamp(Math.log2(Math.max(iso, 100) / 400) * 0.15, 0, 0.6)) : 0;
+  out.sharpen = img.raw ? 0.3 : 0;
   out.lensAuto = true;
   return out;
 }

@@ -18,6 +18,8 @@ export const DEFAULTS = Object.freeze({
   film: null, strength: 1, grain: 1, halation: 1,
   lensAuto: true, distortion: 0, vignette: 0, fringe: 0,
   rotate: 0, flip: false, straighten: 0, aspect: 'original', cropX: 0, cropY: 0,
+  nrLuma: 0, nrColor: 0, sharpen: 0,
+  masks: [],      // graduated / radial filters: { type, a: [4], feather, invert, exposure, contrast, temp, saturation }
   auto: null,     // while Auto is on: { before, applied } so switching it off can undo it
 });
 
@@ -169,6 +171,14 @@ export class Renderer {
     if (this.src) gl.deleteTexture(this.src);
     this.src = this.tex(image.width, image.height, { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, data: image.half });
     this.image = image;
+    this.setFull(null);
+  }
+
+  // The same picture at full resolution, for viewing zoomed in (the preview stays for everything else)
+  setFull(image) {
+    const gl = this.gl;
+    if (this.full) gl.deleteTexture(this.full);
+    this.full = image ? this.tex(image.width, image.height, { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, data: image.half }) : null;
   }
 
   target(name, w, h) {
@@ -203,13 +213,13 @@ export class Renderer {
   }
 
   // uniforms shared by the light and main passes
-  common(loc, st, lens) {
+  common(loc, st, lens, src = this.src) {
     const gl = this.gl, img = this.image;
     const g = geometry(st, img.width, img.height);
     const p = st.lensAuto && lens ? lens : NO_LENS;
     const manDist = -(st.distortion || 0) * 0.25;
     const scale = autoscale(p, manDist, g.srcHalf);
-    this.bindTex(0, this.src, loc.uSrc);
+    this.bindTex(0, src, loc.uSrc);
     gl.uniformMatrix3fv(loc.uGeo, false, colMajor(g.m));
     gl.uniform2fv(loc.uSrcHalf, g.srcHalf);
     gl.uniform1i(loc.uDistModel, p.distModel);
@@ -229,8 +239,10 @@ export class Renderer {
     return g;
   }
 
-  // Render to the canvas (target null) or to pixels: { w, h } -> Uint8Array RGBA, top row first
-  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile } = {}) {
+  // Render to the canvas or to pixels ({ w, h, read } -> Uint8Array RGBA, top row first).
+  // Viewing: view is the part of the picture (uv rect, may reach outside 0..1) drawn
+  // onto the w x h canvas, and virt the size the whole picture has at this zoom.
+  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile, view, virt, outside = 1, bg = [0.08, 0.08, 0.08], clipWarn = false, hires = false } = {}) {
     const gl = this.gl;
     if (!this.src) return null;
     const film = st.film ? this.filmByKey?.[st.film] : null;
@@ -263,13 +275,30 @@ export class Renderer {
     blur(L, glow, LIGHT_LONG / 180);
 
     // 3. the picture
-    const outW = w ?? this.canvas.width, outH = h ?? this.canvas.height;
-    const fullShort = Math.min(g.outW, g.outH) * ((this.image.fullW || this.image.width) / this.image.width);
+    const outW = virt ? virt[0] : w ?? this.canvas.width, outH = virt ? virt[1] : h ?? this.canvas.height;
+    const fs = (this.image.fullW || this.image.width) / this.image.width;
+    const fullShort = Math.min(g.outW, g.outH) * fs;
     const k = fullShort / Math.min(outW, outH);             // full-res pixels per output pixel
     const clump = film ? Math.max(0.3, film.grain_size * fullShort / REF_SHORT) : 1;
     const grain = film ? film.grain * (st.grain ?? 1) * Math.min(1, clump / k) : 0;
+    const masks = (st.masks || []).slice(0, 6);
     const setMain = (loc) => {
-      this.common(loc, st, lens);
+      this.common(loc, st, lens, hires && this.full ? this.full : this.src);
+      gl.uniform1i(loc.uOutside, view ? outside : 0);
+      gl.uniform3fv(loc.uBg, bg);
+      gl.uniform1i(loc.uClipWarn, clipWarn ? 1 : 0);
+      gl.uniform1f(loc.uNRL, st.nrLuma || 0);
+      gl.uniform1f(loc.uNRC, st.nrColor || 0);
+      gl.uniform1f(loc.uSharp, st.sharpen || 0);
+      gl.uniform2f(loc.uPx, 1 / (this.image.width * fs), 1 / (this.image.height * fs));
+      gl.uniform1i(loc.uMaskN, masks.length);
+      if (masks.length) {
+        const pad = (f) => { const a = new Float32Array(24); masks.forEach((m, i) => a.set(f(m), i * 4)); return a; };
+        gl.uniform1iv(loc.uMaskType, Int32Array.from({ length: 6 }, (_, i) => (masks[i]?.type === 'radial' ? 1 : 0)));
+        gl.uniform4fv(loc.uMaskA, pad((m) => m.a));
+        gl.uniform4fv(loc.uMaskB, pad((m) => [m.feather ?? 0.5, m.invert ? 1 : 0, 0, 0]));
+        gl.uniform4fv(loc.uMaskAdj, pad((m) => [m.exposure || 0, m.contrast || 0, m.temp || 0, m.saturation || 0]));
+      }
       this.bindTex(1, tone.tex, loc.uTone);
       this.bindTex(2, glow.tex, loc.uGlow);
       this.bindTex(3, this.lut, loc.uLut);
@@ -298,7 +327,7 @@ export class Renderer {
       gl.uniform1i(loc.uNeutral, neutral ? 1 : 0);
     };
     if (!read) {
-      this.draw(this.progs.main, null, outW, outH, setMain);
+      this.draw(this.progs.main, null, w ?? this.canvas.width, h ?? this.canvas.height, setMain, view);
       return null;
     }
     // tiled render into a pixel buffer, top row first

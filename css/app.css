@@ -26,7 +26,26 @@ a { color: var(--accent); }
 
 main { display: grid; grid-template-columns: 1fr 340px; min-height: 0; }
 #viewer { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; overflow: hidden; }
-#canvas { display: block; max-width: 100%; max-height: 100%; touch-action: none; }
+#canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#canvas.grabbing { cursor: grabbing !important; }
+#cropframe { position: absolute; pointer-events: none; outline: 1px solid rgba(255, 255, 255, .85);
+  background-image: linear-gradient(to right, transparent calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.67% - .5px), rgba(255,255,255,.35) calc(66.67% - .5px), rgba(255,255,255,.35) calc(66.67% + .5px), transparent calc(66.67% + .5px)),
+    linear-gradient(to bottom, transparent calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.67% - .5px), rgba(255,255,255,.35) calc(66.67% - .5px), rgba(255,255,255,.35) calc(66.67% + .5px), transparent calc(66.67% + .5px)); }
+#maskov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+#maskov line, #maskov polygon { stroke: #fff; stroke-width: 1.5; fill: none; filter: drop-shadow(0 0 1px #000); }
+#maskov .axis { stroke-dasharray: 4 4; opacity: .7; }
+#maskov circle { fill: var(--accent); stroke: #000; stroke-width: 1.5; }
+#zoombar { position: absolute; right: 10px; bottom: 8px; display: flex; gap: 4px; align-items: center; background: rgba(0,0,0,.55); padding: 4px; border-radius: 10px; }
+#zoombar .btn { padding: 3px 8px; }
+#zoomlevel { font-size: 12px; color: var(--dim); min-width: 3.5em; padding: 0 4px; font-variant-numeric: tabular-nums; }
+#histbox { position: relative; background: #151515; border-radius: var(--radius); padding: 4px; }
+#histo { display: block; width: 100%; height: 64px; }
+#clipwarn { position: absolute; top: 6px; right: 6px; padding: 1px 6px; font-size: 11px; opacity: .8; }
+#cliplo, #cliphi { position: absolute; bottom: 6px; width: 0; height: 0; border: 6px solid transparent; }
+#cliplo { left: 6px; border-left-color: #556; }
+#cliphi { right: 6px; border-right-color: #556; }
+#cliplo.hot { border-left-color: #4a7ae0; }
+#cliphi.hot { border-right-color: #e04a3a; }
 #empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; color: var(--dim); }
 #empty h1 { color: var(--text); font-weight: 600; margin: 0 0 8px; }
 body.dragging #viewer { outline: 2px dashed var(--accent); outline-offset: -10px; }
@@ -41,7 +60,7 @@ body.dragging #viewer { outline: 2px dashed var(--accent); outline-offset: -10px
 .btn.auto.on { background: linear-gradient(90deg, #8a6420, #5a4418); border-color: var(--accent); color: #fff; }
 .btn.auto { width: 100%; padding: 11px; font-size: 15px; font-weight: 600; background: linear-gradient(90deg, #3a2f1c, #2a2a2a); border-color: #5a4a2a; }
 .tabs { display: flex; gap: 2px; background: #151515; padding: 3px; border-radius: var(--radius); }
-.tabs button { flex: 1; background: none; border: 0; color: var(--dim); padding: 7px 0; border-radius: 6px; font: inherit; cursor: pointer; }
+.tabs button { flex: 1; font-size: 13px; min-width: 0; background: none; border: 0; color: var(--dim); padding: 7px 0; border-radius: 6px; font: inherit; cursor: pointer; }
 .tabs button.on { background: #2e2e2e; color: var(--text); }
 .tab { display: none; flex-direction: column; gap: 10px; }
 .tab.on { display: flex; }
@@ -100,6 +119,8 @@ dialog .row { justify-content: flex-end; }
   .bar .spacer { display: none; }
   .brand { display: none; }
   #info { display: none; }
+  #histbox { display: none; }
+  #zoombar { bottom: 4px; right: 4px; }
   .libbar { gap: 4px; padding: 4px 8px; }
   .libbar .btn { padding: 4px 7px; font-size: 12px; }
   #films { grid-template-columns: repeat(4, minmax(0, 1fr)); }

@@ -55,8 +55,21 @@ float tcaF(int ch, float r) {
 
 vec2 toSrcUv(vec2 c) { return c / (2.0 * uSrcHalf) + 0.5; }
 
+// picture uv -> corrected image coords (centred, half-diagonal = 1); masks live here
+vec2 corrAt(vec2 uv) { return (uGeo * vec3(uv, 1.0)).xy; }
+
+// Where a pixel samples the source, and the gain (vignetting, WB, exposure) it gets
+vec2 srcUvAt(vec2 uv, out vec3 gain) {
+  vec2 c = corrAt(uv) * uLensScale;
+  vec2 cd = c * distF(length(c));
+  float rv = length(cd) * uKv, r2 = rv * rv;
+  float v = 1.0 + uVigK.x * r2 + uVigK.y * r2 * r2 + uVigK.z * r2 * r2 * r2;
+  gain = uWB * uExpo * max(1.0 + uManVig * dot(cd, cd), 0.0) / max(v, 0.05);
+  return toSrcUv(cd);
+}
+
 vec3 sceneAt(vec2 uv) {
-  vec2 c = (uGeo * vec3(uv, 1.0)).xy * uLensScale;
+  vec2 c = corrAt(uv) * uLensScale;
   float r = length(c);
   vec2 cd = c * distF(r);
   vec2 g = toSrcUv(cd);
@@ -140,6 +153,16 @@ uniform vec2 uOutSize;
 uniform float uMonoGrain;
 uniform float uFilmVig;
 uniform int uNeutral;      // 1: before/after "before"
+uniform int uOutside;      // outside the picture (uv beyond 0..1): 0 draw, 1 background, 2 dim (crop view)
+uniform vec3 uBg;
+uniform int uClipWarn;     // 1: show clipped highlights red, crushed shadows blue
+uniform float uNRL, uNRC, uSharp;   // noise reduction (luminance, colour), sharpening
+uniform vec2 uPx;          // one full-resolution pixel in source uv
+uniform int uMaskN;        // local adjustments (graduated / radial filters)
+uniform int uMaskType[6];  // 0 graduated, 1 radial
+uniform vec4 uMaskA[6];    // graduated: full-effect point, no-effect point; radial: centre, radii
+uniform vec4 uMaskB[6];    // x feather (radial), y invert
+uniform vec4 uMaskAdj[6];  // exposure, contrast, temperature, saturation
 in vec2 vUv;
 out vec4 oColor;
 
@@ -186,9 +209,84 @@ vec3 lut(vec3 v) {
 float log10(float x) { return log(x) * 0.4342944819; }
 float cineon(float x) { return (685.0 + 300.0 * log10(max(0.9892 * x + 0.0108, 1e-6))) / 1023.0; }
 
+float maskWeight(int i, vec2 p) {
+  vec4 a = uMaskA[i];
+  float w;
+  if (uMaskType[i] == 0) {
+    vec2 d = a.zw - a.xy;
+    float t = dot(p - a.xy, d) / max(dot(d, d), 1e-8);
+    w = 1.0 - smoothstep(0.0, 1.0, t);
+  } else {
+    float r = length((p - a.xy) / max(a.zw, vec2(1e-4)));
+    float f = clamp(uMaskB[i].x, 0.01, 1.0);
+    w = 1.0 - smoothstep(1.0 - f, 1.0, r);
+  }
+  return uMaskB[i].y > 0.5 ? 1.0 - w : w;
+}
+
+// Noise reduction and sharpening, at full-resolution pixel spacing in the source:
+// an edge-aware (bilateral) average for luminance, a wider plain one for colour,
+// and an unsharp mask on luminance. On a downsized preview the spacing is below one
+// texel, so the effect shows (correctly) only when zoomed in and in the export.
+vec3 detail(vec3 c, vec2 g, vec3 gain) {
+  float L0 = max(luma(c), 1e-6);
+  float q0 = sqrt(L0);
+  float sig = 0.004 + 0.035 * uNRL;            // noise in sqrt(luminance): ~photon noise
+  float sL = 0.0, wL = 0.0, b = 0.0, wb = 0.0;
+  for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+    vec3 n = texture(uSrc, g + vec2(float(i), float(j)) * uPx).rgb * gain;
+    float Ln = max(luma(n), 0.0);
+    float ds = float(i * i + j * j);
+    float d = (sqrt(Ln) - q0) / sig;
+    float w = exp(-0.5 * d * d - ds / 4.5);
+    sL += Ln * w; wL += w;
+    if (ds <= 2.0) { float wg = exp(-ds / 1.5); b += Ln * wg; wb += wg; }
+  }
+  float L = uNRL > 0.0 ? mix(L0, sL / wL, min(1.0, uNRL * 1.5)) : L0;
+  vec3 chroma = c / L0;
+  if (uNRC > 0.0) {
+    vec3 sc = vec3(0.0); float wc = 0.0;
+    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+      vec3 n = texture(uSrc, g + vec2(float(i), float(j)) * uPx * 2.5).rgb * gain;
+      float Ln = max(luma(n), 1e-6);
+      float d = (sqrt(Ln) - q0) / (sig * 3.0);
+      float w = exp(-0.5 * d * d - float(i * i + j * j) / 6.0);
+      sc += n / Ln * w; wc += w;
+    }
+    chroma = mix(chroma, sc / wc, min(1.0, uNRC * 1.3));
+  }
+  if (uSharp > 0.0) {
+    float hi = L0 - b / wb;
+    float thr = sig * q0 * 1.5;                 // don't sharpen what is only noise
+    hi = sign(hi) * max(abs(hi) - thr, 0.0);
+    L = max(L + uSharp * 1.6 * hi, 0.0);
+  }
+  return chroma * L;
+}
+
+vec3 tempGains(float t) {
+  vec3 g = vec3(exp2(0.6 * t), 1.0, exp2(-0.6 * t));
+  return g / dot(g, vec3(0.2126729, 0.7151522, 0.0721750));
+}
+
 void main() {
+  bool outside = any(lessThan(vUv, vec2(0.0))) || any(greaterThan(vUv, vec2(1.0)));
+  if (outside && uOutside == 1) { oColor = vec4(uBg, 1.0); return; }
   vec3 c = sceneAt(vUv);
   if (uNeutral == 1) { oColor = vec4(baseCurve(c), 1.0); return; }
+  if (uNRL > 0.0 || uNRC > 0.0 || uSharp > 0.0) {
+    vec3 gain;
+    vec2 g = srcUvAt(vUv, gain);
+    c = detail(c, g, gain);
+  }
+
+  // local adjustments
+  vec4 loc = vec4(0.0);
+  if (uMaskN > 0) {
+    vec2 p = corrAt(vUv);
+    for (int i = 0; i < 6; i++) { if (i >= uMaskN) break; loc += maskWeight(i, p) * uMaskAdj[i]; }
+    c *= exp2(loc.x) * tempGains(loc.z);
+  }
 
   // --- tone, in stops around mid grey, driven partly by the neighbourhood (local) ---
   float L = max(luma(c), 1.0 / 65536.0);
@@ -197,7 +295,7 @@ void main() {
   float d = uShadows * 1.6 * (1.0 - smoothstep(-6.0, -0.5, sb))
           + uHighlights * 1.6 * smoothstep(-1.0, 2.5, sb);
   float s2 = s + d;
-  s2 = s2 + uContrast * 1.8 * tanh(s2 / 3.0);
+  s2 = s2 + (uContrast + loc.y) * 1.8 * tanh(s2 / 3.0);
   s2 += uWhites * 1.0 * smoothstep(-0.5, 3.0, s2);
   s2 += uBlacks * 1.5 * (1.0 - smoothstep(-7.5, -2.5, s2));
   c *= exp2(s2 - s);
@@ -206,7 +304,7 @@ void main() {
   float Y = luma(c);
   float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
   float satNow = mx > 0.0 ? (mx - mn) / mx : 0.0;
-  c = max(vec3(Y) + (c - Y) * (1.0 + uSat) * (1.0 + uVib * (1.0 - satNow)), 0.0);
+  c = max(vec3(Y) + (c - Y) * max(1.0 + uSat + loc.w, 0.0) * (1.0 + uVib * (1.0 - satNow)), 0.0);
 
   vec3 base = baseCurve(c);
   vec3 outc = base;
@@ -232,5 +330,11 @@ void main() {
   }
   // tiny dither against banding
   float dn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  oColor = vec4(clamp(outc + dn / 255.0, 0.0, 1.0), 1.0);
+  outc = clamp(outc + dn / 255.0, 0.0, 1.0);
+  if (uClipWarn == 1) {
+    if (max(outc.r, max(outc.g, outc.b)) >= 0.995) outc = vec3(1.0, 0.15, 0.1);
+    else if (max(outc.r, max(outc.g, outc.b)) <= 0.008) outc = vec3(0.1, 0.35, 1.0);
+  }
+  if (outside) outc *= 0.35;
+  oColor = vec4(outc, 1.0);
 }`;

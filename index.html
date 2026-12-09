@@ -24,6 +24,15 @@
 <main>
   <section id="viewer">
     <canvas id="canvas"></canvas>
+    <div id="cropframe" hidden></div>
+    <svg id="maskov" hidden></svg>
+    <div id="zoombar" hidden>
+      <button class="btn small" id="zoomout" title="Zoom out">−</button>
+      <button class="btn small" id="zoomfit" title="Fit (Z)">Fit</button>
+      <button class="btn small" id="zoom100" title="100% (Z, or double-click the picture)">100%</button>
+      <button class="btn small" id="zoomin" title="Zoom in (or scroll / pinch)">+</button>
+      <span id="zoomlevel">Fit</span>
+    </div>
     <div id="empty">
       <h1>Drop photos here</h1>
       <p>RAW (Canon, Nikon, Sony, Fujifilm, DNG and more) or JPEG.<br>
@@ -35,11 +44,18 @@
   </section>
 
   <aside id="panel" class="disabled">
+    <div id="histbox">
+      <canvas id="histo" width="300" height="64"></canvas>
+      <span id="cliplo" title="Shadows clipped to black"></span><span id="cliphi" title="Highlights clipped to white"></span>
+      <button class="btn small" id="clipwarn" title="Show clipped highlights (red) and shadows (blue) on the picture (J)">Clipping</button>
+    </div>
     <button id="auto" class="btn auto">Auto</button>
     <nav class="tabs">
       <button data-tab="film" class="on">Film</button>
       <button data-tab="light">Light</button>
       <button data-tab="color">Color</button>
+      <button data-tab="detail">Detail</button>
+      <button data-tab="local">Local</button>
       <button data-tab="lens">Lens</button>
       <button data-tab="crop">Crop</button>
     </nav>
@@ -65,6 +81,25 @@
       <div class="sliders" data-group="color"></div>
       <button class="btn small" id="autowb">Auto white balance</button>
     </div>
+    <div class="tab" id="tab-detail">
+      <div class="sliders" data-group="detail"></div>
+      <p class="note">Noise reduction and sharpening work on the full-size picture: zoom to 100% to judge them. Auto sets them from the ISO.</p>
+    </div>
+    <div class="tab" id="tab-local">
+      <div class="row">
+        <button class="btn small" id="addgrad" title="A gradual change from one edge, e.g. darken a sky">+ Graduated</button>
+        <button class="btn small" id="addradial" title="An oval area, e.g. lift a face">+ Radial</button>
+      </div>
+      <div class="chips" id="masklist"></div>
+      <div id="maskedit" hidden>
+        <p class="note">Drag the dots on the picture to place it.</p>
+        <div class="sliders" id="maskSliders"></div>
+        <div class="row">
+          <label class="toggle"><input type="checkbox" id="maskinv"> Invert</label>
+          <button class="btn small" id="maskdel">Delete filter</button>
+        </div>
+      </div>
+    </div>
     <div class="tab" id="tab-lens">
       <label class="toggle"><input type="checkbox" id="lensAuto" checked> Automatic lens correction</label>
       <p class="note" id="lensinfo">Open a RAW file to look up its lens.</p>
@@ -78,6 +113,7 @@
         <button class="btn small" id="flip">Flip</button>
       </div>
       <div class="sliders" data-group="crop"></div>
+      <p class="note">Drag the picture to place it in the frame.</p>
     </div>
 
     <div class="row foot">

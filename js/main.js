@@ -39,6 +39,11 @@ const SLIDERS = {
     { key: 'vignette', label: 'Vignette (darken – lighten corners)', min: -1, max: 1, step: 0.01, fmt: pct },
     { key: 'fringe', label: 'Color fringing', min: -1, max: 1, step: 0.01, fmt: pct },
   ],
+  detail: [
+    { key: 'nrLuma', label: 'Noise reduction', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
+    { key: 'nrColor', label: 'Color noise reduction', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
+    { key: 'sharpen', label: 'Sharpening', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
+  ],
   crop: [
     { key: 'straighten', label: 'Straighten', min: -45, max: 45, step: 0.1, fmt: (v) => `${v.toFixed(1)}°` },
     { key: 'cropX', label: 'Crop position ← →', min: -1, max: 1, step: 0.01, fmt: pct },
@@ -114,6 +119,7 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
   if (b.dataset.tab === 'film') queueFilmThumbs();
+  requestRender();
 });
 
 // ------------------------------------------------------------------ state
@@ -154,7 +160,7 @@ function persist(item) {
     refreshStripThumb(item);
   }, 500));
 }
-const isEdited = (s) => Object.keys(DEFAULTS).some((k) => k !== 'lensAuto' && s[k] !== DEFAULTS[k]);
+const isEdited = (s) => Object.keys(DEFAULTS).some((k) => k !== 'lensAuto' && k !== 'auto' && JSON.stringify(s[k] ?? DEFAULTS[k]) !== JSON.stringify(DEFAULTS[k]));
 
 function updateUndo() {
   $('#undo').disabled = !cur || cur.history.length < 2;
@@ -191,6 +197,7 @@ function syncUi() {
   $('#aspects').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.aspect === s.aspect));
   $('#flip').classList.toggle('on', !!s.flip);
   $('#lensAuto').checked = s.lensAuto;
+  syncMasks();
   $('#auto').classList.toggle('on', !!s.auto);
   $('#auto').setAttribute('aria-pressed', String(!!s.auto));
   $('#auto').textContent = s.auto ? 'Auto ✓' : 'Auto';
@@ -206,26 +213,366 @@ function requestRender() {
   requestAnimationFrame(frame);
 }
 
-function sizeCanvas() {
+// The viewer: the canvas fills the area; view says which part of the picture it shows.
+// zoom 'fit' or device pixels per full-resolution pixel (1 = 100%); cx, cy: centre (uv).
+const view = { zoom: 'fit', cx: 0.5, cy: 0.5 };
+let shown = null;          // the last frame's mapping, for pointers and overlays
+let clipWarn = false;
+let onKey = null;          // set by the library (ratings)
+const activeTab = () => document.querySelector('.tabs button.on')?.dataset.tab;
+const cropMode = () => activeTab() === 'crop';
+
+function layout() {
   const box = $('#viewer').getBoundingClientRect();
-  const g = geometry(st(), cur.img.width, cur.img.height);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  let w = box.width - 16, h = box.height - 16;
-  if (w / h > g.aspect) w = h * g.aspect; else h = w / g.aspect;
-  const pw = Math.max(1, Math.round(w * dpr)), ph = Math.max(1, Math.round(h * dpr));
-  if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
-  canvas.style.width = `${Math.round(w)}px`; canvas.style.height = `${Math.round(h)}px`;
+  const W = Math.max(1, Math.round(box.width * dpr)), H = Math.max(1, Math.round(box.height * dpr));
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  const s = st(), img = cur.img;
+  const g = geometry(s, img.width, img.height);
+  const fs = (img.fullW || img.width) / img.width;
+  const FW = g.outW * fs, FH = g.outH * fs;              // the whole output at full resolution
+  // crop view: show the whole picture around the frame, so it can be dragged into place
+  let ex = 1, ey = 1;
+  if (cropMode()) {
+    ex = Math.max(1, (2 * g.Wo - g.cw) * g.z / g.cw);
+    ey = Math.max(1, (2 * g.Ho - g.ch) * g.z / g.ch);
+  }
+  const pad = 16 * dpr;
+  const fit = Math.min((W - pad) / (FW * ex), (H - pad) / (FH * ey));
+  const zoomed = view.zoom !== 'fit' && !cropMode();
+  const scale = zoomed ? view.zoom : fit;
+  const uw = W / (FW * scale), uh = H / (FH * scale);
+  let cx = 0.5, cy = 0.5;
+  if (zoomed) {
+    cx = uw >= 1 ? 0.5 : Math.min(1 - uw / 2, Math.max(uw / 2, view.cx));
+    cy = uh >= 1 ? 0.5 : Math.min(1 - uh / 2, Math.max(uh / 2, view.cy));
+    view.cx = cx; view.cy = cy;
+  }
+  return { W, H, dpr, g, fs, FW, FH, fit, scale, zoomed, rect: [cx - uw / 2, cy - uh / 2, uw, uh] };
 }
+
+// canvas CSS pixels <-> picture uv
+const toUv = (x, y) => [shown.rect[0] + (x * shown.dpr / shown.W) * shown.rect[2], shown.rect[1] + (y * shown.dpr / shown.H) * shown.rect[3]];
+const fromUv = (u, v) => [((u - shown.rect[0]) / shown.rect[2]) * shown.W / shown.dpr, ((v - shown.rect[1]) / shown.rect[3]) * shown.H / shown.dpr];
 
 function frame() {
   renderQueued = false;
   if (!cur?.img) return;
-  sizeCanvas();
+  shown = layout();
+  const hires = shown.scale * shown.FW > shown.g.outW * 1.15;
+  if (hires) ensureFull(cur);
   if (thumbJobs.length) runThumbJobs();
-  R.render(st(), cur.lens, { neutral });
+  R.render(st(), cur.lens, {
+    w: shown.W, h: shown.H, view: shown.rect, virt: [shown.FW * shown.scale, shown.FH * shown.scale],
+    outside: cropMode() ? 2 : 1, neutral, clipWarn, hires: hires && cur.full === R.fullOf,
+  });
+  drawOverlays();
+  updateZoomUi();
+  queueHistogram();
   if (thumbJobs.length) requestRender();
 }
 window.addEventListener('resize', requestRender);
+
+// full resolution for zooming in: decoded once per photo, dropped when you move on
+async function ensureFull(item) {
+  if (item.full || item.fullLoading) return;
+  item.fullLoading = true;
+  updateZoomUi();
+  try {
+    const img = await decode(item.file, { full: true, maxLong: R.maxTex });
+    if (item !== cur) return;
+    img.baseEV = item.img.baseEV;
+    R.setFull(img);
+    item.full = R.fullOf = img;
+    requestRender();
+  } catch (e) {
+    toast('Could not load the full resolution: ' + e.message);
+  } finally { item.fullLoading = false; updateZoomUi(); }
+}
+
+function updateZoomUi() {
+  if (!shown) return;
+  const pctNow = Math.round(shown.scale * 100 / 1);
+  $('#zoomlevel').textContent = cur?.fullLoading ? 'Loading full size…' : shown.zoomed ? `${pctNow}%` : '';
+  $('#zoomfit').classList.toggle('on', !shown.zoomed);
+  $('#zoom100').classList.toggle('on', shown.zoomed && Math.abs(shown.scale - 1) < 0.01);
+  $('#zoombar').hidden = cropMode();
+}
+
+function zoomAt(z, x, y) {        // z: new zoom ('fit' or scale), x/y: CSS px in the canvas that stays put
+  if (!shown || cropMode()) return;
+  if (z !== 'fit') {
+    z = Math.min(8, Math.max(shown.fit, z));
+    if (z <= shown.fit * 1.001) z = 'fit';
+  }
+  if (z === 'fit') { view.zoom = 'fit'; requestRender(); return; }
+  const [u, v] = x == null ? [shown.rect[0] + shown.rect[2] / 2, shown.rect[1] + shown.rect[3] / 2] : toUv(x, y);
+  const uw = shown.W / (shown.FW * z), uh = shown.H / (shown.FH * z);
+  const fx = x == null ? 0.5 : x * shown.dpr / shown.W, fy = y == null ? 0.5 : y * shown.dpr / shown.H;
+  view.zoom = z;
+  view.cx = u - (fx - 0.5) * uw; view.cy = v - (fy - 0.5) * uh;
+  requestRender();
+}
+$('#zoomfit').onclick = () => zoomAt('fit');
+$('#zoom100').onclick = () => zoomAt(1);
+$('#zoomin').onclick = () => zoomAt((shown.zoomed ? shown.scale : shown.fit) * 1.5);
+$('#zoomout').onclick = () => zoomAt(shown.scale / 1.5);
+$('#clipwarn').onclick = () => { clipWarn = !clipWarn; $('#clipwarn').classList.toggle('on', clipWarn); requestRender(); };
+
+// crop frame (crop tab): the picture's own edges in the view, with thirds
+function drawOverlays() {
+  const f = $('#cropframe');
+  f.hidden = !cropMode();
+  if (cropMode()) {
+    const [x0, y0] = fromUv(0, 0), [x1, y1] = fromUv(1, 1);
+    Object.assign(f.style, { left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
+  }
+  drawMaskOverlay();
+}
+
+// pointers on the picture: drag = move the crop (crop tab), move a filter (local tab),
+// or pan (zoomed); wheel / pinch / double-click = zoom
+const pointers = new Map();
+let drag = null;
+const pos = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+canvas.addEventListener('pointerdown', (e) => {
+  if (!shown) return;
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, pos(e));
+  if (pointers.size === 2) {               // pinch
+    const [a, b] = [...pointers.values()];
+    drag = { pinch: true, d0: Math.hypot(a[0] - b[0], a[1] - b[1]), z0: shown.zoomed ? shown.scale : shown.fit };
+    return;
+  }
+  const [x, y] = pos(e);
+  if (cropMode()) drag = { crop: true, x, y, cx: st().cropX || 0, cy: st().cropY || 0 };
+  else if (activeTab() === 'local' && maskPointerDown(x, y)) drag = { mask: true };
+  else if (shown.zoomed) drag = { pan: true, x, y, cx: view.cx, cy: view.cy };
+  canvas.classList.toggle('grabbing', !!drag);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!pointers.has(e.pointerId)) { hoverCursor(e); return; }
+  pointers.set(e.pointerId, pos(e));
+  if (!drag) return;
+  const [x, y] = pos(e);
+  if (drag.pinch && pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    zoomAt(drag.z0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / drag.d0, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+  } else if (drag.crop) {
+    const g = shown.g, k = shown.dpr / shown.scale / shown.fs;  // CSS px -> preview px in the oriented picture
+    const sx = (g.Wo - g.cw) / 2, sy = (g.Ho - g.ch) / 2;
+    set({
+      cropX: sx > 0.5 ? Math.max(-1, Math.min(1, drag.cx - (x - drag.x) * k / sx)) : 0,
+      cropY: sy > 0.5 ? Math.max(-1, Math.min(1, drag.cy - (y - drag.y) * k / sy)) : 0,
+    }, false);
+  } else if (drag.mask) maskPointerMove(x, y);
+  else if (drag.pan) {
+    view.cx = drag.cx - (x - drag.x) * shown.dpr / (shown.FW * shown.scale);
+    view.cy = drag.cy - (y - drag.y) * shown.dpr / (shown.FH * shown.scale);
+    requestRender();
+  }
+});
+const endPointer = (e) => {
+  pointers.delete(e.pointerId);
+  if (drag && pointers.size === 0) {
+    if (drag.crop || drag.mask) commit();
+    drag = null;
+    canvas.classList.remove('grabbing');
+  }
+};
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('dblclick', (e) => { const [x, y] = pos(e); zoomAt(shown?.zoomed ? 'fit' : 1, x, y); });
+canvas.addEventListener('wheel', (e) => {
+  if (!shown || cropMode()) return;
+  e.preventDefault();
+  const [x, y] = pos(e);
+  zoomAt((shown.zoomed ? shown.scale : shown.fit) * Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), x, y);
+}, { passive: false });
+function hoverCursor(e) {
+  if (!shown) return;
+  const [x, y] = pos(e);
+  canvas.style.cursor = cropMode() ? 'move' : activeTab() === 'local' && maskHit(x, y) ? 'move' : shown.zoomed ? 'grab' : 'zoom-in';
+}
+
+function restoreCur() {
+  R.setImage(cur.img);
+  R.fullOf = null;
+  if (cur.full) { R.setFull(cur.full); R.fullOf = cur.full; }
+  requestRender();
+}
+
+// ------------------------------------------------------------------ local adjustments
+// Filters live in corrected-image coordinates (see shaders: corrAt), so they stay put
+// on the picture when you crop or rotate. a: graduated [x0, y0, x1, y1] (full effect at
+// the first point, none past the second); radial [cx, cy, rx, ry].
+let activeMask = -1;
+const MASK_SLIDERS = [
+  { key: 'exposure', label: 'Exposure', min: -3, max: 3, step: 0.05, fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV` },
+  { key: 'contrast', label: 'Contrast', min: -1, max: 1, step: 0.01, fmt: pct },
+  { key: 'temp', label: 'Temperature', min: -1, max: 1, step: 0.01, fmt: pct },
+  { key: 'saturation', label: 'Saturation', min: -1, max: 1, step: 0.01, fmt: pct },
+  { key: 'feather', label: 'Feather (soft edge)', min: 0.05, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%`, radial: true },
+];
+const maskEls = {};
+for (const d of MASK_SLIDERS) {
+  const el = document.createElement('div');
+  el.className = 'slider';
+  el.innerHTML = `<label for="m-${d.key}">${d.label}</label><output></output><input type="range" id="m-${d.key}" min="${d.min}" max="${d.max}" step="${d.step}">`;
+  const input = el.querySelector('input');
+  input.addEventListener('input', () => setMask({ [d.key]: parseFloat(input.value) }, false));
+  input.addEventListener('change', () => commit());
+  input.addEventListener('dblclick', () => setMask({ [d.key]: d.key === 'feather' ? 0.5 : 0 }));
+  $('#maskSliders').append(el);
+  maskEls[d.key] = { el, input, out: el.querySelector('output'), d };
+}
+function setMask(patch, record = true) {
+  const masks = (st().masks || []).map((m, i) => (i === activeMask ? { ...m, ...patch } : m));
+  set({ masks }, record);
+}
+const M = () => geometry(st(), cur.img.width, cur.img.height).m;
+const uvToC = (u, v) => { const m = M(); return [m[0] * u + m[1] * v + m[2], m[3] * u + m[4] * v + m[5]]; };
+function cToUv(x, y) {
+  const m = M(), det = m[0] * m[4] - m[1] * m[3];
+  const dx = x - m[2], dy = y - m[5];
+  return [(m[4] * dx - m[1] * dy) / det, (-m[3] * dx + m[0] * dy) / det];
+}
+const cToScreen = (x, y) => fromUv(...cToUv(x, y));
+const screenToC = (x, y) => uvToC(...toUv(x, y));
+function addMask(type) {
+  if ((st().masks || []).length >= 6) { toast('Up to 6 filters per photo.'); return; }
+  const m = type === 'grad'
+    ? { type, a: [...uvToC(0.5, 0.05), ...uvToC(0.5, 0.5)], exposure: -0.7, contrast: 0, temp: 0, saturation: 0, invert: false }
+    : (() => { const c = uvToC(0.5, 0.5), e = uvToC(0.75, 0.5); const r = Math.hypot(e[0] - c[0], e[1] - c[1]);
+      return { type, a: [...c, r, r], feather: 0.5, exposure: 0.5, contrast: 0, temp: 0, saturation: 0, invert: false }; })();
+  activeMask = (st().masks || []).length;
+  set({ masks: [...(st().masks || []), m] });
+}
+$('#addgrad').onclick = () => addMask('grad');
+$('#addradial').onclick = () => addMask('radial');
+$('#maskdel').onclick = () => { const masks = st().masks.filter((_, i) => i !== activeMask); activeMask = masks.length - 1; set({ masks }); };
+$('#maskinv').onchange = (e) => setMask({ invert: e.target.checked });
+function syncMasks() {
+  const masks = st().masks || [];
+  if (activeMask >= masks.length) activeMask = masks.length - 1;
+  const list = $('#masklist');
+  list.textContent = '';
+  masks.forEach((m, i) => {
+    const b = document.createElement('button');
+    b.textContent = `${m.type === 'grad' ? 'Graduated' : 'Radial'} ${i + 1}`;
+    b.className = i === activeMask ? 'on' : '';
+    b.onclick = () => { activeMask = i; syncUi(); requestRender(); };
+    list.append(b);
+  });
+  const m = masks[activeMask];
+  $('#maskedit').hidden = !m;
+  if (!m) return;
+  for (const { el, input, out, d } of Object.values(maskEls)) {
+    el.hidden = d.radial && m.type !== 'radial';
+    const v = m[d.key] ?? (d.key === 'feather' ? 0.5 : 0);
+    if (document.activeElement !== input) input.value = v;
+    out.textContent = d.fmt(v);
+  }
+  $('#maskinv').checked = !!m.invert;
+}
+// on-picture handles for the active filter
+function maskHandles() {
+  const m = st().masks?.[activeMask];
+  if (!m || !shown) return null;
+  const [a0, a1, a2, a3] = m.a;
+  if (m.type === 'grad') {
+    const p0 = cToScreen(a0, a1), p1 = cToScreen(a2, a3);
+    return { m, pts: { p0, p1, mid: [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2] } };
+  }
+  return { m, pts: { c: cToScreen(a0, a1), rx: cToScreen(a0 + a2, a1), ry: cToScreen(a0, a1 + a3) } };
+}
+function maskHit(x, y) {
+  const h = maskHandles();
+  if (!h) return null;
+  let best = null, bd = 22;
+  for (const [k, p] of Object.entries(h.pts)) { const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = k; } }
+  if (!best && h.m.type === 'radial') {
+    const [cx, cy] = screenToC(x, y), [a0, a1, a2, a3] = h.m.a;
+    if (Math.hypot((cx - a0) / a2, (cy - a1) / a3) < 1) best = 'c';
+  }
+  return best;
+}
+let maskDrag = null;
+function maskPointerDown(x, y) {
+  const k = maskHit(x, y);
+  if (!k) return false;
+  maskDrag = { k, c0: screenToC(x, y), a: [...st().masks[activeMask].a] };
+  return true;
+}
+function maskPointerMove(x, y) {
+  if (!maskDrag) return;
+  const [cx, cy] = screenToC(x, y), [dx, dy] = [cx - maskDrag.c0[0], cy - maskDrag.c0[1]];
+  const a = [...maskDrag.a], { k } = maskDrag;
+  if (k === 'p0') { a[0] += dx; a[1] += dy; }
+  else if (k === 'p1') { a[2] += dx; a[3] += dy; }
+  else if (k === 'mid' || k === 'c') { a[0] += dx; a[1] += dy; if (k === 'mid') { a[2] += dx; a[3] += dy; } }
+  else if (k === 'rx') a[2] = Math.max(0.01, Math.abs(cx - a[0]));
+  else if (k === 'ry') a[3] = Math.max(0.01, Math.abs(cy - a[1]));
+  setMask({ a }, false);
+}
+function drawMaskOverlay() {
+  const svg = $('#maskov');
+  const h = activeTab() === 'local' ? maskHandles() : null;
+  svg.toggleAttribute('hidden', !h);
+  if (!h) return;
+  const r = canvas.getBoundingClientRect();
+  svg.setAttribute('viewBox', `0 0 ${r.width} ${r.height}`);
+  const dot = ([x, y], big) => `<circle cx="${x}" cy="${y}" r="${big ? 7 : 5}"/>`;
+  let out = '';
+  if (h.m.type === 'grad') {
+    const { p0, p1 } = h.pts;
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) || 1;
+    const nx = -dy / L * 3000, ny = dx / L * 3000;
+    for (const p of [p0, p1]) out += `<line x1="${p[0] - nx}" y1="${p[1] - ny}" x2="${p[0] + nx}" y2="${p[1] + ny}"/>`;
+    out += `<line class="axis" x1="${p0[0]}" y1="${p0[1]}" x2="${p1[0]}" y2="${p1[1]}"/>` + dot(p0) + dot(p1) + dot(h.pts.mid, true);
+  } else {
+    const [a0, a1, a2, a3] = h.m.a;
+    const ring = (k) => Array.from({ length: 64 }, (_, i) => { const t = i / 64 * 2 * Math.PI; return cToScreen(a0 + a2 * k * Math.cos(t), a1 + a3 * k * Math.sin(t)).join(','); }).join(' ');
+    out += `<polygon points="${ring(1)}"/><polygon class="axis" points="${ring(1 - (h.m.feather ?? 0.5))}"/>` + dot(h.pts.c, true) + dot(h.pts.rx) + dot(h.pts.ry);
+  }
+  svg.innerHTML = out;
+}
+
+// ------------------------------------------------------------------ histogram
+let histTimer = 0;
+function queueHistogram() {             // at most every 150 ms, and always after the last change
+  if (histTimer) return;
+  histTimer = setTimeout(() => { histTimer = 0; drawHistogram(); }, 150);
+}
+function drawHistogram() {
+  if (!cur?.img) return;
+  const g = geometry(st(), cur.img.width, cur.img.height);
+  const w = 240, h = Math.max(1, Math.round(w / g.aspect));
+  const px = R.render(st(), cur.lens, { w, h, read: true, neutral });
+  const bins = [new Uint32Array(128), new Uint32Array(128), new Uint32Array(128)];
+  let lo = 0, hi = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    for (let c = 0; c < 3; c++) bins[c][px[i + c] >> 1]++;
+    const mx = Math.max(px[i], px[i + 1], px[i + 2]);
+    if (mx >= 254) hi++; else if (mx <= 2) lo++;
+  }
+  const n = px.length / 4;
+  const cv = $('#histo'), ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  let peak = 1;
+  for (const b of bins) for (let i = 1; i < 127; i++) peak = Math.max(peak, b[i]);
+  ctx.globalCompositeOperation = 'lighter';
+  ['#e04a3a', '#4ac04a', '#4a7ae0'].forEach((col, c) => {
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(0, H);
+    for (let i = 0; i < 128; i++) ctx.lineTo(i / 127 * W, H - Math.min(1, Math.sqrt(bins[c][i] / peak)) * (H - 2));
+    ctx.lineTo(W, H); ctx.closePath(); ctx.globalAlpha = 0.75; ctx.fill();
+  });
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  $('#cliplo').classList.toggle('hot', lo / n > 0.002);
+  $('#cliphi').classList.toggle('hot', hi / n > 0.002);
+}
 
 // film thumbnails: every film on the current photo, a few per frame
 let thumbJobs = [];
@@ -339,8 +686,11 @@ async function select(item) {
   }
   if (token !== selecting) return;
   busy(null);
+  if (cur && cur !== item) cur.full = null;
   cur = item;
   R.setImage(item.img);
+  R.fullOf = null;
+  view.zoom = 'fit';
   items.forEach((i) => i.el.classList.toggle('current', i === item));
   item.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   $('#panel').classList.remove('disabled');
@@ -431,7 +781,7 @@ $('#autosel').onclick = async () => {
     } catch (e) { toast(`${i.file.name}: ${e.message}`); }
   }
   busy(null);
-  if (cur) { R.setImage(cur.img); syncUi(); requestRender(); queueFilmThumbs(); }
+  if (cur) { restoreCur(); syncUi(); queueFilmThumbs(); }
 };
 $('#removesel').onclick = () => {
   for (const i of items.filter((x) => x.selected)) {
@@ -478,14 +828,16 @@ const before = $('#before');
 const hold = (on) => { neutral = on; before.classList.toggle('on', on); requestRender(); };
 before.addEventListener('pointerdown', () => hold(true));
 for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) before.addEventListener(ev, () => neutral && hold(false));
-canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') hold(true); });
-canvas.addEventListener('pointerup', () => neutral && hold(false));
 
 document.addEventListener('keydown', (e) => {
   if (e.target.matches('input[type=text], select')) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
   else if (e.key === '\\' && !e.repeat) hold(true);
+  else if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input')) return;
+  else if (e.key === 'j' || e.key === 'J') $('#clipwarn').click();
+  else if (e.key === 'z' || e.key === 'Z') zoomAt(shown?.zoomed ? 'fit' : 1);
+  else onKey?.(e);
 });
 document.addEventListener('keyup', (e) => { if (e.key === '\\') hold(false); });
 
@@ -529,7 +881,7 @@ $('#exgo').onclick = async (e) => {
     $('#exnote').textContent = 'Export failed: ' + err.message;
     $('#exgo').disabled = false;
   } finally {
-    if (cur?.img) { R.setImage(cur.img); requestRender(); }
+    if (cur?.img) restoreCur();
   }
 };
 

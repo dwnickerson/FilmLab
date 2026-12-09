@@ -43,7 +43,7 @@ export function geometry(st, W, H) {
   m = mul(m, R(th));
   m = mul(m, S(cw / z, ch / z));
   m = mul(m, T(-0.5, -0.5));
-  return { m, outW: cw / z, outH: ch / z, aspect: cw / ch, hd, srcHalf: [W / 2 / hd, H / 2 / hd] };
+  return { m, outW: cw / z, outH: ch / z, aspect: cw / ch, hd, srcHalf: [W / 2 / hd, H / 2 / hd], Wo, Ho, cw, ch, z };
 }
 
 // column-major for gl.uniformMatrix3fv
