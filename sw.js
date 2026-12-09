@@ -1,7 +1,7 @@
 // Offline support: every file Filmlab needs is kept in a cache. Network first, so a
 // new version shows up whenever the server is reachable; the cache when it isn't.
 // Photos are never cached: they are read from your disk, not fetched.
-const CACHE = 'filmlab-2026-12-09l';
+const CACHE = 'filmlab-2026-12-09m';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/auto.js', 'js/customlut.js', 'js/decode.js', 'js/exif.js', 'js/export.js', 'js/geometry.js', 'js/lens.js',

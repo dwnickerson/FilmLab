@@ -254,7 +254,9 @@ function syncUi() {
   const cropMoves = s.aspect !== 'original';
   sliderEls.cropX.el.hidden = sliderEls.cropY.el.hidden = !cropMoves;
   for (const [key, t] of filmTiles) t.btn.classList.toggle('on', (s.film || '') === key);
-  for (const k of ['strength', 'grain', 'halation']) sliderEls[k].el.hidden = !s.film;
+  // the film's own sliders: always shown, usable once a look is picked
+  for (const k of ['strength', 'grain', 'halation']) { sliderEls[k].input.disabled = !s.film; sliderEls[k].el.classList.toggle('off', !s.film); }
+  $('#filmhint').hidden = !!s.film;
   $('#removelut').hidden = !s.film?.startsWith('custom-');
   $('#favbtn').hidden = !s.film;
   $('#favbtn').textContent = favs.has(s.film) ? '★ In favorites (tap to remove)' : '☆ Add to favorites';
