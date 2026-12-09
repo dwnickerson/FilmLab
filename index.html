@@ -9,7 +9,7 @@
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09b</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     Open photos
@@ -54,9 +54,11 @@
         <button class="btn small" id="removelut" hidden>Remove this LUT</button>
       </div>
       <div id="films"></div>
-      <p class="note">Film looks from <a href="https://github.com/HNGSeries/mfilm-canon-film-simulation" target="_blank" rel="noopener">M-Film</a>
-        (Pat David's tables and spektrafilm, CC BY-SA 4.0) and <a href="https://gmic.eu/color_presets/" target="_blank" rel="noopener">G'MIC's film presets</a>.
-        Looks in the style of each film, not measured. Your own LUTs stay in this browser.</p>
+      <p class="note">Film looks by <a href="https://patdavid.net" target="_blank" rel="noopener">Pat David</a> (CC BY-SA 4.0),
+        from <a href="https://gmic.eu/color_presets/" target="_blank" rel="noopener">G'MIC</a> (CeCILL) and
+        <a href="https://github.com/andreavolpato/spektrafilm" target="_blank" rel="noopener">spektrafilm</a> by Andrea Volpato,
+        adapted by <a href="https://github.com/HNGSeries/mfilm-canon-film-simulation" target="_blank" rel="noopener">M-Film</a>.
+        Your own LUTs stay in this browser.</p>
     </div>
     <div class="tab" id="tab-light"><div class="sliders" data-group="light"></div></div>
     <div class="tab" id="tab-color">
