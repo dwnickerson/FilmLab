@@ -36,6 +36,10 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Help:** the **?** button (or the `?` key) explains everything in the app.
 - Undo/redo. Hold **Before** (or `\`) to compare.
 
+## Versions
+
+Filmlab uses version numbers like `v1.2.3`: the last number goes up for fixes, the middle one for new features, the first one for big changes. The number is in `index.html` (`.ver`) and in `sw.js` (the offline cache name); change both together.
+
 ## Run it
 
 It is a static website with no build step. Browsers won't run it from `file://`, so serve the folder:
@@ -44,7 +48,7 @@ It is a static website with no build step. Browsers won't run it from `file://`,
 python3 serve.py
 ```
 
-Then open http://localhost:8000. (`serve.py` is `python3 -m http.server 8000` that tells the browser not to cache, so a new version shows up on a plain reload. The version date is next to the Filmlab name.) **Online:** https://dwnickerson.github.io/FilmLab/ (GitHub Pages, from `main`). Open it on your phone and use *Add to Home Screen* (iPhone: Share menu in Safari; Android: Chrome menu → Install app).
+Then open http://localhost:8000. (`serve.py` is `python3 -m http.server 8000` that tells the browser not to cache, so a new version shows up on a plain reload. The version (e.g. v1.0.0) is next to the Filmlab name and in Help.) **Online:** https://dwnickerson.github.io/FilmLab/ (GitHub Pages, from `main`). Open it on your phone and use *Add to Home Screen* (iPhone: Share menu in Safari; Android: Chrome menu → Install app).
 
 You need a browser with WebGL2: any current Chrome, Edge, Firefox or Safari (desktop, iOS 15+, Android).
 

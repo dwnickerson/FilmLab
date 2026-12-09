@@ -1834,3 +1834,6 @@ if ('launchQueue' in window) {
 // phones: the groups row sticks just under the tabs, so it needs their height
 const tabsEl = document.querySelector('#panel > .tabs');
 new ResizeObserver(() => document.documentElement.style.setProperty('--tabs-h', `${tabsEl.offsetHeight}px`)).observe(tabsEl);
+
+// the version, also shown in Help (the one next to the name is hidden on phones)
+$('#helpver').textContent = $('.ver').textContent;
