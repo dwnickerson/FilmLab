@@ -1108,42 +1108,49 @@ function findPicture() {
   const w = g.aspect >= 1 ? 800 : Math.round(800 * g.aspect), h = g.aspect >= 1 ? Math.round(800 / g.aspect) : 800;
   const px = R.render(s0, cur.lens, { w, h, read: true });
   const L = (i) => 0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2];
-  const prof = (n, m, at) => {          // mean along the middle half of the other direction
-    const out = new Float32Array(n);
-    for (let a = 0; a < n; a++) { let t = 0, c = 0; for (let b = Math.floor(m * 0.25); b < m * 0.75; b++) { t += at(a, b); c++; } out[a] = t / c; }
-    return out;
+  // each line across the middle half: its median colour and how even it is (median deviation of
+  // brightness). Medians see past sprocket holes and lettering, which fill less than half a line.
+  const lines = (n, m, at) => {
+    const P = [0, 1, 2].map(() => new Float32Array(n)), sp = new Float32Array(n);
+    const a0 = Math.floor(m * 0.25), a1 = Math.ceil(m * 0.75), ch = [[], [], []], lum = [];
+    const med = (v) => { v.sort((x, y) => x - y); return v[v.length >> 1]; };
+    for (let a = 0; a < n; a++) {
+      for (const c of ch) c.length = 0; lum.length = 0;
+      for (let b = a0; b < a1; b++) { const i = at(a, b); for (let c = 0; c < 3; c++) ch[c].push(px[i * 4 + c]); lum.push(L(i)); }
+      for (let c = 0; c < 3; c++) P[c][a] = med(ch[c]);
+      const ml = med(lum.slice());
+      sp[a] = med(lum.map((v) => Math.abs(v - ml)));
+    }
+    return [P, sp];
   };
   // as seen, not inverted: on a negative the film base is the clear, even part
-  const cols = [0, 1, 2].map((ch) => prof(w, h, (x, y) => px[(y * w + x) * 4 + ch]));
-  const rows = [0, 1, 2].map((ch) => prof(h, w, (y, x) => px[(y * w + x) * 4 + ch]));
-  // how even each line is (spread of brightness along its middle half): film base is even, a photo is not
-  const spread = (n, m, at) => {
-    const out = new Float32Array(n);
-    for (let a = 0; a < n; a++) {
-      let t = 0, t2 = 0, c = 0;
-      for (let b = Math.floor(m * 0.25); b < m * 0.75; b++) { const v = at(a, b); t += v; t2 += v * v; c++; }
-      out[a] = Math.sqrt(Math.max(0, t2 / c - (t / c) ** 2));
-    }
+  const [cols, colS] = lines(w, h, (x, y) => y * w + x), [rows, rowS] = lines(h, w, (y, x) => y * w + x);
+  // the film base (or holder): an even colour found on at least three sides, near the edges
+  const sides = [[cols, colS, true], [cols, colS, false], [rows, rowS, true], [rows, rowS, false]];
+  const evenOf = ([P, sp, fromStart]) => {
+    const n = sp.length, out = [];
+    for (let i = 0; i < n * 0.3; i++) { const a = fromStart ? i : n - 1 - i; if (sp[a] < 2) out.push(P.map((p) => p[a])); }
     return out;
   };
-  const colS = spread(w, h, (x, y) => L(y * w + x)), rowS = spread(h, w, (y, x) => L(y * w + x));
-  // the film base (or holder): the colour of the even lines near the edges
-  const evenNear = [];
-  for (const [P, sp] of [[cols, colS], [rows, rowS]]) {
-    const n = sp.length;
-    for (let a = 0; a < n; a++) if ((a < n * 0.15 || a > n * 0.85) && sp[a] < 4) evenNear.push(P.map((p) => p[a]));
+  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 30;
+  const evens = sides.map(evenOf);
+  const bases = [];
+  for (const list of evens) for (const c of list) {
+    if (bases.some((b) => near(b, c))) continue;
+    if (evens.filter((l) => l.some((d) => near(c, d))).length >= 3) bases.push(c);
   }
-  if (evenNear.length < 3) return null;
-  const base = [0, 1, 2].map((c) => evenNear.map((v) => v[c]).sort((a, b) => a - b)[evenNear.length >> 1]);
+  if (!bases.length) return null;
   // each side: the innermost step with film base just outside it (past sprocket holes and lettering)
   const edge = (P, sp, fromStart) => {
-    const n = sp.length, k = Math.max(2, Math.round(n * 0.015));
+    const n = sp.length, k = Math.max(2, Math.round(n * 0.006));
     const mean = (a, b, q) => { let t = 0; for (let i = a; i < b; i++) t += q[i]; return t / (b - a); };
     const step = (j) => Math.hypot(...P.map((p) => mean(j, Math.min(n, j + k), p) - mean(Math.max(0, j - k), j, p)));
     const outside = (j) => (fromStart ? [Math.max(0, j - 3 * k), Math.max(1, j - k)] : [Math.min(n - 1, j + k), Math.min(n, j + 3 * k)]);
     const ok = (j) => {
       const [a, b] = outside(j);
-      return mean(a, b, sp) < 6 && Math.hypot(...P.map((p, c) => mean(a, b, p) - base[c])) < 30 && step(j) >= 10;
+      if (mean(a, b, sp) >= 4 || step(j) < 10) return false;
+      const col = P.map((p) => mean(a, b, p));
+      return bases.some((c) => near(c, col));
     };
     let j0 = null;
     for (let i = k; i < n * 0.4; i++) { const j = fromStart ? i : n - i; if (ok(j)) j0 = j; }
@@ -1161,9 +1168,10 @@ function findPicture() {
 $('#findpic').onclick = () => {
   if (!cur?.img) return;
   const c = findPicture();
-  if (!c || c[2] - c[0] < 0.3 || c[3] - c[1] < 0.3) { toast('No border found around the picture.'); return; }
-  set({ crop: c, aspect: 'original', cropX: 0, cropY: 0 });
-  toast('Cropped to the picture inside the border. Full picture undoes it.');
+  if (!bigEnough(c)) { toast('No border found around the picture.'); return; }
+  const neg = st().negative;
+  set({ crop: c, aspect: 'original', cropX: 0, cropY: 0, ...(neg ? { negative: estimateNegative(cur.img, neg.base, srcRegion(c)) } : {}) });
+  toast('Cropped to the picture inside the border. Reset crop undoes it.');
 };
 $('#fullpic').onclick = () => set({ crop: null, aspect: 'original', cropX: 0, cropY: 0 });
 // Auto straighten: a small Hough transform over the strong edges, for angles within 12°
@@ -1739,7 +1747,22 @@ function endPick() {
 }
 $('#pickwb').onclick = () => startPick('wb', '#pickwb', 'Tap something in the photo that should be white or grey.');
 $('#negpick').onclick = () => startPick('neg', '#negpick', 'Tap the clear film between or beside the frames (the film base).');
-$('#negon').onchange = (e) => { if (cur) set({ negative: e.target.checked ? estimateNegative(cur.img) : null }); };
+// a crop (oriented 0..1) as a region of the source image: undo the turns, then the flip
+function srcRegion(c, s = st()) {
+  if (!c) return null;
+  for (let i = 0; i < (s.rotate || 0) % 4; i++) c = turnCrop(c, false);
+  return s.flip ? [1 - c[2], c[1], 1 - c[0], c[3]] : c;
+}
+const bigEnough = (c) => c && c[2] - c[0] >= 0.3 && c[3] - c[1] >= 0.3;
+// turning Film negative on also finds the picture inside the film's edge, if there is one
+$('#negon').onchange = (e) => {
+  if (!cur) return;
+  if (!e.target.checked) { set({ negative: null }); return; }
+  let crop = st().crop;
+  if (!crop) { const c = findPicture(); if (bigEnough(c)) crop = c; }
+  set({ negative: estimateNegative(cur.img, null, srcRegion(crop)), ...(crop !== st().crop ? { crop, aspect: 'original', cropX: 0, cropY: 0 } : {}) });
+  if (crop) toast('Cropped to the picture inside the film edge. Reset crop (Crop tab) undoes it.');
+};
 // average of a small patch of the photo as decoded (before white balance), at a point on screen
 function patchAt(x, y) {
   const img = cur.img, g = geometry(st(), img.width, img.height);
@@ -1761,7 +1784,7 @@ function pickBase(x, y) {
   endPick();
   const p = patchAt(x, y);
   if (!p || p.n < 3) { toast('That spot is blown out. Lower the scan exposure, or pick a part of the film base that is not pure white.'); return; }
-  set({ negative: estimateNegative(cur.img, [p.R0 / p.n, p.G0 / p.n, p.B0 / p.n]) });
+  set({ negative: estimateNegative(cur.img, [p.R0 / p.n, p.G0 / p.n, p.B0 / p.n], srcRegion(st().crop)) });
   toast('Film base set. Fine-tune with white balance and Exposure.');
 }
 function pickWhite(x, y) {

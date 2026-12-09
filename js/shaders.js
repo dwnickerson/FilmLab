@@ -466,6 +466,10 @@ vec3 dust(vec3 c, vec2 q, float asp, float px) {
 void main() {
   bool outside = any(lessThan(vUv, vec2(0.0))) || any(greaterThan(vUv, vec2(1.0)));
   if (outside && uOutside == 1) { oColor = vec4(uBg, 1.0); return; }
+  if (outside) {                       // crop view: beyond the photo itself, plain background
+    vec2 su = toSrcUv(corrAt(vUv));
+    if (any(lessThan(su, vec2(0.0))) || any(greaterThan(su, vec2(1.0)))) { oColor = vec4(uBg, 1.0); return; }
+  }
   if (uBorderOn == 1 && !outside && (any(lessThan(vUv, uBorderRect.xy)) || any(greaterThan(vUv, uBorderRect.xy + uBorderRect.zw)))) {
     oColor = vec4(uBorderCol, 1.0); return;
   }

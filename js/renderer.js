@@ -65,11 +65,12 @@ export function curveSamples(pts, n = 33) {
   return out;
 }
 // up to n pixels of the decoded picture, evenly spread: Float32Array RGB
-function samplePixels(image, n = 60000) {
+function samplePixels(image, n = 60000, region = null) {   // region: [u0, v0, u1, v1] of the source, 0..1
   const h2f = halfToFloat(), { width: W, height: H, half } = image;
-  const step = Math.max(1, Math.floor(Math.sqrt((W * H) / n)));
+  const [x0, y0, x1, y1] = region ? [region[0] * W, region[1] * H, region[2] * W, region[3] * H].map(Math.round) : [0, 0, W, H];
+  const step = Math.max(1, Math.floor(Math.sqrt(((x1 - x0) * (y1 - y0)) / n)));
   const out = [];
-  for (let y = step >> 1; y < H; y += step) for (let x = step >> 1; x < W; x += step) {
+  for (let y = y0 + (step >> 1); y < y1; y += step) for (let x = x0 + (step >> 1); x < x1; x += step) {
     const p = (y * W + x) * 4;
     out.push(h2f[half[p]], h2f[half[p + 1]], h2f[half[p + 2]]);
   }
@@ -77,17 +78,22 @@ function samplePixels(image, n = 60000) {
 }
 const pctl = (arr, q) => { const a = Float32Array.from(arr).sort(); return a[Math.min(a.length - 1, Math.max(0, Math.round(q * (a.length - 1))))]; };
 // Film negative: the base (clearest film, e.g. the rebate) and the density range per layer.
-// base: given (picked), else the brightest 0.2 % of the scan.
-export function estimateNegative(image, base = null) {
-  const px = samplePixels(image);
-  const N = px.length / 3;
+// base: given (picked), else the brightest 0.2 % of the scan that is not bare light (the scanner's
+// margin, sprocket holes). region: the picture itself (Find picture), for the density range.
+export function estimateNegative(image, base = null, region = null) {
   if (!base) {
-    const lum = Float32Array.from({ length: N }, (_, i) => px[i * 3] + px[i * 3 + 1] + px[i * 3 + 2]);
+    const all = samplePixels(image), M = all.length / 3;
+    const bare = (i) => all[i * 3] > 0.9 && all[i * 3 + 1] > 0.9 && all[i * 3 + 2] > 0.9;
+    let idx = Array.from({ length: M }, (_, i) => i).filter((i) => !bare(i));
+    if (idx.length < M * 0.05) idx = Array.from({ length: M }, (_, i) => i);
+    const lum = Float32Array.from(idx, (i) => all[i * 3] + all[i * 3 + 1] + all[i * 3 + 2]);
     const thr = pctl(lum, 0.998);
     base = [0, 0, 0]; let n = 0;
-    for (let i = 0; i < N; i++) if (lum[i] >= thr) { for (let c = 0; c < 3; c++) base[c] += px[i * 3 + c]; n++; }
+    idx.forEach((i, j) => { if (lum[j] >= thr) { for (let c = 0; c < 3; c++) base[c] += all[i * 3 + c]; n++; } });
     base = base.map((v) => v / Math.max(n, 1));
   }
+  const px = samplePixels(image, 60000, region);
+  const N = px.length / 3;
   base = base.map((v) => Math.max(v, 1e-4));
   const lo = [], hi = [];
   for (let c = 0; c < 3; c++) {
