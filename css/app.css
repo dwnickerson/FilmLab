@@ -38,6 +38,7 @@ body.dragging #viewer { outline: 2px dashed var(--accent); outline-offset: -10px
 
 #panel { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 #panel.disabled { opacity: .45; pointer-events: none; }
+.btn.auto.on { background: linear-gradient(90deg, #8a6420, #5a4418); border-color: var(--accent); color: #fff; }
 .btn.auto { width: 100%; padding: 11px; font-size: 15px; font-weight: 600; background: linear-gradient(90deg, #3a2f1c, #2a2a2a); border-color: #5a4a2a; }
 .tabs { display: flex; gap: 2px; background: #151515; padding: 3px; border-radius: var(--radius); }
 .tabs button { flex: 1; background: none; border: 0; color: var(--dim); padding: 7px 0; border-radius: 6px; font: inherit; cursor: pointer; }

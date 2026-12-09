@@ -18,6 +18,7 @@ export const DEFAULTS = Object.freeze({
   film: null, strength: 1, grain: 1, halation: 1,
   lensAuto: true, distortion: 0, vignette: 0, fringe: 0,
   rotate: 0, flip: false, straighten: 0, aspect: 'original', cropX: 0, cropY: 0,
+  auto: null,     // while Auto is on: { before, applied } so switching it off can undo it
 });
 
 function wbGains(temp, tint) {

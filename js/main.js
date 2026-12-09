@@ -191,6 +191,9 @@ function syncUi() {
   $('#aspects').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.aspect === s.aspect));
   $('#flip').classList.toggle('on', !!s.flip);
   $('#lensAuto').checked = s.lensAuto;
+  $('#auto').classList.toggle('on', !!s.auto);
+  $('#auto').setAttribute('aria-pressed', String(!!s.auto));
+  $('#auto').textContent = s.auto ? 'Auto ✓' : 'Auto';
   $('#paste').disabled = !clip;
   $('#pastesel').disabled = !clip;
 }
@@ -373,7 +376,25 @@ $('#open').addEventListener('change', (e) => { openFiles(e.target.files); e.targ
 $('#open2').addEventListener('change', (e) => { openFiles(e.target.files); e.target.value = ''; });
 $('#open').accept = $('#open2').accept = ACCEPT;
 
-$('#auto').onclick = () => { if (cur) set(autoAdjust(cur.img)); toast('Auto: exposure, highlights, shadows, contrast, whites, blacks and lens set.'); };
+// Auto is a switch. On: remember what it replaces. Off: put that back, except
+// where you have moved a slider since (your change stays).
+function autoOn(s, img) {
+  const applied = autoAdjust(img);
+  const before = Object.fromEntries(Object.keys(applied).map((k) => [k, s[k] ?? DEFAULTS[k]]));
+  return { ...applied, auto: { before, applied } };
+}
+function autoOff(s) {
+  const patch = { auto: null };
+  if (!s.auto) return patch;
+  for (const [k, v] of Object.entries(s.auto.before)) if (s[k] === s.auto.applied[k]) patch[k] = v;
+  return patch;
+}
+$('#auto').onclick = () => {
+  if (!cur?.img) return;
+  const s = st();
+  set(s.auto ? autoOff(s) : autoOn(s, cur.img));
+  toast(s.auto ? 'Auto off.' : 'Auto on: exposure, highlights, shadows, contrast, whites, blacks and lens. Click again to undo.');
+};
 $('#autowb').onclick = () => { if (cur) set(autoWhiteBalance(cur.img)); };
 $('#lensAuto').onchange = (e) => set({ lensAuto: e.target.checked });
 $('#rotl').onclick = () => set({ rotate: ((st().rotate || 0) + 3) % 4, cropX: 0, cropY: 0 });
@@ -383,7 +404,7 @@ $('#reset').onclick = () => set({ ...DEFAULTS });
 $('#undo').onclick = undo;
 $('#redo').onclick = redo;
 
-const pasteable = (s) => Object.fromEntries(Object.entries(s).filter(([k]) => !GEOMETRY_KEYS.includes(k)));
+const pasteable = (s) => Object.fromEntries(Object.entries(s).filter(([k]) => !GEOMETRY_KEYS.includes(k) && k !== 'auto'));
 $('#copy').onclick = () => { if (!cur) return; clip = pasteable(st()); syncUi(); updateSelection(); toast('Edits copied (not crop or rotation). Paste onto other photos.'); };
 $('#paste').onclick = () => { if (clip) set(clip); };
 $('#pastesel').onclick = () => {
@@ -404,7 +425,7 @@ $('#autosel').onclick = async () => {
     busy(`Auto ${n + 1} of ${list.length}…`);
     try {
       await ensurePreview(i);
-      i.settings = { ...i.settings, ...autoAdjust(i.img) };
+      if (!i.settings.auto) i.settings = { ...i.settings, ...autoOn(i.settings, i.img) };
       i.history.push({ ...i.settings }); i.future = [];
       persist(i);
     } catch (e) { toast(`${i.file.name}: ${e.message}`); }

@@ -5,7 +5,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Private:** photos are decoded and developed on your own device. Nothing is uploaded.
 - **Non-destructive:** your originals are only ever read. Edits are slider values, remembered in this browser (IndexedDB) and re-applied when you open the same file again. Export writes a new JPEG.
 - **RAW + JPEG:** Canon, Nikon, Sony, Fujifilm (incl. X-Trans), Olympus, Panasonic, Pentax, DNG (phones) and more, via LibRaw. JPEG/PNG/WebP via the browser.
-- **Auto:** one button sets exposure, highlights, shadows, contrast, whites, blacks, vibrance and lens correction. There is a separate **Auto white balance** button.
+- **Auto:** one switch sets exposure, highlights, shadows, contrast, whites, blacks, vibrance and lens correction; click it again to undo just those (sliders you moved since keep your change). There is a separate **Auto white balance** button.
 - **Lens correction:** automatic, from the Lensfun database (distortion, vignetting, color fringing) for about 1,500 lenses, plus manual sliders.
 - **Batch:** open many photos, copy one photo's edits and paste them onto the selected ones, run Auto on all of them, and export them together as a .zip.
 - **Film looks:** 134 built in, in 8 groups: Fujifilm camera simulations (Classic Chrome, Pro Neg Hi/Std, Provia, Velvia, Astia, Acros and Monochrome with filters, Sepia), color negative, slide, black & white, instant (Polaroid, Fuji FP-100C/3000B), cross-process and cinema. Each has strength, grain and glow sliders.
