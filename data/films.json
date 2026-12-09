@@ -3250,6 +3250,82 @@
     0.06
    ],
    "index": 170
+  },
+  {
+   "key": "ep-panatomic-x",
+   "name": "Kodak Panatomic-X 32 (approximate)",
+   "iso": 32,
+   "kind": "bw",
+   "source": "emulsionpresets",
+   "ev": 0.0,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "grain": 0.014,
+   "grain_size": 0.975,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 171
+  },
+  {
+   "key": "ep-verichrome-pan",
+   "name": "Kodak Verichrome Pan (approximate)",
+   "iso": 125,
+   "kind": "bw",
+   "source": "emulsionpresets",
+   "ev": 0.0,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "grain": 0.02,
+   "grain_size": 1.05,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 172
+  },
+  {
+   "key": "ep-technical-pan",
+   "name": "Kodak Technical Pan (approximate)",
+   "iso": 25,
+   "kind": "bw",
+   "source": "emulsionpresets",
+   "ev": 0.0,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "grain": 0.011,
+   "grain_size": 0.9,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 173
+  },
+  {
+   "key": "ep-recording-2475",
+   "name": "Kodak Recording Film 2475 (approximate)",
+   "iso": 1000,
+   "kind": "bw",
+   "source": "emulsionpresets",
+   "ev": 0.0,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "grain": 0.044,
+   "grain_size": 1.575,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 174
   }
  ]
 }

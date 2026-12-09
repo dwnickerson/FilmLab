@@ -53,4 +53,18 @@ Eastman Double-X 5222 → 2302 print (source "spectral_film_lut")
   exposure and the green printer light at -0.082, so 18% grey prints where the other films
   put it. Its defaults are otherwise unchanged.
 
-Film names are descriptive only. Filmlab is not affiliated with Kodak, CineStill, PictureFX, SpektraLab or Spectral Film LUT.
+Kodak Panatomic-X 32, Verichrome Pan, Technical Pan and Recording Film 2475, all
+"(approximate)" (source "emulsionpresets")
+
+  From EmulsionPresets by peva3, https://github.com/peva3/EmulsionPresets (commit 4312c97),
+  MIT License (EMULSIONPRESETS_LICENSE.txt in this folder): Lightroom .xmp presets whose
+  slider values were set by hand, not measured from film.
+
+  What was done: each preset's black-and-white mix (GrayMixer, eight hues) and its
+  Contrast, Highlights, Shadows, Whites and Blacks were applied with Filmlab's own formulas
+  (the colour mixer's luminance and the tone sliders in js/shaders.js, without their local
+  part), Lightroom's -100..100 read as Filmlab's -1..1, on the same 33x33x33 grid. Its grain
+  amount and size set Filmlab's grain. Sharpening and the rest were left out. Lightroom's
+  own maths is not published, so these differ from what Lightroom would show.
+
+Film names are descriptive only. Filmlab is not affiliated with Kodak, CineStill, PictureFX, SpektraLab, Spectral Film LUT or EmulsionPresets.

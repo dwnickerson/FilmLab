@@ -215,8 +215,8 @@ dialog .row { justify-content: flex-end; }
 .slider.off { opacity: .45; }
 #filmhead { display: flex; flex-direction: column; gap: 10px; }
 /* the sliders, the groups and the LUT row stay put; only the film tiles scroll */
-@media (min-width: 821px) {
-  #filmhead { position: sticky; top: -12px; z-index: 2; background: var(--panel); margin: -12px -12px 0; padding: 12px 12px 10px; border-bottom: 1px solid var(--line); }
+@media (min-width: 821px) and (min-height: 900px) {
+  #tab-film:not(.searching) #filmhead { position: sticky; top: -12px; z-index: 2; background: var(--panel); margin: -12px -12px 0; padding: 12px 12px 10px; border-bottom: 1px solid var(--line); }
 }
 /* phones: the panel is small, so only the groups stay put, as one row that scrolls sideways */
 @media (max-width: 820px) {
@@ -260,3 +260,13 @@ dialog .row { justify-content: flex-end; }
   .bar .btn { padding: 8px 9px; min-width: 38px; }
 }
 @media (max-width: 370px) { .bar { gap: 3px; } .bar .btn { padding: 8px 7px; min-width: 34px; } }
+/* film search, open folder */
+#filmsearch { display: block; width: 100%; box-sizing: border-box; margin: 12px 0 2px; padding: 8px 10px; font: inherit; font-size: 14px;
+  color: var(--text); background: var(--well); border: 1px solid var(--line2); border-radius: 8px; }
+#filmsearch::placeholder { color: var(--dim); opacity: 1; }
+#filmsearch:focus { outline: none; border-color: var(--accent); }
+#filmkinds.searching button { opacity: .5; }
+#filmkinds.searching button.on { border-color: var(--line); }
+#empty .openrow { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.folderbtn[hidden] { display: none !important; }
+@media (max-width: 440px) { .bar .folderbtn { display: none; } }   /* no room: it stays on the start screen */

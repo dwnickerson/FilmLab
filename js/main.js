@@ -87,7 +87,7 @@ function buildKinds() {
   for (const [k, label] of KINDS) {
     const b = document.createElement('button');
     b.textContent = label; b.dataset.kind = k; b.className = k === filmKind ? 'on' : '';
-    b.onclick = () => { filmKind = k; kinds.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); showKinds(); queueFilmThumbs(); };
+    b.onclick = () => { filmKind = k; $('#filmsearch').value = ''; kinds.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); showKinds(); queueFilmThumbs(); };
     kinds.append(b);
   }
 }
@@ -113,14 +113,41 @@ function buildFilms(films) {
     grid.append(btn);
     filmTiles.set(f.key, { btn, canvas: c });
   }
-  $('#kindcount').textContent = `${films.length} looks`;
   showKinds();
   syncUi();
   queueFilmThumbs();
 }
+// search: every word must appear in the name, ISO or group, ignoring case, accents, spaces and
+// dashes, so "trix" finds Tri-X and "tmax 400" finds T-MAX 400. It looks in every group.
+const squash = (v) => v.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '');
+const filmQuery = () => $('#filmsearch').value.toLowerCase().normalize('NFD').split(/[\s,]+/).map(squash).filter(Boolean);
 function showKinds() {
-  for (const [key, t] of filmTiles) t.btn.hidden = !(filmKind === 'all' || key === '' || t.btn.dataset.kind.split(' ').includes(filmKind) || (filmKind === 'fav' && favs.has(key)));
+  const q = filmQuery();
+  let n = 0;
+  for (const [key, t] of filmTiles) {
+    const kinds = t.btn.dataset.kind.split(' ');
+    if (q.length) {
+      const text = squash(t.btn.title + ' ' + kinds.map((k) => KINDS.find(([id]) => id === k)?.[1] || '').join(' ')
+        + (key === '' ? ' none original' : '') + (favs.has(key) ? ' favorite favourite' : ''));
+      t.btn.hidden = !q.every((w) => text.includes(w));
+    } else t.btn.hidden = !(filmKind === 'all' || key === '' || kinds.includes(filmKind) || (filmKind === 'fav' && favs.has(key)));
+    if (!t.btn.hidden && key !== '') n++;
+  }
+  const total = filmTiles.size - 1;
+  $('#kindcount').textContent = q.length ? (n ? `${n} of ${total} looks match` : 'No look matches') : `${total} looks`;
+  $('#filmkinds').classList.toggle('searching', q.length > 0);
+  $('#tab-film').classList.toggle('searching', q.length > 0);   // the head stops staying put, so the matches can come up under the box
 }
+$('#filmsearch').addEventListener('input', () => { showKinds(); queueFilmThumbs(); });
+// bring the box to the top of the panel, so the matches show under it
+$('#filmsearch').addEventListener('focus', () => setTimeout(() => $('#filmsearch').scrollIntoView({ block: 'start', behavior: 'smooth' }), 50));
+$('#filmsearch').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && e.target.value) { e.target.value = ''; showKinds(); queueFilmThumbs(); e.stopPropagation(); }
+  else if (e.key === 'Enter') {   // Enter picks the first match
+    const first = [...filmTiles].find(([key, t]) => key !== '' && !t.btn.hidden);
+    if (first) first[1].btn.click();
+  }
+});
 
 // favorite looks and your own presets: small lists kept in this browser (localStorage)
 const keep = (name, fallback) => { try { return JSON.parse(localStorage.getItem('filmlab.' + name)) ?? fallback; } catch { return fallback; } };
@@ -913,9 +940,17 @@ let nextId = 1;
 const busy = (text) => { $('#busy').hidden = !text; $('#busytext').textContent = text || ''; };
 const toast = (text, ms = 3500) => { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); };
 
-async function openFiles(list) {
-  const files = [...list].filter((f) => isRaw(f) || isTiff(f) || f.type.startsWith('image/'));
-  if (!files.length) { toast('Those files are not photos Filmlab can open.'); return; }
+// files from a folder: in folder order (IMG_2 before IMG_10), hidden files such as macOS's ._ copies left out
+const byPath = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const relPath = (f) => f.filmlabPath || f.webkitRelativePath || f.name;
+
+async function openFiles(list, { folder = false } = {}) {
+  // by name too: Firefox gives files picked from a folder no type
+  const isImage = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|avif|heic|heif|gif|bmp)$/i.test(f.name);
+  let files = [...list].filter((f) => !f.name.startsWith('.') && (isRaw(f) || isTiff(f) || isImage(f)));
+  if (folder) files.sort((a, b) => byPath.compare(relPath(a), relPath(b)));
+  if (!files.length) { toast(folder ? 'No photos Filmlab can open in that folder.' : 'Those files are not photos Filmlab can open.'); return; }
+  if (folder) toast(`${files.length} photo${files.length === 1 ? '' : 's'} from ${relPath(files[0]).split('/')[0] || 'the folder'}`);
   const fresh = [];
   for (const file of files) {
     const key = fileKey(file);
@@ -1077,6 +1112,12 @@ function showInfo() {
 // ------------------------------------------------------------------ actions
 $('#open').addEventListener('change', (e) => { openFiles(e.target.files); e.target.value = ''; });
 $('#open2').addEventListener('change', (e) => { openFiles(e.target.files); e.target.value = ''; });
+for (const id of ['#openfolder', '#openfolder2']) {
+  $(id).addEventListener('change', (e) => { openFiles(e.target.files, { folder: true }); e.target.value = ''; });
+}
+// iPhone and iPad can't pick a folder: there, Open photos lets you choose many from Files
+if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    || !('webkitdirectory' in document.createElement('input'))) document.querySelectorAll('.folderbtn').forEach((b) => (b.hidden = true));
 $('#open').accept = $('#open2').accept = ACCEPT;
 
 // Auto is a switch. On: remember what it replaces. Off: put that back, except
@@ -1408,7 +1449,7 @@ before.addEventListener('pointerdown', () => hold(true));
 for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) before.addEventListener(ev, () => neutral && hold(false));
 
 document.addEventListener('keydown', (e) => {
-  if (e.target.matches('input[type=text], select')) return;
+  if (e.target.matches('input[type=text], input[type=search], select')) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
   else if (e.key === '\\' && !e.repeat) hold(true);
@@ -1418,6 +1459,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'c' || e.key === 'C') $('#compare').click();
   else if ((e.key === 'm' || e.key === 'M') && activeTab() === 'local' && activeMask >= 0) $('#maskshow').click();
   else if (e.key === '?') $('#helpdlg').showModal();
+  else if (e.key === '/' && cur) { e.preventDefault(); $('.tabs button[data-tab=film]').click(); $('#filmsearch').focus(); }
   else onKey?.(e);
 });
 document.addEventListener('keyup', (e) => { if (e.key === '\\') hold(false); });
@@ -1442,7 +1484,31 @@ let dragDepth = 0;
 document.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
 document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
 document.addEventListener('dragover', (e) => e.preventDefault());
-document.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging'); openFiles(e.dataTransfer.files); });
+document.addEventListener('drop', async (e) => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+  // a dropped folder arrives as an entry to walk (File and Directory Entries API, in every browser)
+  const entries = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
+  if (!entries.some((x) => x.isDirectory)) { openFiles(e.dataTransfer.files); return; }
+  busy('Reading folder…');
+  const files = [];
+  const walk = async (entry) => {
+    if (entry.isFile) {
+      const f = await new Promise((ok, no) => entry.file(ok, no)).catch(() => null);
+      if (f) { f.filmlabPath = entry.fullPath.replace(/^\//, ''); files.push(f); }
+      return;
+    }
+    if (entry.name.startsWith('.')) return;
+    const reader = entry.createReader();
+    for (;;) {   // readEntries hands them over in batches
+      const batch = await new Promise((ok, no) => reader.readEntries(ok, no)).catch(() => []);
+      if (!batch.length) break;
+      for (const x of batch) await walk(x);
+    }
+  };
+  for (const x of entries) await walk(x);
+  busy(null);
+  openFiles(files, { folder: true });
+});
 
 // export
 const dlg = $('#exportdlg');

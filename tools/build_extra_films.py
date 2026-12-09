@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Add the films that build_films.py doesn't make to data/films.png and data/films.json.
 
-    python3 tools/build_extra_films.py PICTUREFX_DIR SPEKTRALAB_DIR SFL_PYTHON
+    python3 tools/build_extra_films.py PICTUREFX_DIR SPEKTRALAB_DIR SFL_PYTHON EMULSIONPRESETS_DIR
 
 Run it after build_films.py (which rewrites both files). Running it again replaces
 what it added before.
@@ -35,6 +35,13 @@ what it added before.
      pip install --no-deps -e spectral_film_lut
    The negative gets 3 stops more exposure and the print light is set so 18% grey prints
    where the other films put it (spectral_film_lut's own default prints it near black).
+5. Approximate looks from Lightroom presets in EmulsionPresets
+   (https://github.com/peva3/EmulsionPresets, MIT): hand-set slider recipes, not measured
+   film. Each .xmp's black-and-white mix and Contrast/Highlights/Shadows/Whites/Blacks are
+   applied with Filmlab's own formulas (js/shaders.js: the colour mixer's eight bands, which
+   are Lightroom's, and the tone sliders without their local part), Lightroom's -100..100
+   taken as Filmlab's -1..1. Lightroom's own maths is not published, so these are Filmlab's
+   reading of the same numbers, and their names say "(approximate)".
 """
 
 import json
@@ -48,7 +55,7 @@ from PIL import Image
 GRID = 33
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
-SOURCES = ("spektrafilm", "picturefx", "spektralab", "spectral_film_lut")
+SOURCES = ("spektrafilm", "picturefx", "spektralab", "spectral_film_lut", "emulsionpresets")
 CIN_BLACK = 10 ** ((95 - 685) * 0.002 / 0.6)
 
 VISION3 = [  # profile, name, iso, grain, grain size, halation (as M-Film's CineStill 800T/400T, without the remjet glow)
@@ -95,6 +102,15 @@ SPEKTRALAB_BW = [  # profile, key, name, iso, grain, grain size (as the other B&
 
 # Spectral Film LUT: negative, print, exposure compensation (stops), green printer light
 SFL = [("KODAK_5222", "KODAK_2302", 3.0, -0.082, "sfl-double-x-2302", "Eastman Double-X 5222 → 2302 print", 250, 0.03, 1.2)]
+
+RECIPES = [  # EmulsionPresets file (Presets/Black-White/), key, name, iso
+    ("Kodak Panatomic-X 32.xmp", "ep-panatomic-x", "Kodak Panatomic-X 32 (approximate)", 32),
+    ("Kodak Verichrome Pan.xmp", "ep-verichrome-pan", "Kodak Verichrome Pan (approximate)", 125),
+    ("Kodak Technical Pan.xmp", "ep-technical-pan", "Kodak Technical Pan (approximate)", 25),
+    ("Kodak Recording Film 2475.xmp", "ep-recording-2475", "Kodak Recording Film 2475 (approximate)", 1000),
+]
+LR_BANDS = ["Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple", "Magenta"]
+OK_BAND = np.array([25.0, 55.0, 100.0, 140.0, 195.0, 255.0, 295.0, 335.0])   # js/shaders.js BAND
 
 PICTUREFX = [  # file, key, name, kind, iso, grain, grain size, halation
     ("PictureFX-Kodak-Aerochrome.cube", "pfx-aerochrome", "Kodak Aerochrome III (PictureFX)", "slide", 400, 0.02, 1.1, 0.15),
@@ -189,6 +205,54 @@ sys.stdout.buffer.write((out * 255 + 0.5).astype(np.uint8).tobytes())
     return data
 
 
+def read_xmp(path):
+    import re
+    return {k: float(v) for k, v in re.findall(r'crs:(\w+)="([+-]?[\d.]+)"', path.read_text())}
+
+
+def recipe_table(xmp):
+    """A Lightroom B&W preset as a table, with Filmlab's mixer and tone formulas (js/shaders.js)."""
+    lin = from_cineon(np.arange(GRID) / (GRID - 1))
+    b, g, r = np.meshgrid(lin, lin, lin, indexing="ij")
+    c = np.stack([r, g, b], -1).reshape(-1, 3)
+    # mixer(): Oklab, the eight bands' luminance (adj.z), smoothstep between band centres
+    m1 = np.array([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566],
+                   [0.0883024619, 0.2817188376, 0.6299787005]])
+    m2 = np.array([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099],
+                   [0.0259040371, 0.7827717662, -0.8086757660]])
+    m3 = np.array([[1, 0.3963377774, 0.2158037573], [1, -0.1055613458, -0.0638541728], [1, -0.0894841775, -1.2914855480]])
+    m4 = np.array([[4.0767416621, -3.3077115913, 0.2309699292], [-1.2684380046, 2.6097574011, -0.3413193965],
+                   [-0.0044196086, -0.7034186147, 1.7076549330]])
+    o = np.cbrt(c @ m1.T) @ m2.T
+    C = np.hypot(o[:, 1], o[:, 2])
+    h = np.degrees(np.arctan2(o[:, 2], o[:, 1])) % 360
+    lum = np.array([xmp.get("GrayMixer" + n, 0) / 100 for n in LR_BANDS])
+    j = (np.searchsorted(OK_BAND, h, side="right") - 1) % 8
+    k = (j + 1) % 8
+    a, bb = OK_BAND[j], OK_BAND[k] + np.where(OK_BAND[k] <= OK_BAND[j], 360, 0)
+    hh = np.where(h < a, h + 360, h)
+    t = np.clip((hh - a) / (bb - a), 0, 1)
+    t = t * t * (3 - 2 * t)
+    adj = lum[j] + (lum[k] - lum[j]) * t
+    e = np.clip((C - 0.01) / 0.07, 0, 1)
+    w = e * e * (3 - 2 * e)
+    o[:, 0] *= 1 + adj * 0.3 * w
+    c = np.maximum(((o @ m3.T) ** 3) @ m4.T, 0)
+    # black and white: luma()
+    L = np.maximum(c @ np.array([0.2126729, 0.7151522, 0.0721750]), 1 / 65536)
+    # tone: stops around mid grey, as the shader, with only the pixel's own level
+    sm = lambda e0, e1, x: (lambda u: u * u * (3 - 2 * u))(np.clip((x - e0) / (e1 - e0), 0, 1))
+    v = lambda key: xmp.get(key + "2012", 0) / 100
+    st = np.log2(L / 0.18)
+    s2 = st + v("Shadows") * 1.6 * (1 - sm(-6, -0.5, st)) + v("Highlights") * 1.6 * sm(-1, 2.5, st)
+    s2 = s2 + v("Contrast") * 1.8 * np.tanh(s2 / 3)
+    s2 += v("Whites") * 1.0 * sm(-0.5, 3, s2)
+    s2 += v("Blacks") * 1.5 * (1 - sm(-7.5, -2.5, s2))
+    y = np.clip(L * 2.0 ** (s2 - st), 0, 1)
+    y = np.where(y <= 0.0031308, 12.92 * y, 1.055 * y ** (1 / 2.4) - 0.055)   # srgbEnc
+    return (np.repeat(y[:, None], 3, 1) * 255 + 0.5).astype(np.uint8).tobytes()
+
+
 def cube_table(path):
     js = ("import { parseCube, bake } from %s; import { readFileSync } from 'fs';"
           "process.stdout.write(Buffer.from(bake(parseCube(readFileSync(process.argv[1], 'utf8')))));"
@@ -202,6 +266,7 @@ def main():
     pfx = Path(sys.argv[1]) if len(sys.argv) > 1 else None
     spl = Path(sys.argv[2]) if len(sys.argv) > 2 else None
     sfl = Path(sys.argv[3]) if len(sys.argv) > 3 else None
+    emu = Path(sys.argv[4]) if len(sys.argv) > 4 else None
     meta = json.loads((DATA / "films.json").read_text())
     cols = meta["cols"]
     atlas = np.asarray(Image.open(DATA / "films.png").convert("RGB"))
@@ -263,6 +328,14 @@ def main():
             print(name, flush=True)
             add(sfl_table(sfl, neg, prnt, ec, gl), key=key, name=name, iso=iso, kind="bw cine",
                 source="spectral_film_lut", ev=0.0, mono=True, halation=0.15, hal_thr=0.93, grain=grain, grain_size=size)
+    if emu:
+        for file, key, name, iso in RECIPES:
+            print(name, flush=True)
+            xmp = read_xmp(emu / "Presets" / "Black-White" / file)
+            # Lightroom grain amount 0..100 and size 0..100, onto the range of the app's other B&W films
+            add(recipe_table(xmp), key=key, name=name, iso=iso, kind="bw", source="emulsionpresets", ev=0.0, mono=True,
+                halation=0.15, hal_thr=0.93, grain=round(0.008 + xmp.get("GrainAmount", 0) * 0.0006, 4),
+                grain_size=round(0.75 + xmp.get("GrainSize", 25) * 0.015, 3))
 
     n = len(blocks)
     rows = -(-n // cols)

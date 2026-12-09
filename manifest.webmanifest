@@ -1,7 +1,7 @@
 {
   "name": "Filmlab",
   "short_name": "Filmlab",
-  "description": "A private photo editor with 171 film looks. RAW, JPEG and TIFF. Nothing is uploaded.",
+  "description": "A private photo editor with 175 film looks. RAW, JPEG and TIFF. Nothing is uploaded.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

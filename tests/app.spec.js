@@ -34,6 +34,49 @@ test('JPEG: a film look changes the picture, and export makes a JPEG', async ({ 
   expect(errors).toEqual([]);
 });
 
+test('Open folder: every photo inside, in folder order, hidden and sidecar files skipped', async ({ page }) => {
+  const errors = await fresh(page);
+  await expect(page.locator('#openfolder')).toBeAttached();
+  await page.setInputFiles('#openfolder', require('path').join(__dirname, 'fixtures', 'folder'));
+  await page.waitForFunction(() => !document.querySelector('#panel').classList.contains('disabled'), null, { timeout: 60_000 });
+  await expect(page.locator('#strip .thumb')).toHaveCount(3);
+  // numeric order within the folder: IMG_9 before IMG_10, then the subfolder
+  expect(await page.locator('#strip .thumb .name').allTextContents()).toEqual(['IMG_9.tif', 'IMG_10.jpg', 'IMG_2.jpg']);
+  await expect(page.locator('#toast')).toContainText('3 photos from folder');
+  expect(errors).toEqual([]);
+});
+
+test('a JPEG with no file type still opens (Firefox gives folder files none)', async ({ page }) => {
+  await fresh(page);
+  const buffer = fs.readFileSync(require('path').join(__dirname, 'fixtures', 'sample.jpg'));
+  await page.setInputFiles('#open', { name: 'typeless.jpg', mimeType: '', buffer });
+  await page.waitForFunction(() => !document.querySelector('#panel').classList.contains('disabled'), null, { timeout: 60_000 });
+  await expect(page.locator('#strip .thumb .name')).toHaveText(['typeless.jpg']);
+});
+
+test('film search finds looks across groups, ignoring dashes and case', async ({ page }) => {
+  await fresh(page);
+  await openPhoto(page);
+  const visible = () => page.evaluate(() => [...document.querySelectorAll('#films .film')].filter((b) => !b.hidden).map((b) => b.title.replace(/ · ISO \d+$/, '')));
+  await page.click('#filmkinds button[data-kind=slide]');          // a group that has no Tri-X in it
+  await page.fill('#filmsearch', 'trix');
+  const trix = await visible();
+  expect(trix.length).toBeGreaterThan(2);
+  expect(trix.every((n) => /tri-x/i.test(n))).toBe(true);
+  await expect(page.locator('#kindcount')).toContainText('match');
+  await page.fill('#filmsearch', 'tmax 3200');
+  expect((await visible()).every((n) => /t-max.*3200/i.test(n))).toBe(true);
+  await page.fill('#filmsearch', 'double x cinema');                 // group names count too
+  expect(await visible()).toEqual(['Eastman Double-X 5222 → 2302 print']);
+  await page.press('#filmsearch', 'Enter');                          // Enter picks the first match
+  await expect(page.locator('#films .film.on, #films .film[aria-pressed=true]').first()).toHaveAttribute('title', /2302/);
+  await page.fill('#filmsearch', 'zzzz');
+  await expect(page.locator('#kindcount')).toHaveText('No look matches');
+  await page.press('#filmsearch', 'Escape');                         // Escape clears it: back to the group
+  expect(await page.inputValue('#filmsearch')).toBe('');
+  expect((await visible()).length).toBeGreaterThan(5);
+});
+
 test('TIFF opens', async ({ page }) => {
   const errors = await fresh(page);
   await openPhoto(page, 'sample.tif');

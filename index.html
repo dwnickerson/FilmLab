@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Filmlab</title>
-<meta name="description" content="A private photo editor in your browser: 171 film looks, RAW, JPEG and TIFF, Auto, lens correction, masks and batch export. Nothing is uploaded.">
+<meta name="description" content="A private photo editor in your browser: 175 film looks, RAW, JPEG and TIFF, Auto, lens correction, masks and batch export. Nothing is uploaded.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Filmlab">
 <meta property="og:title" content="Filmlab: film looks for your photos">
-<meta property="og:description" content="A private photo editor in your browser: 171 film looks, RAW, JPEG and TIFF, Auto, lens correction, masks and batch export. Nothing is uploaded.">
+<meta property="og:description" content="A private photo editor in your browser: 175 film looks, RAW, JPEG and TIFF, Auto, lens correction, masks and batch export. Nothing is uploaded.">
 <meta property="og:url" content="https://dwnickerson.github.io/FilmLab/">
 <meta property="og:image" content="https://dwnickerson.github.io/FilmLab/icons/share-card.png">
 <meta property="og:image:width" content="1200">
@@ -46,10 +46,14 @@ window.filmlabTheme();
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.2.6</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.2.7</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     <span class="long">Open photos</span><span class="short">Open</span>
+  </label>
+  <label class="btn folderbtn" title="Open every photo in a folder, and in the folders inside it" aria-label="Open folder">
+    <input id="openfolder" type="file" webkitdirectory multiple hidden>
+    <span class="long">Open folder</span><span class="short"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h5l2 2h8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></span>
   </label>
   <button class="btn" id="help" title="Help (?)" aria-label="Help">?</button>
   <button class="btn" id="settings" title="Settings" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
@@ -76,10 +80,13 @@ window.filmlabTheme();
     </div>
     <div id="splitline" hidden><span>Original</span><span>Edited</span></div>
     <div id="empty">
-      <h1>Drop photos here</h1>
+      <h1>Drop photos or a folder here</h1>
       <p>RAW (Canon, Nikon, Sony, Fujifilm, DNG and more), JPEG or TIFF.<br>
         Everything happens on this device. Nothing is uploaded.</p>
-      <label class="btn primary big"><input id="open2" type="file" multiple hidden>Open photos</label>
+      <div class="openrow">
+        <label class="btn primary big"><input id="open2" type="file" multiple hidden>Open photos</label>
+        <label class="btn big folderbtn" title="Open every photo in a folder, and in the folders inside it"><input id="openfolder2" type="file" webkitdirectory multiple hidden>Open folder</label>
+      </div>
       <p><a href="#" id="help2">How to use Filmlab</a></p>
     </div>
     <div id="busy" hidden><div class="spinner"></div><span id="busytext">Opening…</span></div>
@@ -113,6 +120,7 @@ window.filmlabTheme();
       <div class="sliders" data-group="film" id="filmsliders"><p class="note" id="filmhint">Strength, grain and glow need a film look: pick one below.</p></div>
       <div class="boxhead"><button class="fold" type="button" data-fold="border" data-targets="#borders">Border</button></div>
       <div class="chips" id="borders"></div>
+      <input type="search" id="filmsearch" placeholder="Search looks: tri-x, portra 400, cinema…" aria-label="Search film looks" autocomplete="off" spellcheck="false">
       <div class="boxhead" id="groupshead"><button class="fold" type="button" data-fold="filmgroups" data-targets="#filmkinds">Groups</button></div>
       <div class="chips" id="filmkinds"></div>
       <div class="row">
@@ -242,6 +250,7 @@ window.filmlabTheme();
       <h3>Getting started</h3>
       <ol>
         <li><b>Open photos</b> (or drop them on the window). RAW, JPEG and TIFF. Nothing is uploaded: everything happens on this device.</li>
+        <li><b>Open folder</b> (on a computer) opens every photo in a folder and the folders inside it, in folder order. You can also drop a folder on the window. Other files in it (sidecars, videos) are left out.</li>
         <li>Click a photo in the library at the bottom to edit it.</li>
         <li>Press <b>Auto</b> for a good starting point, pick a film look, adjust the sliders.</li>
         <li><b>Export</b> saves a new JPEG. Your original file is never changed.</li>
@@ -268,7 +277,7 @@ window.filmlabTheme();
 
       <h3>Tabs</h3>
       <dl>
-        <dt>Film</dt><dd>171 film looks in groups. Tap a look to use it. To keep a look you like, tap <b>☆ Add to favorites</b> under the sliders (or the ☆ in the corner of its tile); it then shows under <b>★ Favorites</b>. Strength, grain and glow sliders below, plus <b>Light leak</b> (warm light bleeding in from an edge) and <b>Dust and hairs</b> (as on a scanned negative); these two work with or without a look, and <b>Shuffle leak and dust</b> moves them somewhere else. <b>Border</b> adds a white, black, instant-style or square frame round the photo, also in the export. <b>+ Add your own LUT</b> takes .cube or HaldCLUT .png files.</dd>
+        <dt>Film</dt><dd>175 film looks in groups. Tap a look to use it. To keep a look you like, tap <b>☆ Add to favorites</b> under the sliders (or the ☆ in the corner of its tile); it then shows under <b>★ Favorites</b>. Strength, grain and glow sliders below, plus <b>Light leak</b> (warm light bleeding in from an edge) and <b>Dust and hairs</b> (as on a scanned negative); these two work with or without a look, and <b>Shuffle leak and dust</b> moves them somewhere else. <b>Border</b> adds a white, black, instant-style or square frame round the photo, also in the export. <b>+ Add your own LUT</b> takes .cube or HaldCLUT .png files. <b>Search</b> (above the groups, or press <kbd>/</kbd>) finds looks in every group: type part of a name, an ISO or a group, e.g. <i>trix</i>, <i>portra 400</i>, <i>cinema</i>. Enter picks the first match; Esc clears it. Looks marked <i>(datasheet)</i> are modelled from Kodak's published data; <i>(approximate)</i> ones come from hand-set Lightroom recipes.</dd>
         <dt>Light</dt><dd>Exposure, contrast, highlights, shadows, whites, blacks. <b>Clarity</b> adds (or softens) contrast in the mid tones, so texture and detail stand out. <b>Dehaze</b> cuts through haze and fog; to the left it adds haze. <b>Recover blown highlights</b> rebuilds blown-out skies and lights in RAWs. <b>Tone curve</b>: drag the line to bend it (an S shape adds contrast; lifting the bottom-left corner gives faded, matte blacks).</dd>
         <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation. <b>Pick white</b>, then tap something in the photo that should be white or grey (a wall, a cloud, paper): the colour cast is gone. <b>Color mixer</b>: choose a colour dot, then change its hue, saturation and brightness, e.g. deeper blue sky, calmer orange skin, darker green leaves. <b>Split toning</b>: a colour for the shadows and one for the highlights (e.g. blue shadows, warm highlights); <b>Balance</b> moves where one ends and the other begins. <b>Film negative</b>: for a photo of a colour or black and white negative (e.g. taken with a camera over a light table). Tick <b>This is a scanned negative</b> and it turns positive, without the orange mask. To crop off the film's edge (sprocket holes, lettering), use <b>Find picture</b> in the Crop tab. For the best colour, tap <b>Pick film base</b>, then tap the clear film beside the frames. Then use Auto, white balance and Exposure as usual.</dd>
         <dt>Detail</dt><dd>Noise reduction (luminance and color) and sharpening. Zoom to 100% to judge them.</dd>
