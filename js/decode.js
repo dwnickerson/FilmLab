@@ -12,7 +12,7 @@ export const isRaw = (file) => RAW_EXT.has(file.name.split('.').pop().toLowerCas
 export const ACCEPT = [...RAW_EXT, 'tif', 'tiff'].flatMap((e) => ['.' + e, '.' + e.toUpperCase()]).join(',') + ',image/*';
 
 // float -> half, for the 65536 16-bit levels and the 256 8-bit sRGB levels
-function toHalf(v) {
+export function toHalf(v) {
   const f = new Float32Array([v]), i = new Uint32Array(f.buffer)[0];
   const s = (i >>> 16) & 0x8000, e = ((i >>> 23) & 0xff) - 112, m = i & 0x7fffff;
   if (e <= 0) return s | ((m | 0x800000) >> (1 - e + 13));

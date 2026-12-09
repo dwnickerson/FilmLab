@@ -190,8 +190,12 @@ uniform float uCurve[33];
 uniform int uMaskShow;     // >= 0: tint where this filter acts (red)
 uniform float uDither;     // 0 for 16-bit exports
 uniform float uSplitX;     // compare: left of this pixel column shows the original (-1: off)
-uniform vec4 uSplitTone;   // split toning: shadow hue, shadow sat, highlight hue, highlight sat
-uniform float uToneBal;
+uniform int uGradeOn;      // colour grading: shadows, midtones, highlights, global: hue (0..1), amount, luminance
+uniform vec3 uGrade[4];
+uniform vec2 uGradeBB;     // blending (0..1), balance (-1..1)
+uniform vec4 uPcVig;       // vignette after crop: amount, midpoint, roundness, feather
+uniform int uBW;           // black and white (the colour mixer's luminance is then the B&W mix)
+uniform int uBake;         // LUT export: each pixel by its own colour only (no neighbourhood)
 uniform vec3 uBorderCol;
 uniform int uSpotN;        // spot removal: centre + radius, and where it copies from (corrected coords)
 uniform vec4 uSpot[16];
@@ -206,6 +210,7 @@ uniform int uMaskType[6];  // 0 graduated, 1 radial, 2 brush only
 uniform vec4 uMaskA[6];    // graduated: full-effect point, no-effect point; radial: centre, radii
 uniform vec4 uMaskB[6];    // x feather (radial), y invert, z has a painted layer
 uniform vec4 uMaskAdj[6];  // exposure, contrast, temperature, saturation
+uniform vec4 uMaskR[6];    // range: darkest, brightest (0..1), colour hue (OKLCh degrees, < 0 off), hue width
 in vec2 vUv;
 out vec4 oColor;
 
@@ -325,14 +330,35 @@ vec3 tempGains(float t) {
 
 
 vec3 hue3(float h) { return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
-vec3 splitTone(vec3 c) {
-  float l = luma(c), pivot = 0.5 + 0.25 * uToneBal;
-  float ws = 1.0 - smoothstep(pivot - 0.45, pivot + 0.15, l);
-  float wh = smoothstep(pivot - 0.15, pivot + 0.45, l);
-  vec3 ts = hue3(uSplitTone.x), th = hue3(uSplitTone.z);
-  c += (ts - luma(ts)) * uSplitTone.y * ws * 0.3;
-  c += (th - luma(th)) * uSplitTone.w * wh * 0.3;
+// colour grading (and the older split toning, which is its shadows and highlights at the
+// default blending): tint and lighten or darken the shadows, midtones and highlights
+vec3 gradeZone(vec3 c, vec3 z, float w) {
+  vec3 t = hue3(z.x);
+  c += (t - luma(t)) * z.y * w * 0.3;
+  c += z.z * w * 0.25 * (z.z > 0.0 ? 1.0 - c : c);
+  return c;
+}
+vec3 grade(vec3 c) {
+  float l = luma(c), pivot = 0.5 - 0.25 * uGradeBB.y, k = 0.2 + 1.6 * uGradeBB.x;
+  float ws = 1.0 - smoothstep(pivot - 0.45 * k, pivot + 0.15 * k, l);
+  float wh = smoothstep(pivot - 0.15 * k, pivot + 0.45 * k, l);
+  float wm = max(1.0 - ws - wh, 0.0);
+  c = gradeZone(c, uGrade[0], ws);
+  c = gradeZone(c, uGrade[1], wm);
+  c = gradeZone(c, uGrade[2], wh);
+  c = gradeZone(c, uGrade[3], 1.0);
   return clamp(c, 0.0, 1.0);
+}
+// vignette after crop: 0 in the middle, 1 at the darkened edge, following the cropped frame
+float vigMask(vec2 q, float asp) {
+  vec2 p = abs(q * 2.0 - 1.0);
+  vec2 pc = asp >= 1.0 ? vec2(p.x, p.y / asp) : vec2(p.x * asp, p.y);    // a circle in pixels
+  vec2 pp = mix(p, pc, max(uPcVig.z, 0.0));
+  float n = 2.0 + 6.0 * max(-uPcVig.z, 0.0);                             // towards a rounded rectangle
+  pp = max(pp, vec2(1e-4));
+  float d = pow(pow(pp.x, n) + pow(pp.y, n), 1.0 / n);
+  float m = 0.4 + 1.1 * uPcVig.y, f = 0.02 + 0.9 * uPcVig.w;
+  return smoothstep(m - f, m + f, d);
 }
 // mean of a ring round p (for matching the brightness of a copied patch)
 vec3 ring(vec2 p, float r) {
@@ -396,6 +422,24 @@ vec3 mixer(vec3 c) {
   C *= max(1.0 + adj.y * w, 0.0);
   o.x *= 1.0 + adj.z * 0.3 * w;
   return max(fromOklab(vec3(o.x, C * cos(h), C * sin(h))), 0.0);
+}
+// range mask: how far a filter acts on this colour (its own level and hue, before any change)
+float rangeW(int i, vec3 c) {
+  vec4 r = uMaskR[i];
+  float w = 1.0;
+  if (r.x > 0.0 || r.y < 1.0) {
+    float v = srgbEnc(clamp(luma(c), 0.0, 1.0));
+    if (r.x > 0.0) w *= smoothstep(r.x - 0.06, r.x + 0.06, v);
+    if (r.y < 1.0) w *= 1.0 - smoothstep(r.y - 0.06, r.y + 0.06, v);
+  }
+  if (r.z >= 0.0) {
+    vec3 o = toOklab(max(c, 0.0));
+    float C = length(o.yz) / max(o.x, 0.05);       // chroma for its lightness: dark colours count too
+    float h = degrees(atan(o.z, o.y));
+    float dh = abs(mod(h - r.z + 540.0, 360.0) - 180.0);
+    w *= (1.0 - smoothstep(r.w * 0.5, r.w * 0.5 + 18.0, dh)) * smoothstep(0.03, 0.09, C);
+  }
+  return w;
 }
 float curve(float v) {
   float x = clamp(v, 0.0, 1.0) * 32.0;
@@ -494,16 +538,17 @@ void main() {
 
   // local adjustments
   vec4 loc = vec4(0.0);
+  vec3 cPre = c;
   if (uMaskN > 0) {
     vec2 p = corrAt(vUv);
-    for (int i = 0; i < 6; i++) { if (i >= uMaskN) break; loc += maskWeight(i, p) * uMaskAdj[i]; }
+    for (int i = 0; i < 6; i++) { if (i >= uMaskN) break; loc += maskWeight(i, p) * rangeW(i, cPre) * uMaskAdj[i]; }
     c *= exp2(loc.x) * tempGains(loc.z);
   }
 
   // --- tone, in stops around mid grey, driven partly by the neighbourhood (local) ---
   float L = max(luma(c), 1.0 / 65536.0);
   float s = log2(L / 0.18);
-  float sb = mix(s, texture(uTone, vec2(vUv.x, 1.0 - vUv.y)).r * 16.0 - 12.0 - log2(0.18), 0.7);
+  float sb = uBake == 1 ? s : mix(s, texture(uTone, vec2(vUv.x, 1.0 - vUv.y)).r * 16.0 - 12.0 - log2(0.18), 0.7);
   float d = uShadows * 1.6 * (1.0 - smoothstep(-6.0, -0.5, sb))
           + uHighlights * 1.6 * smoothstep(-1.0, 2.5, sb);
   float s2 = s + d;
@@ -525,6 +570,12 @@ void main() {
   c = max(vec3(Y) + (c - Y) * max(1.0 + uSat + loc.w, 0.0) * (1.0 + uVib * (1.0 - satNow)), 0.0);
 
   if (uMixOn == 1) c = mixer(c);
+  if (uBW == 1) c = vec3(luma(c));
+  if (uPcVig.x != 0.0) {
+    vec2 q = uBorderOn == 1 ? (vUv - uBorderRect.xy) / uBorderRect.zw : vUv;
+    float asp = (uOutSize.x * (uBorderOn == 1 ? uBorderRect.z : 1.0)) / (uOutSize.y * (uBorderOn == 1 ? uBorderRect.w : 1.0));
+    c *= exp2(uPcVig.x * 2.5 * vigMask(q, asp));
+  }
 
   vec3 base = baseCurve(c);
   vec3 outc = base;
@@ -548,7 +599,7 @@ void main() {
     if (uDust > 0.0) dust_q = vec4(q, asp, 1.0);
   }
   if (uCurveOn == 1) outc = vec3(curve(outc.r), curve(outc.g), curve(outc.b));
-  if (uSplitTone.y > 0.0 || uSplitTone.w > 0.0) outc = splitTone(outc);
+  if (uGradeOn == 1) outc = grade(outc);
 
   if (uGrain > 0.0) {
     vec3 n = texture(uNoise, vUv * uOutSize * uGrainScale).rgb * 2.0 - 1.0;
@@ -569,7 +620,7 @@ void main() {
     if (max(outc.r, max(outc.g, outc.b)) >= 0.995) outc = vec3(1.0, 0.15, 0.1);
     else if (max(outc.r, max(outc.g, outc.b)) <= 0.008) outc = vec3(0.1, 0.35, 1.0);
   }
-  if (uMaskShow >= 0 && uMaskShow < uMaskN) outc = mix(outc, vec3(1.0, 0.12, 0.08), 0.6 * clamp(maskWeight(uMaskShow, corrAt(vUv)), 0.0, 1.0));
+  if (uMaskShow >= 0 && uMaskShow < uMaskN) outc = mix(outc, vec3(1.0, 0.12, 0.08), 0.6 * clamp(maskWeight(uMaskShow, corrAt(vUv)) * rangeW(uMaskShow, cPre), 0.0, 1.0));
   if (outside) outc *= 0.35;
   oColor = vec4(outc, 1.0);
 }`;

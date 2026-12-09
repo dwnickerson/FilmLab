@@ -1,0 +1,16 @@
+s = {
+	id = "6A2B5C1D-0000-0000-0000-000000000000",
+	internalName = "Test Faded",
+	title = "Test Faded",
+	type = "Develop",
+	value = {
+		settings = {
+			Exposure2012 = -0.2,
+			Highlights2012 = -30,
+			Saturation = -15,
+			ToneCurvePV2012 = { 0, 30, 128, 128, 255, 235, },
+		},
+		uuid = "6A2B5C1D-0000-0000-0000-000000000000",
+	},
+	version = 0,
+}

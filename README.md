@@ -9,6 +9,9 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Lens correction:** automatic, from the Lensfun database (distortion, vignetting, color fringing) for about 1,500 lenses, plus manual sliders.
 - **Themes** (⚙ Settings): Contact sheet (white proof paper, red grease pencil, the looks as negative frames), Viewing booth (neutral grey with the photo on an 18% grey surround), Safelight, Orange mask and Classic. Auto follows the device's light or dark mode.
 - **Open a folder:** on a computer, **Open folder** (or drop a folder on the window) opens every photo in it and in the folders inside, in folder order.
+- **Grid view:** **Grid** (or `G`) shows the library as large pictures to sort a folder: pick, rate, reject, arrow keys; double-click or Enter to edit.
+- **Contact sheet:** the selected photos as numbered frames on strips of film, with the film's name on the edge, 36 to an A4 sheet (JPEG).
+- **Lightroom presets:** **+ Import Lightroom presets** takes `.xmp`, `.lrtemplate` or a `.zip` of them and maps their settings onto Filmlab's sliders (light, colour, HSL / B&W mix, tone curve, colour grading, vignettes); what has no match is named.
 - **Film search:** type part of a name, ISO or group (`trix`, `portra 400`, `cinema`) above the groups, or press `/`.
 - **Batch:** open many photos, copy one photo's edits and paste them onto the selected ones, run Auto on all of them, and export them together as a .zip.
 - **Film looks:** 175 built in, in 8 groups: color negative, slide, black & white (including Kodak Plus-X 125, Eastman Double-X 5222 and its 2302 release print, and Tri-X and T-Max, modelled from Kodak's datasheets; Panatomic-X, Verichrome Pan, Technical Pan and Recording Film 2475 as approximate looks from Lightroom recipes), instant (Polaroid, Fuji FP-100C/3000B), cross-process, cinema (Kodak Vision3 50D, 250D, 200T and 500T, each printed on Kodak 2383 or 2393 print film, and CineStill), darkroom (Portra 400, Ektar 100 and Gold 200 printed warm, cool or soft with a pre-flash, and on other papers: Supra Endura, Crystal Archive, Endura Premier, Ektacolor Edge) and infrared (Kodak Aerochrome, HIE, Rollei Infrared). Fujifilm's in-camera simulations (Classic Chrome, Pro Neg Hi/Std, Provia, Velvia, Astia, Acros and Monochrome with filters, Sepia) are sorted into these by look. Each has strength, grain and glow sliders.
@@ -31,7 +34,10 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Tone curve** (Light tab), **color mixer** with hue, saturation and luminance for 8 colors (Color tab, done in OKLab), and **Pick white**: tap something white or grey to remove a color cast.
 - **Share on phones:** Export → *Share…* sends the photos straight to Photos, Messages or any app (Web Share API).
 - **Back up / Restore** (in Help): all edits, ratings, presets, favorites and your LUTs in one file, to move between computer and phone.
-- **Split toning**, **perspective correction** (vertical / horizontal), **spot removal** (tap a spot; a matching nearby patch covers it, brightness-matched), **borders** (Film tab: thin/wide white, black, instant, square).
+- **Color grading** wheels for shadows, midtones, highlights and the whole picture, with blending and balance (older split toning shows on them). **Black & white** with the colour mixer as the B&W mix. **Vignette** after crop (amount, midpoint, roundness, feather).
+- **Range masks:** limit any area filter to a brightness range or to one colour picked from the photo.
+- **Export the look as a .cube LUT** for video editors (DaVinci Resolve, Premiere, Final Cut): the colour of the edit, without crop, filters, grain or vignettes.
+- **Split toning** (older edits), **perspective correction** (vertical / horizontal), **spot removal** (tap a spot; a matching nearby patch covers it, brightness-matched), **borders** (Film tab: thin/wide white, black, instant, square).
 - **Compare**: a split view, original left and edit right, with a draggable line.
 - **Virtual copies**: several versions of one photo, each with its own edits.
 - **Export options**: any size, JPEG or 16-bit TIFF, output sharpening for screen or print, a file name pattern ({name} {film} {date} {n} {copy}).

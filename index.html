@@ -46,7 +46,7 @@ window.filmlabTheme();
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.2.8</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.3.0</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     <span class="long">Open photos</span><span class="short">Open</span>
@@ -120,6 +120,8 @@ window.filmlabTheme();
       <div class="sliders" data-group="film" id="filmsliders"><p class="note" id="filmhint">Strength, grain and glow need a film look: pick one below.</p></div>
       <div class="boxhead"><button class="fold" type="button" data-fold="border" data-targets="#borders">Border</button></div>
       <div class="chips" id="borders"></div>
+      <div class="boxhead"><button class="fold" type="button" data-fold="vig" data-targets="#vigsliders">Vignette</button></div>
+      <div class="sliders" data-group="vignette" id="vigsliders"></div>
       <input type="search" id="filmsearch" placeholder="Search looks: tri-x, portra 400, cinema…" aria-label="Search film looks" autocomplete="off" spellcheck="false">
       <div class="boxhead" id="groupshead"><button class="fold" type="button" data-fold="filmgroups" data-targets="#filmkinds">Groups</button></div>
       <div class="chips" id="filmkinds"></div>
@@ -142,6 +144,7 @@ window.filmlabTheme();
     </div>
     <div class="tab" id="tab-color">
       <div class="sliders" data-group="color"></div>
+      <label class="toggle" title="Then the color mixer's Luminance sets how light each color turns out in black and white"><input type="checkbox" id="bw"> Black &amp; white</label>
       <div class="row">
         <button class="btn small" id="autowb">Auto white balance</button>
         <button class="btn small" id="pickwb" title="Then tap something in the photo that should be white or grey">Pick white</button>
@@ -154,11 +157,14 @@ window.filmlabTheme();
         </div>
         <p class="note">Turns the negative into a positive and removes the orange mask; <b>Find picture</b> in the Crop tab crops off the film's edge. For the best colour, use <b>Pick film base</b> on the clear film edge, then fine-tune with white balance and Exposure.</p>
       </div>
-      <div class="boxhead"><button class="fold" type="button" data-fold="mix" data-targets="#bands,#mixSliders">Color mixer</button><button class="btn small" id="mixreset" type="button">Reset</button></div>
+      <div class="boxhead"><button class="fold" type="button" data-fold="mix" data-targets="#bands,#mixSliders" id="mixhead">Color mixer</button><button class="btn small" id="mixreset" type="button">Reset</button></div>
       <div id="bands" role="radiogroup" aria-label="Color to change"></div>
       <div class="sliders" id="mixSliders"></div>
-      <div class="boxhead"><button class="fold" type="button" data-fold="tone" data-targets="#toneSliders">Split toning</button><button class="btn small" id="tonereset" type="button">Reset</button></div>
-      <div class="sliders" id="toneSliders"></div>
+      <div class="boxhead"><button class="fold" type="button" data-fold="grade" data-targets="#gradebox">Color grading</button><button class="btn small" id="gradereset" type="button">Reset</button></div>
+      <div id="gradebox">
+        <div id="wheels"></div>
+        <div class="sliders" id="gradeSliders"></div>
+      </div>
     </div>
     <div class="tab" id="tab-detail">
       <div class="sliders" data-group="detail"></div>
@@ -188,6 +194,15 @@ window.filmlabTheme();
         </div>
         <div class="sliders" id="brushSliders"></div>
         <div class="sliders" id="maskSliders"></div>
+        <div class="boxhead"><button class="fold" type="button" data-fold="range" data-targets="#rangebox">Range: only some brightness or color</button></div>
+        <div id="rangebox">
+          <div class="row">
+            <button class="btn small" id="rangepick" type="button" title="Then tap the color in the photo">Pick a color</button>
+            <span id="rangeswatch" class="swatch" hidden></span>
+            <button class="btn small" id="rangeany" type="button" hidden>Any color</button>
+          </div>
+          <div class="sliders" id="rangeSliders"></div>
+        </div>
         <div class="row">
           <label class="toggle" title="Tint the area this filter changes red (M)"><input type="checkbox" id="maskshow"> Show mask</label>
           <label class="toggle"><input type="checkbox" id="maskinv"> Invert</label>
@@ -226,6 +241,7 @@ window.filmlabTheme();
 
 <footer id="library" hidden>
   <div class="libbar">
+    <button class="btn small" id="gridbtn" type="button" aria-pressed="false" title="Show the photos as a grid of large pictures, to sort and rate them (G). Double-click one, or press Enter, to edit it.">Grid</button>
     <label class="toggle"><input type="checkbox" id="selall"> All</label>
     <span id="selcount"></span>
     <span id="rating" title="Rate this photo (keys 0–5, X to reject, ← → to move)"><button id="reject" title="Reject (X)">✕</button></span>
@@ -237,6 +253,7 @@ window.filmlabTheme();
     <button class="btn small" id="autosel">Auto selected</button>
     <button class="btn small" id="pastesel" disabled>Paste to selected</button>
     <button class="btn small" id="exportsel">Export selected</button>
+    <button class="btn small" id="contactsel" title="The selected photos (or all shown) as frames on film strips, on one sheet per 36, as a JPEG">Contact sheet</button>
     <button class="btn small" id="vcopy" title="Another version of this photo with its own edits (e.g. one color, one black and white)">Virtual copy</button>
     <button class="btn small" id="removesel">Remove</button>
   </div>
@@ -270,18 +287,19 @@ window.filmlabTheme();
       <p>RAWs open like darktable does: as shot, so a night photo opens dark. Auto brightens it.</p>
 
       <h3>Presets</h3>
-      <p><b>+ Save as preset</b> keeps the current settings (look, sliders, crop ratio…) as a button. Click a preset to apply it. Right-click or long-press a preset to delete it.</p>
+      <p><b>+ Save as preset</b> keeps the current settings (look, sliders, crop ratio…) as a button. Click a preset to apply it. Right-click or long-press a preset to delete it.
+        <b>+ Import Lightroom presets</b> takes Lightroom and Camera Raw presets: <i>.xmp</i> files, older <i>.lrtemplate</i> files, or a <i>.zip</i> of them (you can also drop them on the window). Their light, colour, mixer, black &amp; white, tone curve, colour grading and vignette settings go onto Filmlab's sliders; what Filmlab has no match for (camera profiles, grain, texture, per-channel curves) is left out and named. With many presets, a box appears to find one, and <b>Delete these</b> removes the ones it shows.</p>
 
       <h3>Snapshots</h3>
       <p><b>+ Snapshot</b> (under Auto) keeps this photo's edit as it is now, e.g. before you try something bold. Tap a snapshot to go back to it (Undo still works); double-click to rename it, × to delete it. Snapshots belong to that one photo.</p>
 
       <h3>Tabs</h3>
       <dl>
-        <dt>Film</dt><dd>175 film looks in groups. Tap a look to use it. To keep a look you like, tap <b>☆ Add to favorites</b> under the sliders (or the ☆ in the corner of its tile); it then shows under <b>★ Favorites</b>. Strength, grain and glow sliders below, plus <b>Light leak</b> (warm light bleeding in from an edge) and <b>Dust and hairs</b> (as on a scanned negative); these two work with or without a look, and <b>Shuffle leak and dust</b> moves them somewhere else. <b>Border</b> adds a white, black, instant-style or square frame round the photo, also in the export. <b>+ Add your own LUT</b> takes .cube or HaldCLUT .png files. <b>Search</b> (above the groups, or press <kbd>/</kbd>) finds looks in every group: type part of a name, an ISO or a group, e.g. <i>trix</i>, <i>portra 400</i>, <i>cinema</i>. Enter picks the first match; Esc clears it. Looks marked <i>(datasheet)</i> are modelled from Kodak's published data; <i>(approximate)</i> ones come from hand-set Lightroom recipes.</dd>
+        <dt>Film</dt><dd>175 film looks in groups. Tap a look to use it. To keep a look you like, tap <b>☆ Add to favorites</b> under the sliders (or the ☆ in the corner of its tile); it then shows under <b>★ Favorites</b>. Strength, grain and glow sliders below, plus <b>Light leak</b> (warm light bleeding in from an edge) and <b>Dust and hairs</b> (as on a scanned negative); these two work with or without a look, and <b>Shuffle leak and dust</b> moves them somewhere else. <b>Border</b> adds a white, black, instant-style or square frame round the photo, also in the export. <b>Vignette</b> darkens (or lightens) the edges of the cropped picture: <b>Midpoint</b> sets how far in it reaches, <b>Roundness</b> goes from the frame's shape to a circle, <b>Feather</b> how soft its edge is. <b>+ Add your own LUT</b> takes .cube or HaldCLUT .png files. <b>Search</b> (above the groups, or press <kbd>/</kbd>) finds looks in every group: type part of a name, an ISO or a group, e.g. <i>trix</i>, <i>portra 400</i>, <i>cinema</i>. Enter picks the first match; Esc clears it. Looks marked <i>(datasheet)</i> are modelled from Kodak's published data; <i>(approximate)</i> ones come from hand-set Lightroom recipes.</dd>
         <dt>Light</dt><dd>Exposure, contrast, highlights, shadows, whites, blacks. <b>Clarity</b> adds (or softens) contrast in the mid tones, so texture and detail stand out. <b>Dehaze</b> cuts through haze and fog; to the left it adds haze. <b>Recover blown highlights</b> rebuilds blown-out skies and lights in RAWs. <b>Tone curve</b>: drag the line to bend it (an S shape adds contrast; lifting the bottom-left corner gives faded, matte blacks).</dd>
-        <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation. <b>Pick white</b>, then tap something in the photo that should be white or grey (a wall, a cloud, paper): the colour cast is gone. <b>Color mixer</b>: choose a colour dot, then change its hue, saturation and brightness, e.g. deeper blue sky, calmer orange skin, darker green leaves. <b>Split toning</b>: a colour for the shadows and one for the highlights (e.g. blue shadows, warm highlights); <b>Balance</b> moves where one ends and the other begins. <b>Film negative</b>: for a photo of a colour or black and white negative (e.g. taken with a camera over a light table). Tick <b>This is a scanned negative</b> and it turns positive, without the orange mask. To crop off the film's edge (sprocket holes, lettering), use <b>Find picture</b> in the Crop tab. For the best colour, tap <b>Pick film base</b>, then tap the clear film beside the frames. Then use Auto, white balance and Exposure as usual.</dd>
+        <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation. <b>Pick white</b>, then tap something in the photo that should be white or grey (a wall, a cloud, paper): the colour cast is gone. <b>Color mixer</b>: choose a colour dot, then change its hue, saturation and brightness, e.g. deeper blue sky, calmer orange skin, darker green leaves. <b>Black &amp; white</b> makes the photo black and white; the mixer's <b>Luminance</b> then sets how light each colour turns out (e.g. darker blue for a dramatic sky, as with a red filter). <b>Color grading</b>: a wheel each for the shadows, midtones, highlights and the whole picture. Drag from the middle towards a colour to tint that part (further out is stronger; arrow keys work too, double-click resets); the slider under a wheel lightens or darkens that part. <b>Blending</b> sets how much the parts overlap, <b>Balance</b> moves the split towards the shadows or the highlights. Older edits' split toning shows on the shadows and highlights wheels. <b>Film negative</b>: for a photo of a colour or black and white negative (e.g. taken with a camera over a light table). Tick <b>This is a scanned negative</b> and it turns positive, without the orange mask. To crop off the film's edge (sprocket holes, lettering), use <b>Find picture</b> in the Crop tab. For the best colour, tap <b>Pick film base</b>, then tap the clear film beside the frames. Then use Auto, white balance and Exposure as usual.</dd>
         <dt>Detail</dt><dd>Noise reduction (luminance and color) and sharpening. Zoom to 100% to judge them.</dd>
-        <dt>Areas</dt><dd>Change just part of the photo. <b>+ Brush</b>: paint the area yourself. <b>+ Sky</b> and <b>+ Subject</b> (people and animals) are found by a small AI model; it downloads once (about 5 MB, needs the internet that first time) and runs on this device. <b>+ Graduated</b> (e.g. darken a sky) or <b>+ Radial</b> (e.g. brighten a face). Drag the dots on the photo: for graduated, the two lines are where the effect starts and ends; for radial, move the centre and the edge. Each filter has its own sliders, <b>Invert</b> and <b>Delete filter</b>. <b>Paint</b> and <b>Erase</b> work on any filter: drag on the photo to add to it or take away from it (e.g. erase a building the sky filter caught); set the brush size, softness and strength. Two fingers still zoom. <b>Show mask</b> (or <kbd>M</kbd>) tints in red the area the filter changes; it also shows while you drag the dots. <b>Remove spots</b>: tap each dust spot or blemish; it is covered with a matching nearby patch (dashed circle). Drag either circle to move it, change its size with the slider. Tap <b>Done with spots</b> when finished.</dd>
+        <dt>Areas</dt><dd>Change just part of the photo. <b>+ Brush</b>: paint the area yourself. <b>+ Sky</b> and <b>+ Subject</b> (people and animals) are found by a small AI model; it downloads once (about 5 MB, needs the internet that first time) and runs on this device. <b>+ Graduated</b> (e.g. darken a sky) or <b>+ Radial</b> (e.g. brighten a face). Drag the dots on the photo: for graduated, the two lines are where the effect starts and ends; for radial, move the centre and the edge. Each filter has its own sliders, <b>Invert</b> and <b>Delete filter</b>. <b>Range</b> limits a filter to some of what it covers: <b>Only brighter than</b> / <b>Only darker than</b> by brightness, and <b>Pick a color</b>, then tap the photo, to change only that colour (e.g. only the blue of the sky, not the clouds); <b>Color range</b> widens or narrows it. <b>Paint</b> and <b>Erase</b> work on any filter: drag on the photo to add to it or take away from it (e.g. erase a building the sky filter caught); set the brush size, softness and strength. Two fingers still zoom. <b>Show mask</b> (or <kbd>M</kbd>) tints in red the area the filter changes; it also shows while you drag the dots. <b>Remove spots</b>: tap each dust spot or blemish; it is covered with a matching nearby patch (dashed circle). Drag either circle to move it, change its size with the slider. Tap <b>Done with spots</b> when finished.</dd>
         <dt>Lens</dt><dd>Lens correction (distortion, vignetting, color fringes) is automatic when your camera and lens are known. Manual sliders too.</dd>
         <dt>Crop</dt><dd>Drag the edges or corners of the frame to crop, and inside the frame to move it. <b>Free</b> crops to any shape; a ratio (3:2, 1:1…) keeps the shape, and tapping it again turns the frame between wide and tall. Rotate, flip, straighten. <b>Auto straighten</b> levels the horizon or upright lines. <b>Find picture</b> crops off a border round the photo, such as the film edge, lettering and sprocket holes of a scanned negative. <b>Reset crop</b> goes back to the whole picture. <b>Vertical / Horizontal perspective</b> straighten buildings that lean or converge.</dd>
       </dl>
@@ -300,6 +318,8 @@ window.filmlabTheme();
         <li><b>Auto selected</b> runs Auto on every selected photo.</li>
         <li><b>Export</b> with several selected saves them all as one .zip. On a phone you can choose <b>Share…</b> instead, to send the photos straight to Photos, Messages or another app.</li>
         <li><b>Virtual copy</b> adds another version of the current photo with its own edits, e.g. one in color and one in black and white. It is remembered like any photo; <b>Remove</b> deletes a copy.</li>
+        <li><b>Grid</b> (or <kbd>G</kbd>) shows the photos as large pictures, to sort a folder: click one to pick it, rate it with the keys, move with the arrow keys; double-click it, or press <kbd>Enter</kbd> or <kbd>G</kbd>, to edit it.</li>
+        <li><b>Contact sheet</b> lays the selected photos (or all shown) on strips of film on white paper, numbered, with the film's name on the edge, 36 to a sheet: a proof sheet to print or send. Saved as a JPEG (several sheets: a .zip).</li>
         <li>Rate photos with the stars (<kbd>1</kbd>–<kbd>5</kbd>, <kbd>0</kbd> clears) or reject them (✕ or <kbd>X</kbd>). <b>Show all</b> filters the library by rating.</li>
       </ul>
 
@@ -308,6 +328,7 @@ window.filmlabTheme();
         <li><b>Size</b>: full, 4096, 2048 px or any size you type. <b>Format</b>: JPEG, or 16-bit TIFF for printing and further editing.</li>
         <li><b>Output sharpening</b> for screens or print, applied at the exported size.</li>
         <li><b>Watermark</b>: your text (e.g. © Your Name) in a corner or the centre, small to large, half to fully opaque. Leave it empty for none.</li>
+        <li><b>Save the look as a .cube LUT</b>: the colour of this edit (film look, light, colour, grading) as a 3D LUT for video editors such as DaVinci Resolve, Premiere or Final Cut. Crop, area filters, grain, glow and vignettes are not part of it.</li>
         <li><b>File name</b>: a pattern with {name} (the original's), {film}, {date} (taken), {n} (number in the batch), {copy}.</li>
       </ul>
 
@@ -315,6 +336,7 @@ window.filmlabTheme();
       <table class="keys">
         <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>previous / next photo</td></tr>
         <tr><td><kbd>1</kbd>–<kbd>5</kbd>, <kbd>0</kbd>, <kbd>X</kbd></td><td>rate, clear rating, reject</td></tr>
+        <tr><td><kbd>G</kbd></td><td>grid of photos / back to editing (also <kbd>Enter</kbd>)</td></tr>
         <tr><td><kbd>Z</kbd></td><td>zoom 100% / fit</td></tr>
         <tr><td><kbd>J</kbd></td><td>show clipping</td></tr>
         <tr><td><kbd>C</kbd></td><td>compare</td></tr>
@@ -420,6 +442,9 @@ window.filmlabTheme();
       <select id="exwmop" aria-label="Watermark opacity">
         <option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option>
       </select>
+    </div>
+    <div class="row" id="excuberow">
+      <button class="btn small" type="button" id="excube" title="The colour of this edit (film look, light, colour, grading) as a 3D LUT for video editors such as DaVinci Resolve, Premiere or Final Cut. Crop, filters, grain, glow and vignettes are left out.">Save the look as a .cube LUT</button>
     </div>
     <progress id="exprog" value="0" max="1" hidden></progress>
     <p class="note" id="exnote"></p>

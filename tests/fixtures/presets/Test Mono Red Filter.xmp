@@ -1,0 +1,11 @@
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+   crs:PresetType="Normal" crs:HasSettings="True" crs:Treatment="Monochrome" crs:ConvertToGrayscale="True"
+   crs:Contrast2012="+20" crs:GrayMixerRed="+40" crs:GrayMixerBlue="-60" crs:GrainAmount="25"
+   crs:PostCropVignetteAmount="-30" crs:PostCropVignetteMidpoint="40" crs:PostCropVignetteFeather="60" crs:PostCropVignetteRoundness="0">
+   <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Test Mono Red Filter</rdf:li></rdf:Alt></crs:Name>
+   <crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 16</rdf:li><rdf:li>128, 128</rdf:li><rdf:li>255, 240</rdf:li></rdf:Seq></crs:ToneCurvePV2012>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>

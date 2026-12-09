@@ -1,10 +1,10 @@
 // Offline support: every file Filmlab needs is kept in a cache. Network first, so a
 // new version shows up whenever the server is reachable; the cache when it isn't.
 // Photos are never cached: they are read from your disk, not fetched.
-const CACHE = 'filmlab-1.2.8';
+const CACHE = 'filmlab-1.3.0';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/themes.css',
-  'js/auto.js', 'js/customlut.js', 'js/decode.js', 'js/exif.js', 'js/export.js', 'js/geometry.js', 'js/lens.js',
+  'js/auto.js', 'js/contact.js', 'js/customlut.js', 'js/decode.js', 'js/exif.js', 'js/export.js', 'js/geometry.js', 'js/lens.js', 'js/lrpreset.js',
   'js/main.js', 'js/renderer.js', 'js/segment.js', 'js/shaders.js', 'js/store.js', 'js/tiff.js',
   'vendor/libraw/index.js', 'vendor/libraw/worker.js', 'vendor/libraw/libraw.js', 'vendor/libraw/libraw.wasm',
   'vendor/fflate/fflate.js', 'vendor/utif/UTIF.js', 'vendor/utif/pako_inflate.min.js',

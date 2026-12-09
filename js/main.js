@@ -1,4 +1,4 @@
-import { Renderer, DEFAULTS, BANDS, curveSamples, estimateNegative } from './renderer.js';
+import { Renderer, DEFAULTS, BANDS, curveSamples, estimateNegative, GRADE_ZONES, gradeOf, wbGains, negInv } from './renderer.js';
 import { decode, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
 import { lensProfile, NO_LENS } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
@@ -48,6 +48,12 @@ const SLIDERS = {
     { key: 'nrLuma', label: 'Noise reduction', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
     { key: 'nrColor', label: 'Color noise reduction', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
     { key: 'sharpen', label: 'Sharpening', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
+  ],
+  vignette: [
+    { key: 'vigAmount', label: 'Vignette (darken – lighten edges)', min: -1, max: 1, step: 0.01, fmt: pct },
+    { key: 'vigMid', label: 'Midpoint (how far in)', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
+    { key: 'vigRound', label: 'Roundness', min: -1, max: 1, step: 0.01, fmt: pct },
+    { key: 'vigFeather', label: 'Feather (soft edge)', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
   ],
   crop: [
     { key: 'straighten', label: 'Straighten', min: -45, max: 45, step: 0.1, fmt: (v) => `${v.toFixed(1)}°` },
@@ -177,12 +183,23 @@ document.querySelectorAll('[data-fold]').forEach((h) => {
 });
 let presets = keep('presets', []);
 const PRESET_SKIP = new Set(['auto', 'masks', 'rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY']);
+let presetFilter = '';
 function buildPresets() {
   const box = $('#presets');
   box.textContent = '';
+  // many presets (an imported pack): a box to find them, and the list scrolls
+  if (presets.length > 12) {
+    const f = document.createElement('input');
+    f.type = 'search'; f.className = 'presetfilter'; f.placeholder = `Find a preset (${presets.length})`; f.value = presetFilter;
+    f.setAttribute('aria-label', 'Find a preset');
+    f.oninput = () => { presetFilter = f.value; showPresets(); };
+    box.append(f);
+  }
+  box.classList.toggle('many', presets.length > 12);
   presets.forEach((p, i) => {
     const b = document.createElement('button');
     b.textContent = p.name; b.title = 'Apply this preset (right-click or long-press to delete)';
+    b.className = 'preset';
     b.onclick = () => set({ ...p.settings, auto: null });
     const del = () => { if (confirm(`Delete the preset "${p.name}"?`)) { presets.splice(i, 1); store('presets', presets); buildPresets(); } };
     b.oncontextmenu = (e) => { e.preventDefault(); del(); };
@@ -202,6 +219,46 @@ function buildPresets() {
     toast(`Saved "${name}". Click it to apply to any photo.`);
   };
   box.append(add);
+  const imp = document.createElement('label');
+  imp.className = 'add'; imp.tabIndex = 0; imp.role = 'button';
+  imp.title = 'Lightroom or Camera Raw presets: .xmp, .lrtemplate, or a .zip of them';
+  imp.innerHTML = '<input type="file" accept=".xmp,.lrtemplate,.zip" multiple hidden>+ Import Lightroom presets';
+  imp.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); imp.querySelector('input').click(); } };
+  imp.querySelector('input').onchange = (e) => { importPresets([...e.target.files]); e.target.value = ''; };
+  box.append(imp);
+  if (presetFilter && presets.length > 12) {
+    const delShown = document.createElement('button');
+    delShown.className = 'add'; delShown.id = 'presetdelshown';
+    delShown.onclick = () => {
+      const gone = presets.filter((p) => presetMatch(p));
+      if (!gone.length || !confirm(`Delete the ${gone.length} preset${gone.length === 1 ? '' : 's'} shown?`)) return;
+      presets = presets.filter((p) => !presetMatch(p)); presetFilter = '';
+      store('presets', presets); buildPresets();
+    };
+    box.append(delShown);
+  }
+  showPresets();
+}
+const presetMatch = (p) => { const q = presetFilter.trim().toLowerCase(); return !q || q.split(/\s+/).every((w) => p.name.toLowerCase().includes(w)); };
+function showPresets() {
+  const btns = [...$('#presets').querySelectorAll('button.preset')];
+  btns.forEach((b, i) => { b.hidden = !presetMatch(presets[i]); });
+  const n = btns.filter((b) => !b.hidden).length;
+  const d = $('#presetdelshown');
+  if (d) { d.hidden = !presetFilter.trim() || !n; d.textContent = `Delete these ${n}`; }
+  else if (presetFilter.trim() && presets.length > 12) { buildPresets(); $('#presets .presetfilter')?.focus(); }
+}
+async function importPresets(files) {
+  try {
+    const { readPresets } = await import('./lrpreset.js');
+    const { presets: got, skipped, failed } = await readPresets(files);
+    if (!got.length) { toast('No Lightroom presets found in that.' + (failed ? ' (Profiles and other files are not presets.)' : ''), 6000); return; }
+    const names = new Set(got.map((p) => p.name));
+    presets = [...presets.filter((p) => !names.has(p.name)), ...got];
+    store('presets', presets); buildPresets();
+    toast(`Imported ${got.length} preset${got.length === 1 ? '' : 's'}. Click one to apply it.`
+      + (skipped.length ? ` Left out (Filmlab has no match): ${skipped.join(', ')}.` : ''), 9000);
+  } catch (e) { toast('Could not import: ' + e.message, 6000); }
 }
 buildPresets();
 
@@ -311,6 +368,9 @@ function syncUi() {
   for (const [key, t] of filmTiles) t.btn.classList.toggle('on', (s.film || '') === key);
   // the film's own sliders: always shown, usable once a look is picked
   for (const k of ['strength', 'grain', 'halation']) { sliderEls[k].input.disabled = !s.film; sliderEls[k].el.classList.toggle('off', !s.film); }
+  for (const k of ['vigMid', 'vigRound', 'vigFeather']) sliderEls[k].el.classList.toggle('off', !s.vigAmount);
+  $('#bw').checked = !!s.bw;
+  $('#mixhead').textContent = s.bw ? 'Black & white mix' : 'Color mixer';
   $('#filmhint').hidden = !!s.film;
   $('#fxshuffle').hidden = !(s.leak || s.dust);
   $('#negon').checked = !!s.negative;
@@ -327,7 +387,7 @@ function syncUi() {
   syncMasks();
   drawCurve();
   syncMix();
-  syncTone();
+  syncGrade();
   syncSpots();
   $('#auto').classList.toggle('on', !!s.auto);
   $('#auto').setAttribute('aria-pressed', String(!!s.auto));
@@ -572,7 +632,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   const [x, y] = pos(e);
-  if (picking) { (picking === 'neg' ? pickBase : pickWhite)(x, y); pointers.delete(e.pointerId); return; }
+  if (picking) { (picking === 'neg' ? pickBase : picking === 'range' ? pickRange : pickWhite)(x, y); pointers.delete(e.pointerId); return; }
   if (activeTab() === 'local' && brushMode && st().masks?.[activeMask]) { drag = brushDown(x, y); return; }
   if (spotMode && activeTab() === 'local') { drag = spotPointerDown(x, y) ? { spot: true } : null; canvas.classList.toggle('grabbing', !!drag); return; }
   if (cropMode()) drag = cropDown(x, y, e.pointerType === 'touch' ? 24 : 12);
@@ -652,7 +712,11 @@ const MASK_SLIDERS = [
   { key: 'contrast', label: 'Contrast', min: -1, max: 1, step: 0.01, fmt: pct },
   { key: 'temp', label: 'Temperature', min: -1, max: 1, step: 0.01, fmt: pct },
   { key: 'saturation', label: 'Saturation', min: -1, max: 1, step: 0.01, fmt: pct },
-  { key: 'feather', label: 'Feather (soft edge)', min: 0.05, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%`, radial: true },
+  { key: 'feather', label: 'Feather (soft edge)', min: 0.05, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%`, radial: true, def: 0.5 },
+  // range: the filter acts only on some brightness, or on one colour (picked from the photo)
+  { key: 'lo', label: 'Only brighter than', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}`, range: true, def: 0 },
+  { key: 'hi', label: 'Only darker than', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}`, range: true, def: 1 },
+  { key: 'hueW', label: 'Color range (narrow – wide)', min: 10, max: 180, step: 1, fmt: (v) => `${Math.round(v)}°`, range: true, def: 60, hue: true },
 ];
 const maskEls = {};
 for (const d of MASK_SLIDERS) {
@@ -662,8 +726,8 @@ for (const d of MASK_SLIDERS) {
   const input = el.querySelector('input');
   input.addEventListener('input', () => setMask({ [d.key]: parseFloat(input.value) }, false));
   input.addEventListener('change', () => commit());
-  input.addEventListener('dblclick', () => setMask({ [d.key]: d.key === 'feather' ? 0.5 : 0 }));
-  $('#maskSliders').append(el);
+  input.addEventListener('dblclick', () => setMask({ [d.key]: d.def ?? 0 }));
+  (d.range ? $('#rangeSliders') : $('#maskSliders')).append(el);
   maskEls[d.key] = { el, input, out: el.querySelector('output'), d };
 }
 function setMask(patch, record = true) {
@@ -779,12 +843,39 @@ function syncMasks() {
     : m.type === 'brush' ? (m.base ? 'Found by itself. Paint or Erase to fix the edges.' : 'Choose Paint, then drag on the picture.')
     : 'Drag the dots on the picture to place it. Paint or Erase adds to it or takes away.';
   for (const { el, input, out, d } of Object.values(maskEls)) {
-    el.hidden = d.radial && m.type !== 'radial';
-    const v = m[d.key] ?? (d.key === 'feather' ? 0.5 : 0);
+    el.hidden = (d.radial && m.type !== 'radial') || (d.hue && !(m.hue >= 0));
+    const v = m[d.key] ?? d.def ?? 0;
     if (document.activeElement !== input) input.value = v;
     out.textContent = d.fmt(v);
   }
   $('#maskinv').checked = !!m.invert;
+  const hasHue = m.hue >= 0;
+  $('#rangeany').hidden = !hasHue;
+  $('#rangeswatch').hidden = !hasHue;
+  if (hasHue) $('#rangeswatch').style.background = `oklch(0.7 0.15 ${m.hue})`;
+  $('#rangepick').textContent = hasHue ? 'Pick another color' : 'Pick a color';
+}
+$('#rangepick').onclick = () => startPick('range', '#rangepick', 'Tap the color this filter should change (e.g. the blue of the sky).');
+$('#rangeany').onclick = () => setMask({ hue: -1 });
+// OKLab hue (degrees) of a linear RGB colour, as the shader's rangeW sees it
+function oklabHue(r, g, b) {
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, bb = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+  const L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
+  return { hue: (Math.atan2(bb, a) * 180 / Math.PI + 360) % 360, chroma: Math.hypot(a, bb) / Math.max(L, 0.05) };
+}
+function pickRange(x, y) {
+  endPick();
+  const p = patchAt(x, y);
+  if (!p || p.n < 3) { toast('That spot is blown out. Pick a part with some color.'); return; }
+  let c = [p.R0 / p.n, p.G0 / p.n, p.B0 / p.n];
+  if (st().negative) c = c.map((v, i) => negInv(st().negative, v, i));
+  const wb = wbGains(st().temp || 0, st().tint || 0);
+  const { hue, chroma } = oklabHue(c[0] * wb[0], c[1] * wb[1], c[2] * wb[2]);
+  if (chroma < 0.05) { toast('That spot is almost grey. Pick something with a clear color.'); return; }
+  setMask({ hue: Math.round(hue) });
 }
 // on-picture handles for the active filter
 function maskHandles() {
@@ -926,7 +1017,7 @@ function runThumbJobs() {
 async function refreshStripThumb(item) {
   if (item !== cur || !cur.img) return;
   const g = geometry(item.settings, item.img.width, item.img.height);
-  const th = 120, tw = Math.max(1, Math.round(th * g.aspect));
+  const th = 220, tw = Math.max(1, Math.round(th * g.aspect));      // sharp in the grid too
   const px = R.render(item.settings, item.lens, { w: tw, h: th, read: true });
   const c = item.el.querySelector('canvas');
   item.thumbDone = true;
@@ -945,6 +1036,8 @@ const byPath = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base'
 const relPath = (f) => f.filmlabPath || f.webkitRelativePath || f.name;
 
 async function openFiles(list, { folder = false } = {}) {
+  // Lightroom presets dropped or opened on their own: import them
+  if (!folder && list.length && [...list].every((f) => /\.(xmp|lrtemplate|zip)$/i.test(f.name))) { importPresets([...list]); return; }
   // by name too: Firefox gives files picked from a folder no type
   const isImage = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|avif|heic|heif|gif|bmp)$/i.test(f.name);
   let files = [...list].filter((f) => !f.name.startsWith('.') && (isRaw(f) || isTiff(f) || isImage(f)));
@@ -972,7 +1065,7 @@ async function openFiles(list, { folder = false } = {}) {
   // strip thumbnails, one at a time so phones are not swamped
   for (const item of fresh) {
     if (item.thumbDone) continue;
-    const c = await thumbnail(item.file).catch(() => null);
+    const c = await thumbnail(item.file, 360).catch(() => null);
     if (c && !item.thumbDone) { const t = item.el.querySelector('canvas'); t.width = c.width; t.height = c.height; t.getContext('2d').drawImage(c, 0, 0); }
   }
 }
@@ -1320,7 +1413,7 @@ $('#redo').onclick = redo;
 const PASTE_GROUPS = [
   ['film', 'Film look, leak and dust', ['film', 'strength', 'grain', 'halation', 'leak', 'dust', 'fxSeed']],
   ['light', 'Light (incl. clarity, dehaze, tone curve)', ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'clarity', 'dehaze', 'curve', 'recover']],
-  ['color', 'Color (white balance, mixer, split toning)', ['temp', 'tint', 'vibrance', 'saturation', 'mix', 'tone']],
+  ['color', 'Color (white balance, black & white, mixer, grading)', ['temp', 'tint', 'vibrance', 'saturation', 'bw', 'mix', 'tone', 'grade']],
   ['negative', 'Film negative', ['negative']],
   ['detail', 'Detail (noise reduction, sharpening)', ['nrLuma', 'nrColor', 'sharpen']],
   ['lens', 'Lens corrections', ['lensAuto', 'distortion', 'vignette', 'fringe']],
@@ -1328,8 +1421,9 @@ const PASTE_GROUPS = [
   ['spots', 'Removed spots', ['spots']],
   ['crop', 'Crop, rotation, perspective', ['rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'vertical', 'horizontal']],
   ['border', 'Border', ['border']],
+  ['vignette', 'Vignette', ['vigAmount', 'vigMid', 'vigRound', 'vigFeather']],
 ];
-const pasteOn = new Set(keep('pastegroups', ['film', 'light', 'color', 'negative', 'detail', 'lens', 'border']));
+const pasteOn = new Set(keep('pastegroups', ['film', 'light', 'color', 'negative', 'detail', 'lens', 'border', 'vignette']));
 const pasteBoxes = PASTE_GROUPS.map(([id, label]) => {
   const l = document.createElement('label');
   l.className = 'toggle';
@@ -1482,6 +1576,9 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'c' || e.key === 'C') $('#compare').click();
   else if ((e.key === 'm' || e.key === 'M') && activeTab() === 'local' && activeMask >= 0) $('#maskshow').click();
   else if (e.key === '?') $('#helpdlg').showModal();
+  else if ((e.key === 'g' || e.key === 'G') && items.length) setGrid(!gridOn);
+  else if (e.key === 'Enter' && gridOn && !e.target.matches('button, input')) setGrid(false);
+  else if (gridOn && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) gridRow(e);
   else if (e.key === '/' && cur) { e.preventDefault(); $('.tabs button[data-tab=film]').click(); $('#filmsearch').focus(); }
   else onKey?.(e);
 });
@@ -1575,6 +1672,7 @@ function openExport(list) {
   exportList = list;
   $('#exportn').textContent = list.length > 1 ? `${list.length} photos` : list[0].file.name;
   $('#exnote').textContent = list.length > 1 ? 'They are saved together in one .zip file.' : '';
+  $('#excuberow').hidden = !(list.length === 1 && list[0] === cur);
   $('#exprog').hidden = true;
   $('#exgo').disabled = false;
   $('#exgo').textContent = 'Export';
@@ -1583,6 +1681,26 @@ function openExport(list) {
   dlg.showModal();
 }
 $('#export').onclick = () => cur && openExport([cur]);
+// the edit's colour as a .cube LUT (video editors), sRGB / Rec.709 in and out
+function cubeText(table, title, N = 33) {
+  const lines = [`TITLE "${title.replace(/"/g, "'")}"`, '# Made with Filmlab: the colour of one edit (no crop, filters, grain, glow or vignettes).',
+    '# Input and output: sRGB / Rec.709 coded values.', `LUT_3D_SIZE ${N}`, 'DOMAIN_MIN 0 0 0', 'DOMAIN_MAX 1 1 1'];
+  for (let i = 0; i < N * N * N; i++) lines.push(`${table[i * 3].toFixed(6)} ${table[i * 3 + 1].toFixed(6)} ${table[i * 3 + 2].toFixed(6)}`);
+  return lines.join('\n') + '\n';
+}
+$('#excube').onclick = () => {
+  const it = exportList[0];
+  if (!it || it !== cur) return;
+  try {
+    const film = it.settings.film ? R.filmByKey?.[it.settings.film]?.name : '';
+    const base = it.file.name.replace(/\.[^.]+$/, '');
+    const title = film ? `${film} (${base})` : `Filmlab look (${base})`;
+    const text = cubeText(R.bakeTable(it.settings), title);
+    download(new Blob([text], { type: 'text/plain' }), `${base}${film ? '-' + film.replace(/[^\w.-]+/g, '-') : ''}.cube`);
+    toast('Saved the look as a .cube LUT.');
+  } catch (e) { toast('Could not make the LUT: ' + e.message); }
+  finally { restoreCur(); }
+};
 $('#exportsel').onclick = () => openExport(items.filter((i) => i.selected));
 $('#exgo').onclick = async (e) => {
   e.preventDefault();
@@ -1618,6 +1736,68 @@ $('#exgo').onclick = async (e) => {
   } finally {
     if (cur?.img) restoreCur();
   }
+};
+
+// ------------------------------------------------------------------ grid view
+// The library as a grid of large pictures in place of the photo and the panel: for sorting,
+// rating and selecting a folder. Click picks a photo, double-click (or Enter, G) edits it.
+let gridOn = false;
+function setGrid(on) {
+  gridOn = on;
+  document.body.classList.toggle('grid', on);
+  $('#gridbtn').classList.toggle('on', on);
+  $('#gridbtn').setAttribute('aria-pressed', String(on));
+  $('#gridbtn').textContent = on ? 'Edit' : 'Grid';
+  $('#gridbtn').title = on ? 'Back to editing the picked photo (G, Enter)' : 'Show the photos as a grid of large pictures, to sort and rate them (G). Double-click one, or press Enter, to edit it.';
+  cur?.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  requestRender();
+}
+$('#gridbtn').onclick = () => setGrid(!gridOn);
+$('#strip').addEventListener('dblclick', (e) => { if (gridOn && e.target.closest('.thumb') && !e.target.matches('input')) setGrid(false); });
+// ↑ ↓: the photo above or below, by where the pictures sit
+function gridRow(e) {
+  const vis = items.filter((i) => !i.el.hidden);
+  if (!cur || !vis.length) return;
+  e.preventDefault();
+  const r0 = cur.el.getBoundingClientRect(), down = e.key === 'ArrowDown';
+  const rows = vis.map((i) => [i, i.el.getBoundingClientRect()]).filter(([, r]) => (down ? r.top > r0.top + 4 : r.top < r0.top - 4));
+  if (!rows.length) return;
+  const rowTop = down ? Math.min(...rows.map(([, r]) => r.top)) : Math.max(...rows.map(([, r]) => r.top));
+  const cx = r0.left + r0.width / 2;
+  const best = rows.filter(([, r]) => Math.abs(r.top - rowTop) < 4).sort((a, b) => Math.abs(a[1].left + a[1].width / 2 - cx) - Math.abs(b[1].left + b[1].width / 2 - cx))[0];
+  select(best[0]);
+}
+
+// ------------------------------------------------------------------ contact sheet
+$('#contactsel').onclick = async () => {
+  const sel = items.filter((i) => i.selected), list = sel.length ? sel : items.filter((i) => !i.el.hidden);
+  if (!list.length) return;
+  const { contactSheets, PER_PAGE } = await import('./contact.js');
+  const folder = relPath(list[0].file).includes('/') ? relPath(list[0].file).split('/')[0] : '';
+  $('#contactsel').disabled = true;
+  try {
+    const pages = await contactSheets(list, {
+      title: `FILMLAB CONTACT SHEET${folder ? '   ·   ' + folder.toUpperCase() : ''}`,
+      filmName: (item) => (item.settings.film ? R.filmByKey?.[item.settings.film]?.name : ''),
+      prepare: (item) => ensurePreview(item).then(() => true, () => false),
+      render: async (item, w, h) => {
+        R.setImage(item.img);
+        const px = R.render(item.settings, item.lens, { w, h, read: true });
+        return new ImageData(new Uint8ClampedArray(px.buffer), w, h);
+      },
+      progress: (f, text) => busy(text),
+    });
+    const day = new Date().toISOString().slice(0, 10);
+    if (pages.length === 1) download(pages[0], `contact-sheet-${day}.jpg`);
+    else {
+      const { zipSync } = await import('../vendor/fflate/fflate.js');
+      const files = {};
+      for (const [k, b] of pages.entries()) files[`contact-sheet-${day}-${k + 1}.jpg`] = [new Uint8Array(await b.arrayBuffer()), { level: 0 }];
+      download(new Blob([zipSync(files)], { type: 'application/zip' }), `contact-sheets-${day}.zip`);
+    }
+    toast(`Contact sheet of ${list.length} photo${list.length === 1 ? '' : 's'}${pages.length > 1 ? ` on ${pages.length} sheets (${PER_PAGE} a sheet), in one .zip` : ''}.`);
+  } catch (e) { toast('Could not make the contact sheet: ' + e.message); }
+  finally { busy(null); $('#contactsel').disabled = false; if (cur?.img) restoreCur(); }
 };
 
 // ------------------------------------------------------------------ virtual copies
@@ -1806,39 +1986,87 @@ function drawSpotOverlay(svg) {
   svg.innerHTML = out;
 }
 
-// ------------------------------------------------------------------ split toning
-const TONE_SLIDERS = [
-  { label: 'Shadows hue', min: 0, max: 360, step: 1, fmt: (v) => `${Math.round(v)}°`, hue: true },
-  { label: 'Shadows amount', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
-  { label: 'Highlights hue', min: 0, max: 360, step: 1, fmt: (v) => `${Math.round(v)}°`, hue: true },
-  { label: 'Highlights amount', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
-  { label: 'Balance (shadows – highlights)', min: -1, max: 1, step: 0.01, fmt: pct },
-];
-const TONE0 = [220, 0, 40, 0, 0];
-const toneEls = TONE_SLIDERS.map((d, j) => {
-  const el = document.createElement('div');
-  el.className = 'slider' + (d.hue ? ' hue' : '');
-  el.innerHTML = `<label for="t-${j}">${d.label}</label><output></output><input type="range" id="t-${j}" min="${d.min}" max="${d.max}" step="${d.step}">`;
-  const input = el.querySelector('input');
-  input.addEventListener('input', () => setTone(j, parseFloat(input.value), false));
+// ------------------------------------------------------------------ colour grading
+// A wheel each for shadows, midtones, highlights and the whole picture: the direction is the hue,
+// the distance from the middle how strong; the slider under it lightens or darkens that part.
+// Older edits' split toning shows (and renders) as the shadows and highlights wheels.
+const GRADE0 = { shadows: [0, 0, 0], mids: [0, 0, 0], highs: [0, 0, 0], global: [0, 0, 0], blend: 0.5, balance: 0 };
+const ZONE_NAMES = { shadows: 'Shadows', mids: 'Midtones', highs: 'Highlights', global: 'Global' };
+const gradeNow = () => ({ ...GRADE0, ...(gradeOf(st()) || {}) });
+function setGrade(patch, record = true) {
+  const g = { ...gradeNow(), ...patch };
+  const off = GRADE_ZONES.every((z) => !g[z][1] && !g[z][2]) && g.blend === 0.5 && !g.balance;
+  set({ grade: off ? null : g, tone: null }, record);
+}
+const wheelEls = {};
+for (const z of GRADE_ZONES) {
+  const box = document.createElement('div');
+  box.className = 'wheelbox';
+  box.innerHTML = `<div class="wheel" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100"><i class="dot"></i></div>
+    <div class="slider"><label for="g-${z}">${ZONE_NAMES[z]}</label><output></output>
+    <input type="range" id="g-${z}" min="-1" max="1" step="0.01" aria-label="${ZONE_NAMES[z]} luminance"></div>`;
+  const wheel = box.querySelector('.wheel'), input = box.querySelector('input');
+  const fromPointer = (e, record) => {
+    const r = wheel.getBoundingClientRect();
+    const dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2;
+    const amt = Math.min(1, Math.hypot(dx, dy) / (r.width / 2));
+    const hue = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+    setGrade({ [z]: [Math.round(hue), Math.round(amt * 100) / 100, gradeNow()[z][2]] }, record);
+  };
+  wheel.addEventListener('pointerdown', (e) => { wheel.setPointerCapture(e.pointerId); fromPointer(e, false); });
+  wheel.addEventListener('pointermove', (e) => { if (wheel.hasPointerCapture(e.pointerId)) fromPointer(e, false); });
+  wheel.addEventListener('pointerup', () => commit());
+  wheel.addEventListener('dblclick', () => setGrade({ [z]: [0, 0, gradeNow()[z][2]] }));
+  wheel.addEventListener('keydown', (e) => {      // ← → turn the hue, ↑ ↓ the amount
+    const [h, a, l] = gradeNow()[z], k = e.shiftKey ? 10 : 2;
+    const next = { ArrowLeft: [(h + 360 - k) % 360, a], ArrowRight: [(h + k) % 360, a], ArrowUp: [h, Math.min(1, a + k / 100)], ArrowDown: [h, Math.max(0, a - k / 100)] }[e.key];
+    if (!next) return;
+    e.preventDefault(); e.stopPropagation();
+    setGrade({ [z]: [...next, l] });
+  });
+  input.addEventListener('input', () => { const v = gradeNow()[z]; setGrade({ [z]: [v[0], v[1], parseFloat(input.value)] }, false); });
   input.addEventListener('change', () => commit());
-  input.addEventListener('dblclick', () => setTone(j, TONE0[j]));
-  $('#toneSliders').append(el);
+  input.addEventListener('dblclick', () => { const v = gradeNow()[z]; setGrade({ [z]: [v[0], v[1], 0] }); });
+  $('#wheels').append(box);
+  wheelEls[z] = { wheel, dot: box.querySelector('.dot'), input, out: box.querySelector('output') };
+}
+const GRADE_SLIDERS = [
+  { key: 'blend', label: 'Blending (how much the parts overlap)', min: 0, max: 1, fmt: (v) => `${Math.round(v * 100)}` },
+  { key: 'balance', label: 'Balance (shadows – highlights)', min: -1, max: 1, fmt: pct },
+];
+const gradeSl = GRADE_SLIDERS.map((d) => {
+  const el = document.createElement('div');
+  el.className = 'slider';
+  el.innerHTML = `<label for="gb-${d.key}">${d.label}</label><output></output><input type="range" id="gb-${d.key}" min="${d.min}" max="${d.max}" step="0.01">`;
+  const input = el.querySelector('input');
+  input.addEventListener('input', () => setGrade({ [d.key]: parseFloat(input.value) }, false));
+  input.addEventListener('change', () => commit());
+  input.addEventListener('dblclick', () => setGrade({ [d.key]: GRADE0[d.key] }));
+  $('#gradeSliders').append(el);
   return { el, input, out: el.querySelector('output'), d };
 });
-function setTone(j, v, record = true) {
-  const t = [...(st().tone || TONE0)]; t[j] = v;
-  set({ tone: t[1] || t[3] || t[4] ? t : (t[0] === TONE0[0] && t[2] === TONE0[2] ? null : t) }, record);
+function syncGrade() {
+  const g = gradeNow();
+  for (const z of GRADE_ZONES) {
+    const [h, a, l] = g[z], { wheel, dot, input, out } = wheelEls[z];
+    const rad = h * Math.PI / 180;
+    dot.style.left = `${50 + 50 * a * Math.cos(rad)}%`; dot.style.top = `${50 + 50 * a * Math.sin(rad)}%`;
+    wheel.setAttribute('aria-label', `${ZONE_NAMES[z]} color: drag, or arrow keys`);
+    wheel.setAttribute('aria-valuenow', String(Math.round(a * 100)));
+    wheel.setAttribute('aria-valuetext', a ? `hue ${h}°, amount ${Math.round(a * 100)}` : 'none');
+    wheel.classList.toggle('changed', a > 0);
+    if (document.activeElement !== input || input.value != l) input.value = l;
+    out.textContent = pct(l);
+    input.closest('.slider').classList.toggle('changed', l !== 0);
+  }
+  for (const { el, input, out, d } of gradeSl) {
+    const v = g[d.key];
+    if (document.activeElement !== input || input.value != v) input.value = v;
+    out.textContent = d.fmt(v);
+    el.classList.toggle('changed', v !== GRADE0[d.key]);
+  }
 }
-function syncTone() {
-  const t = st()?.tone || TONE0;
-  toneEls.forEach(({ el, input, out, d }, j) => {
-    if (document.activeElement !== input || input.value != t[j]) input.value = t[j];
-    out.textContent = d.fmt(t[j]);
-    el.classList.toggle('changed', t[j] !== TONE0[j]);
-  });
-}
-$('#tonereset').onclick = () => set({ tone: null });
+$('#gradereset').onclick = () => set({ grade: null, tone: null });
 
 // ------------------------------------------------------------------ white balance picker
 let picking = false;          // false, 'wb' (white balance) or 'neg' (film base)
@@ -1847,12 +2075,13 @@ function startPick(kind, btn, text) {
   picking = picking === kind ? false : kind;
   $('#pickwb').classList.toggle('on', picking === 'wb');
   $('#negpick').classList.toggle('on', picking === 'neg');
+  $('#rangepick').classList.toggle('on', picking === 'range');
   canvas.style.cursor = picking ? 'crosshair' : '';
   if (picking) toast(text);
 }
 function endPick() {
   picking = false;
-  $('#pickwb').classList.remove('on'); $('#negpick').classList.remove('on');
+  $('#pickwb').classList.remove('on'); $('#negpick').classList.remove('on'); $('#rangepick').classList.remove('on');
   canvas.style.cursor = '';
 }
 $('#pickwb').onclick = () => startPick('wb', '#pickwb', 'Tap something in the photo that should be white or grey.');
@@ -2047,6 +2276,7 @@ function syncMix() {
     bandBtns[b].classList.toggle('changed', !!mix[b]);
   }
   mixEls.forEach(({ el, input, out, d }, j) => {
+    el.hidden = !!st().bw && j < 2;              // black and white: only how light each colour turns out
     const v = mix[mixBand]?.[j] || 0;
     if (document.activeElement !== input || input.value != v) input.value = v;
     out.textContent = d.fmt(v);
@@ -2054,6 +2284,7 @@ function syncMix() {
   });
 }
 $('#mixreset').onclick = () => set({ mix: null });
+$('#bw').onchange = (e) => set({ bw: e.target.checked });
 
 // ------------------------------------------------------------------ back up / restore
 const PREFS = ['favs', 'presets', 'exdest'];

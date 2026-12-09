@@ -2,7 +2,7 @@
 import { VERT, LIGHT_FRAG, BLUR_FRAG, MAIN_FRAG } from './shaders.js';
 import { geometry, colMajor } from './geometry.js';
 import { NO_LENS, autoscale } from './lens.js';
-import { halfToFloat } from './decode.js';
+import { halfToFloat, toHalf } from './decode.js';
 
 const LIGHT_LONG = 192;      // light map: long side in texels
 const REF_SHORT = 3456;      // M-Film's grain_size is in pixels of a ~3456 px short side
@@ -21,13 +21,17 @@ export const DEFAULTS = Object.freeze({
   rotate: 0, flip: false, straighten: 0, aspect: 'original', cropX: 0, cropY: 0,
   nrLuma: 0, nrColor: 0, sharpen: 0, recover: false,
   curve: null,
-  tone: null,     // split toning: [shadow hue°, shadow sat, highlight hue°, highlight sat, balance]
+  tone: null,     // split toning (older edits): [shadow hue°, shadow sat, highlight hue°, highlight sat, balance]
+  grade: null,    // colour grading: { shadows, mids, highs, global: [hue°, amount 0..1, luminance -1..1], blend 0..1, balance -1..1 }
+  bw: false,      // black and white: the mixer's luminance becomes the black-and-white mix
+  vigAmount: 0, vigMid: 0.5, vigRound: 0, vigFeather: 0.5,   // vignette after crop
   spots: [],      // spot removal: { x, y, r, sx, sy } in corrected coords (copies from sx, sy)
   vertical: 0, horizontal: 0,   // perspective
   border: null,   // a key of BORDERS (geometry.js)
   crop: null,     // part of the picture to keep, [x0, y0, x1, y1] in 0..1 (Find picture), null = all
   mix: null,      // colour mixer: { red: [hue, sat, lum], ... } each -1..1, null = off
-  masks: [],      // graduated / radial filters: { type, a: [4], feather, invert, exposure, contrast, temp, saturation }
+  masks: [],      // graduated / radial filters: { type, a: [4], feather, invert, exposure, contrast, temp, saturation,
+                  //   range: lo, hi (0..1 brightness), hue (OKLCh degrees, -1 any), hueW (degrees) }
   clarity: 0, dehaze: 0,
   negative: null, // scanned film negative: { base: [r,g,b], lo: [3], hi: [3] } densities (see estimateNegative)
   leak: 0, dust: 0, fxSeed: 1,   // light leak, dust and hairs; fxSeed picks where they fall
@@ -119,9 +123,17 @@ function atmosphere(image, neg) {
   return A.map((v) => Math.max(v / Math.max(n, 1), 0.02));
 }
 
+// colour grading as the shader takes it; older edits' split toning is grading's shadows and highlights
+export const GRADE_ZONES = ['shadows', 'mids', 'highs', 'global'];
+export function gradeOf(st) {
+  if (st.grade) return st.grade;
+  const t = st.tone;
+  if (!t || !(t[1] || t[3])) return null;
+  return { shadows: [t[0], t[1], 0], mids: [0, 0, 0], highs: [t[2], t[3], 0], global: [0, 0, 0], blend: 0.5, balance: -(t[4] || 0) };
+}
 const curveIsStraight = (c) => !c || c.length < 2 || c.every(([x, y]) => Math.abs(x - y) < 1e-4);
 
-function wbGains(temp, tint) {
+export function wbGains(temp, tint) {
   const g = [Math.pow(2, 0.6 * temp), Math.pow(2, -0.4 * tint), Math.pow(2, -0.6 * temp)];
   const y = 0.2126729 * g[0] + 0.7151522 * g[1] + 0.072175 * g[2];
   return g.map((v) => v / y);
@@ -461,10 +473,43 @@ export class Renderer {
     return g;
   }
 
+  // The edit's colour as a 3D table, for a .cube file (video editors): Float32Array RGB, red fastest.
+  // Input is sRGB-coded, as in video work; only what depends on a pixel's own colour is in it
+  // (no crop, lens, filters, clarity, dehaze, grain, glow, vignettes, leaks or dust).
+  bakeTable(st, N = 33) {
+    const keep = { src: this.src, image: this.image, full: this.full, atmKey: this.atmKey, atm: this.atm };
+    const W = N * N, H = N, half = new Uint16Array(W * H * 4);
+    const f2h = toHalf;
+    const dec = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
+      const p = (g * W + b * N + r) * 4;      // row = green, column = blue * N + red
+      half[p] = f2h(dec(r / (N - 1))); half[p + 1] = f2h(dec(g / (N - 1))); half[p + 2] = f2h(dec(b / (N - 1))); half[p + 3] = 0x3c00;
+    }
+    const gl = this.gl;
+    this.src = this.tex(W, H, { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, data: half, filter: gl.NEAREST });
+    this.image = { width: W, height: H, half, raw: false, baseEV: 0 };
+    this.full = null; this.atmKey = null;
+    const flat = { ...st, crop: null, aspect: 'original', rotate: 0, flip: false, straighten: 0, vertical: 0, horizontal: 0, cropX: 0, cropY: 0,
+      lensAuto: false, distortion: 0, vignette: 0, fringe: 0, masks: [], spots: [], clarity: 0, dehaze: 0, leak: 0, dust: 0,
+      border: null, nrLuma: 0, nrColor: 0, sharpen: 0, grain: 0, halation: 0, vigAmount: 0, negative: null };
+    let px;
+    try { px = this.render(flat, null, { w: W, h: H, read: true, float: true, bake: true }); }
+    finally {
+      gl.deleteTexture(this.src);
+      Object.assign(this, keep);
+    }
+    const out = new Float32Array(N * N * N * 3);
+    for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
+      const p = (g * W + b * N + r) * 3, q = ((b * N + g) * N + r) * 3;
+      for (let c = 0; c < 3; c++) out[q + c] = px[p + c] / 65535;
+    }
+    return out;
+  }
+
   // Render to the canvas or to pixels ({ w, h, read } -> Uint8Array RGBA, top row first).
   // Viewing: view is the part of the picture (uv rect, may reach outside 0..1) drawn
   // onto the w x h canvas, and virt the size the whole picture has at this zoom.
-  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile, view, virt, outside = 1, bg = [0.08, 0.08, 0.08], clipWarn = false, hires = false, splitX = -1, float = false, maskShow = -1 } = {}) {
+  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile, view, virt, outside = 1, bg = [0.08, 0.08, 0.08], clipWarn = false, hires = false, splitX = -1, float = false, maskShow = -1, bake = false } = {}) {
     const gl = this.gl;
     if (!this.src) return null;
     const film = st.film ? this.filmByKey?.[st.film] : null;
@@ -522,6 +567,7 @@ export class Renderer {
         gl.uniform4fv(loc.uMaskA, pad((m) => m.a));
         gl.uniform4fv(loc.uMaskB, pad((m) => [m.feather ?? 0.5, m.invert ? 1 : 0, painted[masks.indexOf(m)] ? 1 : 0, 0]));
         gl.uniform4fv(loc.uMaskAdj, pad((m) => [m.exposure || 0, m.contrast || 0, m.temp || 0, m.saturation || 0]));
+        gl.uniform4fv(loc.uMaskR, pad((m) => [m.lo ?? 0, m.hi ?? 1, m.hue ?? -1, m.hueW ?? 60]));
       }
       this.bindTex(1, tone.tex, loc.uTone);
       this.bindTex(2, glow.tex, loc.uGlow);
@@ -554,15 +600,22 @@ export class Renderer {
       gl.uniform2f(loc.uGrainScale, k / clump / 256, k / clump / 256);
       gl.uniform2f(loc.uOutSize, outW, outH);
       gl.uniform1f(loc.uMonoGrain, film?.mono ? 1 : 0.7);
-      gl.uniform1f(loc.uFilmVig, film ? 0.06 : 0);
+      gl.uniform1f(loc.uFilmVig, film && !bake ? 0.06 : 0);
       gl.uniform1i(loc.uNeutral, neutral ? 1 : 0);
       gl.uniform1f(loc.uSplitX, splitX);
       gl.uniform1f(loc.uDither, float ? 0 : 1);
       gl.uniform1i(loc.uMaskShow, maskShow);
       gl.uniform3fv(loc.uBorderCol, g.border ? g.border.col : [1, 1, 1]);
-      const tn = st.tone;
-      gl.uniform4f(loc.uSplitTone, tn ? tn[0] / 360 : 0, tn ? tn[1] : 0, tn ? tn[2] / 360 : 0, tn ? tn[3] : 0);
-      gl.uniform1f(loc.uToneBal, tn ? tn[4] || 0 : 0);
+      const gr = gradeOf(st);
+      const grOn = !!gr && GRADE_ZONES.some((z) => gr[z]?.[1] || gr[z]?.[2]);
+      gl.uniform1i(loc.uGradeOn, grOn ? 1 : 0);
+      if (grOn) {
+        gl.uniform3fv(loc.uGrade, Float32Array.from(GRADE_ZONES.flatMap((z) => { const v = gr[z] || [0, 0, 0]; return [v[0] / 360, v[1], v[2]]; })));
+        gl.uniform2f(loc.uGradeBB, gr.blend ?? 0.5, gr.balance || 0);
+      }
+      gl.uniform4f(loc.uPcVig, st.vigAmount || 0, st.vigMid ?? 0.5, st.vigRound || 0, st.vigFeather ?? 0.5);
+      gl.uniform1i(loc.uBW, st.bw ? 1 : 0);
+      gl.uniform1i(loc.uBake, bake ? 1 : 0);
       const spots = (st.spots || []).slice(0, 16);
       gl.uniform1i(loc.uSpotN, spots.length);
       if (spots.length) {
