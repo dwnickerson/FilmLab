@@ -800,6 +800,7 @@ function runThumbJobs() {
   const t0 = performance.now();
   const g = geometry(st(), cur.img.width, cur.img.height);
   const tw = 150, th = Math.max(1, Math.round(tw / g.aspect));
+  $('#films').style.setProperty('--tile-ar', String(Math.min(1.5, Math.max(0.8, g.aspect))));
   while (thumbJobs.length && performance.now() - t0 < 24) {
     const key = thumbJobs.shift();
     const tile = filmTiles.get(key);
@@ -1829,3 +1830,7 @@ if ('launchQueue' in window) {
     if (params.files?.length) openFiles(await Promise.all(params.files.map((h) => h.getFile())));
   });
 }
+
+// phones: the groups row sticks just under the tabs, so it needs their height
+const tabsEl = document.querySelector('#panel > .tabs');
+new ResizeObserver(() => document.documentElement.style.setProperty('--tabs-h', `${tabsEl.offsetHeight}px`)).observe(tabsEl);
