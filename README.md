@@ -14,7 +14,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Zoom:** Fit / 100% buttons, double-click, mouse wheel or pinch; drag to pan. At 100% the full-resolution picture is used.
 - **Detail:** luminance and color noise reduction, and sharpening. Auto sets them from the ISO for RAWs. Best judged at 100%.
 - **Highlight recovery** (Light tab): rebuilds clipped highlights from the channels that are not clipped (LibRaw's highlight mode 5). Auto turns it on when a photo has clipped areas.
-- **Local filters** (Local tab): up to 6 graduated and radial filters, each with its own exposure, contrast, temperature, saturation, shadows and highlights. Drag the handles on the photo.
+- **Area filters** (Areas tab): up to 6 graduated and radial filters, each with its own exposure, contrast, temperature, saturation, shadows and highlights. Drag the handles on the photo.
 - **Histogram** with clipping warning: the triangles light up when shadows or highlights clip; click the button (or press `J`) to paint clipped areas red and blue on the photo.
 - **Favourites and presets:** star a film look to put it under ★ Favorites. **+ Save as preset** keeps the current sliders as a one-click preset (right-click or long-press a preset to delete it).
 - **Ratings and filter:** 1–5 stars or reject (✕) per photo, filter the library by rating. Keys: `0`–`5`, `X`, `←`/`→` for the next photo, `Z` zoom.

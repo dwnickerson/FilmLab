@@ -15,7 +15,7 @@
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09o</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09p</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     Open photos
@@ -68,7 +68,7 @@
       <button data-tab="light">Light</button>
       <button data-tab="color">Color</button>
       <button data-tab="detail">Detail</button>
-      <button data-tab="local">Local</button>
+      <button data-tab="local">Areas</button>
       <button data-tab="lens">Lens</button>
       <button data-tab="crop">Crop</button>
     </nav>
@@ -212,7 +212,7 @@
         <dt>Light</dt><dd>Exposure, contrast, highlights, shadows, whites, blacks. <b>Recover blown highlights</b> rebuilds blown-out skies and lights in RAWs. <b>Tone curve</b>: drag the line to bend it (an S shape adds contrast; lifting the bottom-left corner gives faded, matte blacks).</dd>
         <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation. <b>Pick white</b>, then tap something in the photo that should be white or grey (a wall, a cloud, paper): the colour cast is gone. <b>Color mixer</b>: choose a colour dot, then change its hue, saturation and brightness, e.g. deeper blue sky, calmer orange skin, darker green leaves. <b>Split toning</b>: a colour for the shadows and one for the highlights (e.g. blue shadows, warm highlights); <b>Balance</b> moves where one ends and the other begins.</dd>
         <dt>Detail</dt><dd>Noise reduction (luminance and color) and sharpening. Zoom to 100% to judge them.</dd>
-        <dt>Local</dt><dd><b>+ Graduated</b> (e.g. darken a sky) or <b>+ Radial</b> (e.g. brighten a face). Drag the dots on the photo: for graduated, the two lines are where the effect starts and ends; for radial, move the centre and the edge. Each filter has its own sliders, <b>Invert</b> and <b>Delete filter</b>. <b>Show mask</b> (or <kbd>M</kbd>) tints in red the area the filter changes; it also shows while you drag the dots. <b>Remove spots</b>: tap each dust spot or blemish; it is covered with a matching nearby patch (dashed circle). Drag either circle to move it, change its size with the slider. Tap <b>Done with spots</b> when finished.</dd>
+        <dt>Areas</dt><dd>Change just part of the photo. <b>+ Graduated</b> (e.g. darken a sky) or <b>+ Radial</b> (e.g. brighten a face). Drag the dots on the photo: for graduated, the two lines are where the effect starts and ends; for radial, move the centre and the edge. Each filter has its own sliders, <b>Invert</b> and <b>Delete filter</b>. <b>Show mask</b> (or <kbd>M</kbd>) tints in red the area the filter changes; it also shows while you drag the dots. <b>Remove spots</b>: tap each dust spot or blemish; it is covered with a matching nearby patch (dashed circle). Drag either circle to move it, change its size with the slider. Tap <b>Done with spots</b> when finished.</dd>
         <dt>Lens</dt><dd>Lens correction (distortion, vignetting, color fringes) is automatic when your camera and lens are known. Manual sliders too.</dd>
         <dt>Crop</dt><dd>Choose a ratio, rotate, flip, straighten. Drag the photo to move it inside the frame. <b>Vertical / Horizontal perspective</b> straighten buildings that lean or converge. <b>Border</b> adds a white, black, instant-style or square frame round the photo (shown everywhere except while cropping, and exported).</dd>
       </dl>
@@ -248,7 +248,7 @@
         <tr><td><kbd>Z</kbd></td><td>zoom 100% / fit</td></tr>
         <tr><td><kbd>J</kbd></td><td>show clipping</td></tr>
         <tr><td><kbd>C</kbd></td><td>compare</td></tr>
-        <tr><td><kbd>M</kbd></td><td>show the filter's mask (Local tab)</td></tr>
+        <tr><td><kbd>M</kbd></td><td>show the filter's mask (Areas tab)</td></tr>
         <tr><td>hold <kbd>\</kbd></td><td>before</td></tr>
         <tr><td>Ctrl+Z / Ctrl+Shift+Z</td><td>undo / redo</td></tr>
         <tr><td><kbd>?</kbd></td><td>this help</td></tr>
