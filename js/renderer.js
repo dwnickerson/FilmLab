@@ -297,7 +297,7 @@ export class Renderer {
   // Render to the canvas or to pixels ({ w, h, read } -> Uint8Array RGBA, top row first).
   // Viewing: view is the part of the picture (uv rect, may reach outside 0..1) drawn
   // onto the w x h canvas, and virt the size the whole picture has at this zoom.
-  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile, view, virt, outside = 1, bg = [0.08, 0.08, 0.08], clipWarn = false, hires = false, splitX = -1, float = false } = {}) {
+  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile, view, virt, outside = 1, bg = [0.08, 0.08, 0.08], clipWarn = false, hires = false, splitX = -1, float = false, maskShow = -1 } = {}) {
     const gl = this.gl;
     if (!this.src) return null;
     const film = st.film ? this.filmByKey?.[st.film] : null;
@@ -382,6 +382,7 @@ export class Renderer {
       gl.uniform1i(loc.uNeutral, neutral ? 1 : 0);
       gl.uniform1f(loc.uSplitX, splitX);
       gl.uniform1f(loc.uDither, float ? 0 : 1);
+      gl.uniform1i(loc.uMaskShow, maskShow);
       gl.uniform3fv(loc.uBorderCol, g.border ? g.border.col : [1, 1, 1]);
       const tn = st.tone;
       gl.uniform4f(loc.uSplitTone, tn ? tn[0] / 360 : 0, tn ? tn[1] : 0, tn ? tn[2] / 360 : 0, tn ? tn[3] : 0);

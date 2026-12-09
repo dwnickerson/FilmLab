@@ -338,6 +338,7 @@ function frame() {
     w: shown.W, h: shown.H, view: shown.rect, virt: [shown.FW * shown.scale, shown.FH * shown.scale],
     outside: cropMode() ? 2 : 1, neutral, clipWarn, hires: hires && cur.full === R.fullOf,
     splitX: compare && !cropMode() ? Math.round(splitAt * shown.W) : -1,
+    maskShow: activeTab() === 'local' && !spotMode && activeMask >= 0 && (showMask || drag?.mask) ? activeMask : -1,
   });
   placeSplit();
   drawOverlays();
@@ -453,7 +454,9 @@ const endPointer = (e) => {
   pointers.delete(e.pointerId);
   if (drag && pointers.size === 0) {
     if (drag.crop || drag.mask || drag.spot) commit();
+    const wasMask = drag.mask;
     drag = null;
+    if (wasMask) requestRender();
     canvas.classList.remove('grabbing');
   }
 };
@@ -581,7 +584,8 @@ function maskHit(x, y) {
   }
   return best;
 }
-let maskDrag = null;
+let maskDrag = null, showMask = false;
+$('#maskshow').onchange = () => { showMask = $('#maskshow').checked; requestRender(); };
 function maskPointerDown(x, y) {
   const k = maskHit(x, y);
   if (!k) return false;
@@ -608,17 +612,20 @@ function drawMaskOverlay() {
   const r = canvas.getBoundingClientRect();
   svg.setAttribute('viewBox', `0 0 ${r.width} ${r.height}`);
   const dot = ([x, y], big) => `<circle cx="${x}" cy="${y}" r="${big ? 7 : 5}"/>`;
-  let out = '';
+  // lines and outlines stop at the photo's edges; the dots don't, so they can always be grabbed
+  const [x0, y0] = fromUv(0, 0), [x1, y1] = fromUv(1, 1);
+  let out = `<defs><clipPath id="photoclip"><rect x="${Math.min(x0, x1)}" y="${Math.min(y0, y1)}" width="${Math.abs(x1 - x0)}" height="${Math.abs(y1 - y0)}"/></clipPath></defs>`;
   if (h.m.type === 'grad') {
     const { p0, p1 } = h.pts;
     const dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) || 1;
     const nx = -dy / L * 3000, ny = dx / L * 3000;
+    out += '<g clip-path="url(#photoclip)">';
     for (const p of [p0, p1]) out += `<line x1="${p[0] - nx}" y1="${p[1] - ny}" x2="${p[0] + nx}" y2="${p[1] + ny}"/>`;
-    out += `<line class="axis" x1="${p0[0]}" y1="${p0[1]}" x2="${p1[0]}" y2="${p1[1]}"/>` + dot(p0) + dot(p1) + dot(h.pts.mid, true);
+    out += `<line class="axis" x1="${p0[0]}" y1="${p0[1]}" x2="${p1[0]}" y2="${p1[1]}"/></g>` + dot(p0) + dot(p1) + dot(h.pts.mid, true);
   } else {
     const [a0, a1, a2, a3] = h.m.a;
     const ring = (k) => Array.from({ length: 64 }, (_, i) => { const t = i / 64 * 2 * Math.PI; return cToScreen(a0 + a2 * k * Math.cos(t), a1 + a3 * k * Math.sin(t)).join(','); }).join(' ');
-    out += `<polygon points="${ring(1)}"/><polygon class="axis" points="${ring(1 - (h.m.feather ?? 0.5))}"/>` + dot(h.pts.c, true) + dot(h.pts.rx) + dot(h.pts.ry);
+    out += `<g clip-path="url(#photoclip)"><polygon points="${ring(1)}"/><polygon class="axis" points="${ring(1 - (h.m.feather ?? 0.5))}"/></g>` + dot(h.pts.c, true) + dot(h.pts.rx) + dot(h.pts.ry);
   }
   svg.innerHTML = out;
 }
@@ -982,6 +989,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'j' || e.key === 'J') $('#clipwarn').click();
   else if (e.key === 'z' || e.key === 'Z') zoomAt(shown?.zoomed ? 'fit' : 1);
   else if (e.key === 'c' || e.key === 'C') $('#compare').click();
+  else if ((e.key === 'm' || e.key === 'M') && activeTab() === 'local' && activeMask >= 0) $('#maskshow').click();
   else if (e.key === '?') $('#helpdlg').showModal();
   else onKey?.(e);
 });

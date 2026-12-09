@@ -167,6 +167,7 @@ uniform int uMixOn;        // colour mixer: hue, saturation, luminance per colou
 uniform vec3 uMix[8];
 uniform int uCurveOn;      // tone curve, 33 samples over 0..1 of the display value
 uniform float uCurve[33];
+uniform int uMaskShow;     // >= 0: tint where this filter acts (red)
 uniform float uDither;     // 0 for 16-bit exports
 uniform float uSplitX;     // compare: left of this pixel column shows the original (-1: off)
 uniform vec4 uSplitTone;   // split toning: shadow hue, shadow sat, highlight hue, highlight sat
@@ -446,6 +447,7 @@ void main() {
     if (max(outc.r, max(outc.g, outc.b)) >= 0.995) outc = vec3(1.0, 0.15, 0.1);
     else if (max(outc.r, max(outc.g, outc.b)) <= 0.008) outc = vec3(0.1, 0.35, 1.0);
   }
+  if (uMaskShow >= 0 && uMaskShow < uMaskN) outc = mix(outc, vec3(1.0, 0.12, 0.08), 0.6 * clamp(maskWeight(uMaskShow, corrAt(vUv)), 0.0, 1.0));
   if (outside) outc *= 0.35;
   oColor = vec4(outc, 1.0);
 }`;
