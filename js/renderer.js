@@ -299,15 +299,38 @@ export class Renderer {
   }
 
   async loadFilms(base) {
-    const [meta, img] = await Promise.all([
-      fetch(new URL('films.json', base)).then((r) => r.json()),
-      fetch(new URL('films.png', base)).then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })),
-    ]);
+    const atlas = (url, init) => fetch(url, init).then((r) => r.blob())
+      .then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
+    const [meta, img0] = await Promise.all([fetch(new URL('films.json', base)).then((r) => r.json()), atlas(new URL('films.png', base))]);
+    const cols = meta.cols || 1;
+    // a film is in the image if its block is there and not empty: white in must give something, not black
+    const fits = (im) => {
+      const c = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+      return (f) => {
+        const row = Math.floor(f.index / cols);
+        if ((row + 1) * 33 > im.height) return false;
+        if ((row + 2) * 33 <= im.height) return true;          // only the last row can have empty places
+        c.clearRect(0, 0, 1, 1);
+        c.drawImage(im, (f.index % cols) * 33 * 33 + 32 * 33 + 32, row * 33 + 32, 1, 1, 0, 0, 1, 1);
+        const d = c.getImageData(0, 0, 1, 1).data;
+        return d[0] + d[1] + d[2] > 0;
+      };
+    };
+    let img = img0;
+    // The list and the image can come from different versions (an older image kept offline, or a
+    // network too slow for it): ask again past every cache, and if that fails too, leave out the
+    // looks the image doesn't have yet rather than show them black.
+    if (!meta.films.every(fits(img))) {
+      img = await atlas(new URL('films.png?fresh=' + Date.now(), base), { cache: 'reload' }).catch(() => img0);
+      if (img.height < img0.height) img = img0;
+    }
+    const films = meta.films.filter(fits(img));
+    this.missingFilms = meta.films.length - films.length;
     this.atlas = img;
-    this.builtin = meta.films;
-    this.lutCols = meta.cols || 1;
+    this.builtin = films;
+    this.lutCols = cols;
     this.setCustomFilms([]);
-    return meta.films;
+    return films;
   }
 
   // custom: [{ key, name, table: Uint8Array 33^3*3 }] appended after the built-in films

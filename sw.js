@@ -1,7 +1,7 @@
 // Offline support: every file Filmlab needs is kept in a cache. Network first, so a
 // new version shows up whenever the server is reachable; the cache when it isn't.
 // Photos are never cached: they are read from your disk, not fetched.
-const CACHE = 'filmlab-1.1.0';
+const CACHE = 'filmlab-1.1.1';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/auto.js', 'js/customlut.js', 'js/decode.js', 'js/exif.js', 'js/export.js', 'js/geometry.js', 'js/lens.js',
@@ -13,7 +13,10 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FILES.map((f) => fetch(f + '?v=' + CACHE, { cache: 'reload' }).then((r) => {   // ?v= gets past the web host's cache too
+    if (!r.ok) throw new Error(f + ': ' + r.status);
+    return c.put(f, r);
+  })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -32,6 +35,10 @@ self.addEventListener('fetch', (e) => {
   const stop = new AbortController(), give = setTimeout(() => stop.abort(), 60000);   // a hung request is dropped in a minute
   const net = fetch(e.request, { cache: 'no-store', signal: stop.signal }).finally(() => clearTimeout(give));
   e.waitUntil(net.then((res) => (down = 0, res.ok) && caches.open(CACHE).then((c) => c.put(e.request, res.clone())), () => {}));   // a late reply still refreshes the cache
+  if (url.searchParams.has('fresh')) {              // the app asks for this copy from the network
+    e.respondWith(net.catch(() => cached().then((hit) => hit || Promise.reject(new Error('offline')))));
+    return;
+  }
   const slow = new Promise((ok) => setTimeout(ok, Date.now() < down ? 0 : WAIT)).then(cached)
     .then((hit) => { if (hit) { down = Date.now() + 30000; return hit; } return net; });
   e.respondWith(Promise.race([net, slow]).catch(async () => {

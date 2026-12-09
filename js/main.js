@@ -1985,7 +1985,10 @@ $('#restore').onchange = async (e) => {
 // ------------------------------------------------------------------ start
 const filmsReady = R.loadFilms(new URL('../data/', import.meta.url));
 filmsReady
-  .then(async () => { buildKinds(); buildFilms(R.setCustomFilms(await loadLuts())); })
+  .then(async () => {
+    buildKinds(); buildFilms(R.setCustomFilms(await loadLuts()));
+    if (R.missingFilms) toast(`${R.missingFilms} newer looks will show the next time you are online.`, 6000);
+  })
   .catch((e) => toast('Could not load the film looks: ' + e.message, 8000));
 window.addEventListener('beforeunload', () => { for (const [item, t] of saveTimers) { clearTimeout(t); saveEdit(item.key, item.settings); } });
 
