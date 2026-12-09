@@ -1990,7 +1990,6 @@ filmsReady
 window.addEventListener('beforeunload', () => { for (const [item, t] of saveTimers) { clearTimeout(t); saveEdit(item.key, item.settings); } });
 
 // ------------------------------------------------------------------ app: offline, install, "open with"
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 let installPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; $('#install').hidden = false; });
 window.addEventListener('appinstalled', () => { $('#install').hidden = true; toast('Installed. Filmlab now opens in its own window and works offline.'); });

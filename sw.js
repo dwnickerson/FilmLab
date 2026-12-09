@@ -1,7 +1,7 @@
 // Offline support: every file Filmlab needs is kept in a cache. Network first, so a
 // new version shows up whenever the server is reachable; the cache when it isn't.
 // Photos are never cached: they are read from your disk, not fetched.
-const CACHE = 'filmlab-1.0.6';
+const CACHE = 'filmlab-1.0.7';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/auto.js', 'js/customlut.js', 'js/decode.js', 'js/exif.js', 'js/export.js', 'js/geometry.js', 'js/lens.js',
@@ -18,19 +18,25 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
+// Network first, but never wait on a network that doesn't answer: a connection that
+// hangs (wifi with no internet, a half-dropped link) would otherwise keep the app from
+// opening at all. After WAIT ms the cached copy is used; the network reply, if it ever
+// comes, still refreshes the cache for next time.
+const WAIT = 3000;
+let down = 0;                                   // until when the network is taken as gone: the cache answers at once
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith((async () => {
-    try {
-      const res = await fetch(e.request, { cache: 'no-store' });
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
-      return res;
-    } catch {
-      const hit = await caches.match(e.request, { ignoreSearch: true });
-      if (hit) return hit;
-      if (e.request.mode === 'navigate') return caches.match('index.html');
-      throw new Error('offline');
-    }
-  })());
+  const cached = () => caches.match(e.request, { ignoreSearch: true, ignoreVary: true })
+    .then((hit) => hit || (e.request.mode === 'navigate' ? caches.match('index.html', { ignoreVary: true }) : undefined));
+  const stop = new AbortController(), give = setTimeout(() => stop.abort(), 60000);   // a hung request is dropped in a minute
+  const net = fetch(e.request, { cache: 'no-store', signal: stop.signal }).finally(() => clearTimeout(give));
+  e.waitUntil(net.then((res) => (down = 0, res.ok) && caches.open(CACHE).then((c) => c.put(e.request, res.clone())), () => {}));   // a late reply still refreshes the cache
+  const slow = new Promise((ok) => setTimeout(ok, Date.now() < down ? 0 : WAIT)).then(cached)
+    .then((hit) => { if (hit) { down = Date.now() + 30000; return hit; } return net; });
+  e.respondWith(Promise.race([net, slow]).catch(async () => {
+    const hit = await cached();
+    if (hit) return hit;
+    throw new Error('offline');
+  }));
 });
