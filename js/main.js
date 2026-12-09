@@ -1,5 +1,5 @@
 import { Renderer, DEFAULTS } from './renderer.js';
-import { decode, thumbnail, isRaw, ACCEPT } from './decode.js';
+import { decode, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
 import { lensProfile, NO_LENS } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
 import { geometry, outputSize, ASPECTS } from './geometry.js';
@@ -617,7 +617,7 @@ const busy = (text) => { $('#busy').hidden = !text; $('#busytext').textContent =
 const toast = (text, ms = 3500) => { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); };
 
 async function openFiles(list) {
-  const files = [...list].filter((f) => isRaw(f) || f.type.startsWith('image/'));
+  const files = [...list].filter((f) => isRaw(f) || isTiff(f) || f.type.startsWith('image/'));
   if (!files.length) { toast('Those files are not photos Filmlab can open.'); return; }
   const fresh = [];
   for (const file of files) {

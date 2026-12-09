@@ -9,7 +9,7 @@ export const RAW_EXT = new Set(['cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf',
 export const isRaw = (file) => RAW_EXT.has(file.name.split('.').pop().toLowerCase());
 // Both cases: some file pickers (e.g. Flatpak/portal ones on Linux) match the pattern
 // case-sensitively, which hid camera files named like R0000737.DNG
-export const ACCEPT = [...RAW_EXT].flatMap((e) => ['.' + e, '.' + e.toUpperCase()]).join(',') + ',image/*';
+export const ACCEPT = [...RAW_EXT, 'tif', 'tiff'].flatMap((e) => ['.' + e, '.' + e.toUpperCase()]).join(',') + ',image/*';
 
 // float -> half, for the 65536 16-bit levels and the 256 8-bit sRGB levels
 function toHalf(v) {
@@ -21,6 +21,12 @@ function toHalf(v) {
 }
 let HALF16, HALF8;
 const half16 = () => HALF16 ??= Uint16Array.from({ length: 65536 }, (_, i) => toHalf(i / 65535));
+// 16-bit sRGB-encoded levels (16-bit TIFFs) -> linear
+let HALF16S;
+const half16srgb = () => HALF16S ??= Uint16Array.from({ length: 65536 }, (_, i) => {
+  const c = i / 65535;
+  return toHalf(c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+});
 const half8 = () => HALF8 ??= Uint16Array.from({ length: 256 }, (_, i) => {
   const c = i / 255;
   return toHalf(c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
@@ -174,7 +180,47 @@ export async function decodeBitmap(file, { maxLong = 2048 } = {}) {
   return { ...pack(data, w, h, 4, maxLong, half8()), raw: false, fullW, fullH, meta: {}, baseEV: 0 };
 }
 
-export const decode = (file, opts) => (isRaw(file) ? decodeRaw(file, opts) : decodeBitmap(file, opts));
+export const isTiff = (file) => /\.tiff?$/i.test(file.name) || file.type === 'image/tiff';
+
+// TIFF: browsers other than Safari can't decode it, so UTIF.js (MIT, with pako for
+// Deflate) does. 16-bit RGB/grey keeps all its levels; anything else goes through
+// UTIF's 8-bit RGBA conversion. Read as sRGB (an embedded ICC profile is not applied).
+let utif = null;
+function loadUtif() {
+  const add = (src) => new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = new URL(src, import.meta.url).href; s.onload = res; s.onerror = () => rej(new Error('could not load the TIFF reader'));
+    document.head.append(s);
+  });
+  return (utif ??= add('../vendor/utif/pako_inflate.min.js').then(() => add('../vendor/utif/UTIF.js')).then(() => self.UTIF));
+}
+export async function decodeTiff(file, { maxLong = 2048 } = {}) {
+  const U = await loadUtif();
+  const buf = await file.arrayBuffer();
+  const ifds = U.decode(buf).filter((d) => d.t256 && d.t257);
+  if (!ifds.length) throw new Error('no picture found in this TIFF');
+  const ifd = ifds.reduce((a, b) => (b.t256[0] * b.t257[0] > a.t256[0] * a.t257[0] ? b : a));   // the full-size page
+  U.decodeImage(buf, ifd);
+  const w = ifd.width, h = ifd.height;
+  const bps = ifd.t258?.[0] || 8, spp = ifd.t277?.[0] || 1, photo = ifd.t262?.[0];
+  let packed;
+  if (bps === 16 && (photo === 2 || photo === 1) && ifd.data.length >= w * h * spp * 2) {
+    const src = new Uint16Array(ifd.data.buffer.slice(ifd.data.byteOffset, ifd.data.byteOffset + w * h * spp * 2));
+    let data = src, ch = spp;
+    if (spp < 3) {                              // grey (+ alpha) -> RGB
+      data = new Uint16Array(w * h * 3);
+      for (let i = 0, q = 0; i < w * h; i++, q += spp) { let v = src[q]; if (photo === 0) v = 65535 - v; data[i * 3] = data[i * 3 + 1] = data[i * 3 + 2] = v; }
+      ch = 3;
+    }
+    packed = pack(data, w, h, ch, maxLong, half16srgb());
+  } else {
+    packed = pack(U.toRGBA8(ifd), w, h, 4, maxLong, half8());
+  }
+  const str = (t) => (Array.isArray(t) ? t[0] : t) || '';
+  return { ...packed, raw: false, fullW: w, fullH: h, meta: { make: str(ifd.t271), model: str(ifd.t272) }, baseEV: 0 };
+}
+
+export const decode = (file, opts) => (isRaw(file) ? decodeRaw(file, opts) : isTiff(file) ? decodeTiff(file, opts) : decodeBitmap(file, opts));
 
 // A small picture for the library strip: the RAW's embedded JPEG when it has one
 export async function thumbnail(file, size = 240) {
@@ -189,6 +235,17 @@ export async function thumbnail(file, size = 240) {
       else blob = null;
     } catch { blob = null; } finally { lr.dispose(); }
     if (!blob) return null;
+  }
+  if (isTiff(file)) {                 // most browsers can't make a bitmap from a TIFF
+    try { await createImageBitmap(file); } catch {
+      const img = await decodeTiff(file, { maxLong: size });
+      const h2f = halfToFloat(), px = new Uint8ClampedArray(img.width * img.height * 4);
+      const enc = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+      for (let i = 0; i < px.length; i++) px[i] = (i & 3) === 3 ? 255 : enc(Math.min(1, Math.max(0, h2f[img.half[i]])));
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      c.getContext('2d').putImageData(new ImageData(px, img.width, img.height), 0, 0);
+      return c;
+    }
   }
   try {
     const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });

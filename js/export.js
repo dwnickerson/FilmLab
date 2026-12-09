@@ -1,6 +1,6 @@
 // Export: decode each photo again at full size, develop it with its edits, save JPEGs.
 // One photo downloads as a .jpg, several as one .zip. Originals are only ever read.
-import { decodeRaw, decodeBitmap, isRaw } from './decode.js';
+import { decodeRaw, decode, isRaw } from './decode.js';
 import { outputSize } from './geometry.js';
 import { Zip, ZipPassThrough } from '../vendor/fflate/fflate.js';
 
@@ -43,7 +43,7 @@ async function developOne(R, item, { maxLong, quality }) {
     const half = !item.img.fallback && Number.isFinite(maxLong) && maxLong * 1.15 <= Math.max(item.img.fullW, item.img.fullH) / 2;
     img = await decodeRaw(item.file, { full: !half, maxLong: Math.min(limit, half ? limit : Infinity) });
   } else {
-    img = await decodeBitmap(item.file, { maxLong: limit });
+    img = await decode(item.file, { maxLong: limit });
   }
   img.baseEV = item.img.baseEV;              // the same metering as the preview, so it looks the same
   R.setImage(img);
