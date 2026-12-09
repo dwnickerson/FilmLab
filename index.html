@@ -15,7 +15,7 @@
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09n</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09o</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     Open photos
@@ -55,6 +55,7 @@
   </section>
 
   <aside id="panel" class="disabled">
+    <div class="boxhead" id="histhead"><button class="fold" type="button" data-fold="hist" data-targets="#histbox">Histogram</button></div>
     <div id="histbox">
       <canvas id="histo" width="300" height="64"></canvas>
       <span id="cliplo" title="Shadows clipped to black"></span><span id="cliphi" title="Highlights clipped to white"></span>
@@ -74,7 +75,9 @@
 
     <div class="tab on" id="tab-film">
       <div id="filmhead">
-      <div class="sliders" data-group="film"><p class="note" id="filmhint">Pick a film look below to use these.</p></div>
+      <div class="boxhead"><button class="fold" type="button" data-fold="filmsl" data-targets="#filmsliders">Strength, grain, glow</button></div>
+      <div class="sliders" data-group="film" id="filmsliders"><p class="note" id="filmhint">Pick a film look below to use these.</p></div>
+      <div class="boxhead" id="groupshead"><button class="fold" type="button" data-fold="filmgroups" data-targets="#filmkinds">Groups</button></div>
       <div class="chips" id="filmkinds"></div>
       <div class="row">
         <span class="note" id="kindcount"></span>
@@ -89,9 +92,9 @@
     <div class="tab" id="tab-light">
       <div class="sliders" data-group="light"></div>
       <label class="toggle" id="recoverrow" title="Rebuilds blown-out areas (street lights, bright sky) from the color channels that still hold detail, instead of flat white. RAW only; takes a moment."><input type="checkbox" id="recover"> Recover blown highlights</label>
-      <div class="boxhead"><span>Tone curve</span><button class="btn small" id="curvereset" type="button">Reset</button></div>
+      <div class="boxhead"><button class="fold" type="button" data-fold="curve" data-targets="#curve,#curvenote">Tone curve</button><button class="btn small" id="curvereset" type="button">Reset</button></div>
       <canvas id="curve" aria-label="Tone curve: drag the line to bend it"></canvas>
-      <p class="note">Drag the line to add a point and bend it: up brightens, down darkens. To remove a point, drag it out of the box (or double-click it).</p>
+      <p class="note" id="curvenote">Drag the line to add a point and bend it: up brightens, down darkens. To remove a point, drag it out of the box (or double-click it).</p>
     </div>
     <div class="tab" id="tab-color">
       <div class="sliders" data-group="color"></div>
@@ -99,10 +102,10 @@
         <button class="btn small" id="autowb">Auto white balance</button>
         <button class="btn small" id="pickwb" title="Then tap something in the photo that should be white or grey">Pick white</button>
       </div>
-      <div class="boxhead"><span>Color mixer</span><button class="btn small" id="mixreset" type="button">Reset</button></div>
+      <div class="boxhead"><button class="fold" type="button" data-fold="mix" data-targets="#bands,#mixSliders">Color mixer</button><button class="btn small" id="mixreset" type="button">Reset</button></div>
       <div id="bands" role="radiogroup" aria-label="Color to change"></div>
       <div class="sliders" id="mixSliders"></div>
-      <div class="boxhead"><span>Split toning</span><button class="btn small" id="tonereset" type="button">Reset</button></div>
+      <div class="boxhead"><button class="fold" type="button" data-fold="tone" data-targets="#toneSliders">Split toning</button><button class="btn small" id="tonereset" type="button">Reset</button></div>
       <div class="sliders" id="toneSliders"></div>
     </div>
     <div class="tab" id="tab-detail">
@@ -145,7 +148,7 @@
       </div>
       <div class="sliders" data-group="crop"></div>
       <p class="note">Drag the picture to place it in the frame. <b>Vertical / Horizontal perspective</b> straighten leaning buildings.</p>
-      <div class="boxhead"><span>Border</span></div>
+      <div class="boxhead"><button class="fold" type="button" data-fold="border" data-targets="#borders">Border</button></div>
       <div class="chips" id="borders"></div>
     </div>
 

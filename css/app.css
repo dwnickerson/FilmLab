@@ -151,7 +151,7 @@ dialog .row { justify-content: flex-end; }
   .bar { overflow-x: auto; scrollbar-width: none; }
   .bar > * { flex: 0 0 auto; }
   #info { display: none; }
-  #histbox { display: none; }
+  #histbox, #histhead { display: none; }
   #zoombar { bottom: 4px; right: 4px; }
   .libbar { gap: 4px; padding: 4px 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .libbar > * { flex: 0 0 auto; }
@@ -201,3 +201,11 @@ dialog .row { justify-content: flex-end; }
   #filmkinds { position: sticky; top: -12px; z-index: 2; background: var(--panel); margin: 0 -12px; padding: 8px 12px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
   #filmkinds > * { flex: 0 0 auto; }
 }
+/* foldable sections */
+.fold { appearance: none; background: none; border: 0; padding: 2px 0; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px; flex: 1; text-align: left; }
+.fold::before { content: '▾'; font-size: 11px; width: 10px; transition: transform .15s; }
+.fold.folded::before { transform: rotate(-90deg); }
+.fold:hover { color: var(--text); }
+.folded:not(.fold) { display: none !important; }
+#panel > .boxhead { margin: 0 0 -4px; }
+#filmhead > .boxhead { margin: 0; }

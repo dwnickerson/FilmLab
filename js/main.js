@@ -130,6 +130,19 @@ function toggleFav(key) {
   toast(favs.has(key) ? 'Added to ★ Favorites.' : 'Removed from Favorites.', 2000);
 }
 $('#favbtn').onclick = () => { if (cur?.settings.film) toggleFav(cur.settings.film); };
+// sections that fold away: tap the header; remembered in this browser
+document.querySelectorAll('[data-fold]').forEach((h) => {
+  const targets = h.dataset.targets.split(',').map((s) => $(s));
+  const key = 'fold.' + h.dataset.fold;
+  const show = (folded) => {
+    targets.forEach((t) => t.classList.toggle('folded', folded));
+    h.classList.toggle('folded', folded);
+    h.setAttribute('aria-expanded', String(!folded));
+    if (!folded) requestAnimationFrame(() => { if (typeof drawCurve === 'function') drawCurve(); });
+  };
+  show(!!keep(key, false));
+  h.onclick = () => { const f = !h.classList.contains('folded'); store(key, f); show(f); };
+});
 let presets = keep('presets', []);
 const PRESET_SKIP = new Set(['auto', 'masks', 'rotate', 'flip', 'straighten', 'aspect', 'cropX', 'cropY']);
 function buildPresets() {
