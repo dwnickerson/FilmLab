@@ -41,7 +41,7 @@ Very little here is new; the work is in putting existing open pieces together:
 | Part | From | License |
 |---|---|---|
 | 68 film color tables (M-Film's own set) + per-film grain/halation settings | [M-Film](https://github.com/HNGSeries/mfilm-canon-film-simulation), built with its own `make out/tables/TABLES.txt` | 53 adapted from Pat David's film emulation tables ([patdavid.net](https://patdavid.net)), 9 derived from [spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato: **CC BY-SA 4.0**. 6 from M-Film's own model: GPL-2.0 |
-| 66 more film looks: Fujifilm X-Trans III simulations, instant films, other versions of stocks | G'MIC's film color presets, as exported by [Film-Luts](https://github.com/YahiaAngelo/Film-Luts) (pinned commit af957b6), baked with M-Film's own `lut.py` | Film-Luts: MIT. The original authors and licenses of these presets are not stated, so treat them as **personal use** until you know more |
+| 66 more film looks: Fujifilm X-Trans III simulations, instant films, other versions of stocks | [G'MIC](https://gmic.eu/)'s [film color presets](https://gmic.eu/color_presets/), baked with M-Film's own `lut.py`. (The build reads them from a plain export of G'MIC's tables, [Film-Luts](https://github.com/YahiaAngelo/Film-Luts) at commit af957b6, because G'MIC stores them compressed inside the program.) | Distributed with G'MIC, open-source software under the [CeCILL](http://cecill.info/) licenses. G'MIC's presets page credits the makers of each pack |
 | Film pipeline (halation, Cineon, LUT, grain, photo curve) | M-Film's `DEVELOPING.md` and `lut.py` | GPL-2.0 |
 | RAW decoding | [LibRaw](https://www.libraw.org) via [LibRaw-Wasm](https://github.com/ybouane/LibRaw-Wasm) (`vendor/libraw`) | LibRaw: LGPL-2.1 / CDDL-1.0; wrapper: ISC |
 | Lens profiles | [Lensfun](https://github.com/lensfun/lensfun) database (`data/lensfun.json`) | CC BY-SA 3.0 |
@@ -55,7 +55,7 @@ Filmlab's own code is GPL-2.0-or-later, the same as M-Film, whose pipeline it fo
 
 ```bash
 git clone https://github.com/HNGSeries/mfilm-canon-film-simulation
-git clone https://github.com/YahiaAngelo/Film-Luts    # M-Film pins commit af957b6
+git clone https://github.com/YahiaAngelo/Film-Luts    # G'MIC's tables as plain files; M-Film pins commit af957b6
 (cd mfilm-canon-film-simulation/ml-dev/films && python3 getluts.py --from ../../../Film-Luts)
 make -C mfilm-canon-film-simulation/ml-dev/filmos/sim out/tables/TABLES.txt
 python3 tools/build_films.py mfilm-canon-film-simulation Film-Luts
