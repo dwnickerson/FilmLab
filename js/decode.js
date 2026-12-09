@@ -7,7 +7,9 @@ import { inspectTiff } from './tiff.js';
 export const RAW_EXT = new Set(['cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'raf', 'dng', 'orf', 'rw2', 'pef', 'srw',
   'x3f', '3fr', 'fff', 'iiq', 'mos', 'mrw', 'erf', 'kdc', 'dcr', 'raw', 'rwl', 'gpr']);
 export const isRaw = (file) => RAW_EXT.has(file.name.split('.').pop().toLowerCase());
-export const ACCEPT = [...RAW_EXT].map((e) => '.' + e).join(',') + ',image/*';
+// Both cases: some file pickers (e.g. Flatpak/portal ones on Linux) match the pattern
+// case-sensitively, which hid camera files named like R0000737.DNG
+export const ACCEPT = [...RAW_EXT].flatMap((e) => ['.' + e, '.' + e.toUpperCase()]).join(',') + ',image/*';
 
 // float -> half, for the 65536 16-bit levels and the 256 8-bit sRGB levels
 function toHalf(v) {

@@ -4,7 +4,7 @@
     python3 tools/build_lensfun.py LENSFUN_REPO
 
 LENSFUN_REPO is a checkout of https://github.com/lensfun/lensfun. Keeps the
-cameras (for their crop factor) and every rectilinear lens with its
+cameras (for their crop factor, and their mount: a compact's mount names its built-in lens) and every rectilinear lens with its
 distortion, chromatic aberration (TCA) and vignetting calibrations.
 """
 
@@ -38,7 +38,7 @@ def main():
     for path in sorted(db.glob("*.xml")):
         root = ET.parse(path).getroot()
         for c in root.findall("camera"):
-            cameras.append([text(c, "maker"), text(c, "model"), num(text(c, "cropfactor"), 1.0)])
+            cameras.append([text(c, "maker"), text(c, "model"), num(text(c, "cropfactor"), 1.0), text(c, "mount")])
         for l in root.findall("lens"):
             kind = text(l, "type") or "rectilinear"
             if kind != "rectilinear":

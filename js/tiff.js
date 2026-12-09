@@ -25,9 +25,9 @@ export function inspectTiff(buf) {
         const e = off + 2 + i * 12, tag = u16(e), type = u16(e + 2), count = u32(e + 4);
         const bytes = (size[type] || 1) * count;
         const at = bytes <= 4 ? e + 8 : u32(e + 8);
-        const read = (k) => (type === 3 ? u16(at + k * 2) : u32(at + k * 4));
+        const read = (k) => (type === 3 ? u16(at + k * 2) : type === 1 ? v.getUint8(at + k) : u32(at + k * 4));
         if (type === 2) tags[tag] = str(at, count);
-        else if (type === 3 || type === 4 || type === 13) {
+        else if (type === 1 || type === 3 || type === 4 || type === 13) {   // BYTE: e.g. DNGVersion
           if (at + bytes > buf.byteLength) continue;
           tags[tag] = count === 1 ? read(0) : Array.from({ length: Math.min(count, 4096) }, (_, k) => read(k));
         }

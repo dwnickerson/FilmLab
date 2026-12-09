@@ -14,16 +14,29 @@ const focals = (s) => {
   return m ? [parseFloat(m[1]), parseFloat(m[2] || m[1])] : null;
 };
 
+// Cameras Lensfun lacks that share a listed one's lens and sensor
+const SAME_AS = { 'ricoh gr ii': 'GR' };
+
 function findCamera(db, make, model) {
-  const mk = compact(make), md = compact(model);
-  let best = null;
-  for (const [cmake, cmodel, crop] of db.cameras) {
+  const mk = compact(make), first = norm(make).split(' ')[0];
+  // the model without its maker's name ("Ricoh GR III" -> "griii"), so "GR II" can't match "GR III"
+  const bare = (m) => { const c = compact(m); return c.startsWith(compact(first)) ? c.slice(compact(first).length) : c; };
+  const alias = SAME_AS[`${first} ${norm(model)}`];
+  const md = bare(alias || model);
+  for (const [cmake, cmodel, crop, mount] of db.cameras) {
     if (!mk.includes(compact(cmake).slice(0, 4)) && !compact(cmake).includes(mk.slice(0, 4))) continue;
-    const cm = compact(cmodel);
-    if (cm === md) return { maker: cmake, model: cmodel, crop };
-    if (!best && (cm.endsWith(md) || md.endsWith(cm))) best = { maker: cmake, model: cmodel, crop };
+    if (bare(cmodel) === md) return { maker: cmake, model: cmodel, crop, mount };
   }
-  return best;
+  return null;
+}
+
+// A compact's built-in lens: the lens on the camera's own mount (rather than a "+ converter" one)
+function builtInLens(db, cam) {
+  if (!cam?.mount) return null;
+  const on = db.lenses.filter((l) => l.mounts.includes(cam.mount));
+  if (!on.length || on.length > 4) return null;            // an interchangeable mount, not a compact
+  // the shot's focal length picks between the bare lens and the converter in one entry
+  return on.find((l) => !/\+|with |converter/i.test(l.model)) || (on.length === 1 ? on[0] : null);
 }
 
 function findLens(db, name, make, focal, mount) {
@@ -45,7 +58,7 @@ function findLens(db, name, make, focal, mount) {
   return bestScore >= 4 ? best : null;
 }
 
-const join = (maker, model) => (compact(model).startsWith(compact(maker)) ? model : `${maker} ${model}`);
+const join = (maker, model) => (compact(model).startsWith(compact(norm(maker).split(' ')[0])) ? model : `${maker} ${model}`);
 const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 function byFocal(list, focal) {
@@ -99,10 +112,10 @@ export const NO_LENS = { name: null, distModel: 0, distK: [0, 0, 0], tcaModel: 0
 
 // meta: { make, model, lens, lensMake, focal, aperture, focal35 }
 export async function lensProfile(meta) {
-  if (!meta?.lens || !meta.focal) return NO_LENS;
+  if (!meta?.focal) return NO_LENS;
   const db = await loadDb();
   const cam = findCamera(db, meta.make, meta.model);
-  const lens = findLens(db, meta.lens, meta.lensMake || meta.make, meta.focal);
+  const lens = findLens(db, meta.lens, meta.lensMake || meta.make, meta.focal) || builtInLens(db, cam);
   if (!lens) return { ...NO_LENS, camera: cam?.model };
   let crop = cam?.crop;
   if (!crop && meta.focal35 && meta.focal) crop = meta.focal35 / meta.focal;
