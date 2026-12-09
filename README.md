@@ -4,13 +4,23 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 
 - **Private:** photos are decoded and developed on your own device. Nothing is uploaded.
 - **Non-destructive:** your originals are only ever read. Edits are slider values, remembered in this browser (IndexedDB) and re-applied when you open the same file again. Export writes a new JPEG.
-- **RAW + JPEG:** Canon, Nikon, Sony, Fujifilm (incl. X-Trans), Olympus, Panasonic, Pentax, DNG (phones) and more, via LibRaw. JPEG/PNG/WebP via the browser.
+- **RAW, JPEG and TIFF:** Canon, Nikon, Sony, Fujifilm (incl. X-Trans), Olympus, Panasonic, Pentax, Ricoh, DNG (phones) and more, via LibRaw. JPEG/PNG/WebP via the browser. 8- and 16-bit TIFF via UTIF.
 - **Auto:** one switch sets exposure, highlights, shadows, contrast, whites, blacks, vibrance and lens correction; click it again to undo just those (sliders you moved since keep your change). There is a separate **Auto white balance** button.
 - **Lens correction:** automatic, from the Lensfun database (distortion, vignetting, color fringing) for about 1,500 lenses, plus manual sliders.
 - **Batch:** open many photos, copy one photo's edits and paste them onto the selected ones, run Auto on all of them, and export them together as a .zip.
 - **Film looks:** 134 built in, in 8 groups: Fujifilm camera simulations (Classic Chrome, Pro Neg Hi/Std, Provia, Velvia, Astia, Acros and Monochrome with filters, Sepia), color negative, slide, black & white, instant (Polaroid, Fuji FP-100C/3000B), cross-process and cinema. Each has strength, grain and glow sliders.
 - **Your own looks:** **+ Add your own LUT** takes `.cube` files and HaldCLUT `.png` images, for example from [G'MIC's color presets](https://gmic.eu/color_presets/) or RawTherapee's Film Simulation Collection. They are converted in the browser into the same kind of table as the built-in looks and kept in this browser only.
-- Crop to an aspect ratio (3:2, 4:3, 1:1, 4:5, 16:9…), rotate, flip, straighten. Undo/redo. Hold **Before** (or `\`) to compare.
+- **Crop** to an aspect ratio (3:2, 4:3, 1:1, 4:5, 16:9…), rotate, flip, straighten. The whole picture shows dimmed around the frame; drag it to move it inside the crop.
+- **Zoom:** Fit / 100% buttons, double-click, mouse wheel or pinch; drag to pan. At 100% the full-resolution picture is used.
+- **Detail:** luminance and color noise reduction, and sharpening. Auto sets them from the ISO for RAWs. Best judged at 100%.
+- **Highlight recovery** (Light tab): rebuilds clipped highlights from the channels that are not clipped (LibRaw's highlight mode 5). Auto turns it on when a photo has clipped areas.
+- **Local filters** (Local tab): up to 6 graduated and radial filters, each with its own exposure, contrast, temperature, saturation, shadows and highlights. Drag the handles on the photo.
+- **Histogram** with clipping warning: the triangles light up when shadows or highlights clip; click the button (or press `J`) to paint clipped areas red and blue on the photo.
+- **Favourites and presets:** star a film look to put it under ★ Favorites. **+ Save as preset** keeps the current sliders as a one-click preset (right-click or long-press a preset to delete it).
+- **Ratings and filter:** 1–5 stars or reject (✕) per photo, filter the library by rating. Keys: `0`–`5`, `X`, `←`/`→` for the next photo, `Z` zoom.
+- **Metadata:** exported JPEGs keep the camera, lens, exposure, date and GPS EXIF of the original.
+- **Installable and offline:** in Chrome/Edge an **Install** button adds Filmlab as an app (opens photos with *Open with*). After the first visit it works without a network.
+- Undo/redo. Hold **Before** (or `\`) to compare.
 
 ## Run it
 
@@ -46,6 +56,7 @@ Very little here is new; the work is in putting existing open pieces together:
 | RAW decoding | [LibRaw](https://www.libraw.org) via [LibRaw-Wasm](https://github.com/ybouane/LibRaw-Wasm) (`vendor/libraw`) | LibRaw: LGPL-2.1 / CDDL-1.0; wrapper: ISC |
 | Lens profiles | [Lensfun](https://github.com/lensfun/lensfun) database (`data/lensfun.json`) | CC BY-SA 3.0 |
 | Zip files | [fflate](https://github.com/101arrowz/fflate) (`vendor/fflate`) | MIT |
+| TIFF decoding | [UTIF2](https://github.com/photopea/UTIF.js) 4.1.0 with [pako](https://github.com/nodeca/pako) inflate (`vendor/utif`) | MIT |
 
 The film looks are *in the style of* each film, made by eye. They are not measurements of real film. Film names are descriptive only; this project is not affiliated with Kodak, Fujifilm, Ilford, Agfa, CineStill or others.
 
@@ -68,8 +79,8 @@ python3 tools/build_lensfun.py lensfun
 
 - **JPEG XL compressed DNGs** (the newest DNG format, used by recent phones and some new cameras) can't be decoded by LibRaw 0.22 yet. Filmlab then opens them with the browser's own RAW support (Safari on Mac and iPhone can read them) or, failing that, the full-size JPEG preview the camera embeds in the file, and tells you which it used.
 
-- Exported JPEGs carry no EXIF metadata (camera, date, GPS) yet.
 - Phones have little memory for big RAWs, so on touch devices export defaults to 4096 px. Full size may fail on 40+ MP files.
-- The preview is fitted to the screen, with no 100% zoom yet.
+- TIFFs are read as sRGB; an embedded ICC profile (e.g. ProPhoto) is not applied.
+- Installing as an app needs Chrome or Edge (Firefox on desktop can't install web apps, but offline use still works). On a phone the site must be served over https, e.g. GitHub Pages.
 - Colors match M-Film's in-camera darkroom closely (same tables; Auto meters as it does) but not pixel for pixel. Its RAW decoding differs slightly from LibRaw's.
 - Lens profiles are matched by name and focal length. A lens Lensfun doesn't know gets manual sliders only. JPEGs already have the camera's corrections applied.

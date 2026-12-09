@@ -1008,3 +1008,15 @@ R.loadFilms(new URL('../data/', import.meta.url))
   .then(async () => { buildKinds(); buildFilms(R.setCustomFilms(await loadLuts())); })
   .catch((e) => toast('Could not load the film looks: ' + e.message, 8000));
 window.addEventListener('beforeunload', () => { for (const [item, t] of saveTimers) { clearTimeout(t); saveEdit(item.key, item.settings); } });
+
+// ------------------------------------------------------------------ app: offline, install, "open with"
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; $('#install').hidden = false; });
+window.addEventListener('appinstalled', () => { $('#install').hidden = true; toast('Installed. Filmlab now opens in its own window and works offline.'); });
+$('#install').onclick = async () => { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; $('#install').hidden = true; };
+if ('launchQueue' in window) {
+  window.launchQueue.setConsumer(async (params) => {
+    if (params.files?.length) openFiles(await Promise.all(params.files.map((h) => h.getFile())));
+  });
+}

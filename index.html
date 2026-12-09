@@ -6,15 +6,22 @@
 <title>Filmlab</title>
 <meta name="description" content="A simple, private photo editor with 68 film looks. RAW and JPEG. Runs in your browser; nothing is uploaded.">
 <link rel="stylesheet" href="css/app.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#1d1d1d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09d</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09f</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     Open photos
   </label>
   <div class="spacer"></div>
+  <button class="btn" id="install" hidden title="Install Filmlab as an app: its own window, works offline">Install</button>
   <button class="btn" id="undo" title="Undo (Ctrl+Z)" disabled>Undo</button>
   <button class="btn" id="redo" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
   <button class="btn" id="before" title="Hold to see the original (or hold \)" disabled>Before</button>
