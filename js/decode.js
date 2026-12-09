@@ -2,7 +2,7 @@
 // else through the browser. Out comes scene-linear sRGB/Rec.709 light as
 // RGBA half floats, 1.0 = the camera's white.
 import LibRaw from '../vendor/libraw/index.js';
-import { inspectTiff } from './tiff.js';
+import { inspectTiff, exposureBias } from './tiff.js';
 
 export const RAW_EXT = new Set(['cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'raf', 'dng', 'orf', 'rw2', 'pef', 'srw',
   'x3f', '3fr', 'fff', 'iiq', 'mos', 'mrw', 'erf', 'kdc', 'dcr', 'raw', 'rwl', 'gpr']);
@@ -85,25 +85,11 @@ export const halfToFloat = () => H2F ??= Float32Array.from({ length: 65536 }, (_
   return s * Math.pow(2, e - 15) * (1 + m / 1024);
 });
 
-// The scanner's metering, as M-Film's darkroom does it (stage_key): the log-average
-// luminance, every fourth pixel each way, brought to 0.11. Returns stops.
-// Most a RAW is brightened by default (stops). darktable's default is +0.7 EV into its
-// sigmoid; our photo curve puts mid grey ~0.2 EV brighter than sigmoid, so 0.5 matches it.
-export const BASE_LIFT = 0.5;
-export function meterEV(img) {
-  const h2f = halfToFloat(), d = img.half;
-  let sum = 0, n = 0;
-  for (let y = 0; y < img.height; y += 4) for (let x = 0; x < img.width; x += 4) {
-    const p = (y * img.width + x) * 4;
-    const l = Math.min(1, 0.2126 * h2f[d[p]] + 0.7152 * h2f[d[p + 1]] + 0.0722 * h2f[d[p + 2]]);
-    sum += Math.log(l + 1e-4); n++;
-  }
-  const key = Math.exp(sum / Math.max(1, n));
-  // Pull bright scenes down freely, but lift dark ones only a little: the camera
-  // already chose the exposure, and a night or low-key shot should stay dark
-  // (darktable trusts the camera the same way, at +0.7 EV). Auto can lift more.
-  return Math.max(-2, Math.min(BASE_LIFT, Math.log2(0.11 / key)));
-}
+// Every RAW starts from the same exposure, as darktable's scene-referred default does
+// (+0.7 EV into its sigmoid; our photo curve puts mid grey ~0.2 EV brighter than
+// sigmoid, so +0.5 here looks the same), with the camera's exposure compensation
+// undone. No metering: a night shot opens dark, a bright one bright. Auto meters.
+export const BASE_EV = 0.5;
 
 const RAW_SETTINGS = {
   // gamm must have all 6 entries or LibRaw-Wasm ignores it (and gamma-encodes the output)
@@ -132,7 +118,6 @@ async function libraw(file, bytes, { full, maxLong }) {
     const scale = full ? 1 : 2;
     const packed = pack(img.data, img.width, img.height, img.colors, maxLong, half16());
     const out = { ...packed, raw: true, fullW: img.width * scale, fullH: img.height * scale, meta: metaOf(meta), flip: meta?.flip || 0 };
-    out.baseEV = meterEV(out);
     return out;
   } finally {
     lr.dispose();
@@ -148,7 +133,9 @@ export async function decodeRaw(file, { full = false, maxLong = 2048 } = {}) {
   const buf = await file.arrayBuffer();
   let why;
   try {
-    return await libraw(file, new Uint8Array(buf.slice(0)), { full, maxLong });
+    const img = await libraw(file, new Uint8Array(buf.slice(0)), { full, maxLong });
+    img.baseEV = BASE_EV - exposureBias(buf);
+    return img;
   } catch (e) {
     why = e.message;
   }

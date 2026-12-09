@@ -12,7 +12,7 @@ export function inspectTiff(buf) {
   if (order !== 0x4949 && order !== 0x4d4d) return null;
   const le = order === 0x4949;
   const u16 = (o) => v.getUint16(o, le), u32 = (o) => v.getUint32(o, le);
-  if (u16(2) !== 42) return null;               // not classic TIFF (ORF/RW2/CR3 use other magics)
+  if (![42, 0x4f52, 0x5352, 0x55].includes(u16(2))) return null;   // TIFF, ORF, RW2 (CR3/RAF: see exposureBias)
   const ifds = [], seen = new Set();
   const size = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8, 13: 4, 16: 8 };
   const str = (o, n) => { let s = ''; for (let i = 0; i < n && o + i < buf.byteLength; i++) { const c = v.getUint8(o + i); if (!c) break; s += String.fromCharCode(c); } return s.trim(); };
@@ -27,6 +27,10 @@ export function inspectTiff(buf) {
         const at = bytes <= 4 ? e + 8 : u32(e + 8);
         const read = (k) => (type === 3 ? u16(at + k * 2) : type === 1 ? v.getUint8(at + k) : u32(at + k * 4));
         if (type === 2) tags[tag] = str(at, count);
+        else if ((type === 5 || type === 10) && count === 1 && at + 8 <= buf.byteLength) {   // (S)RATIONAL
+          const den = type === 10 ? v.getInt32(at + 4, le) : u32(at + 4);
+          tags[tag] = den ? (type === 10 ? v.getInt32(at, le) : u32(at)) / den : 0;
+        }
         else if (type === 1 || type === 3 || type === 4 || type === 13) {   // BYTE: e.g. DNGVersion
           if (at + bytes > buf.byteLength) continue;
           tags[tag] = count === 1 ? read(0) : Array.from({ length: Math.min(count, 4096) }, (_, k) => read(k));
@@ -57,8 +61,25 @@ export function inspectTiff(buf) {
   valid.sort((a, b) => b.length - a.length);
   return {
     make: first[271] || '', model: first[272] || '', dng: first[50706] !== undefined,
+    bias: ifds.find((t) => typeof t[37380] === 'number')?.[37380],   // EXIF ExposureBiasValue
     compression: rawIfd ? rawIfd[259] : undefined,
     compressionName: rawIfd ? (COMPRESSION[rawIfd[259]] || `type ${rawIfd[259]}`) : undefined,
     preview: valid[0] || null,
   };
+}
+
+// The camera's exposure compensation (EXIF ExposureBiasValue) in stops, 0 if unknown.
+// TIFF-based RAWs carry EXIF in their own structure; CR3 and RAF hold a TIFF block
+// (CR3's CMT2 box, RAF's JPEG "Exif" segment) near the start, so look for one there.
+export function exposureBias(buf) {
+  const ok = (b) => (typeof b === 'number' && isFinite(b) && Math.abs(b) <= 6 ? b : undefined);
+  try { const b = ok(inspectTiff(buf)?.bias); if (b !== undefined) return b; } catch { /* not TIFF */ }
+  const bytes = new Uint8Array(buf, 0, Math.min(buf.byteLength, 1 << 20));
+  for (let i = 8; i + 8 < bytes.length; i++) {
+    const ii = bytes[i] === 0x49 && bytes[i + 1] === 0x49 && bytes[i + 2] === 42 && bytes[i + 3] === 0;
+    const mm = bytes[i] === 0x4d && bytes[i + 1] === 0x4d && bytes[i + 2] === 0 && bytes[i + 3] === 42;
+    if (!ii && !mm) continue;
+    try { const b = ok(inspectTiff(buf.slice(i, Math.min(buf.byteLength, i + (1 << 20))))?.bias); if (b !== undefined) return b; } catch { /* keep looking */ }
+  }
+  return 0;
 }

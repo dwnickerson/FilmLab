@@ -22,14 +22,17 @@ const round = (v) => Math.round(v * 100) / 100;
 export function autoAdjust(img) {
   const out = {};
   let { L } = samples(img);
-  // exposure: bright RAWs are already metered to a key of 0.11 and dark ones only
-  // lifted a little (see meterEV), so lift dark scenes part of the rest of the way:
-  // a night shot gets brighter but still reads as night.
+  // exposure: meter the log-average luminance (M-Film's key of 0.11 for RAWs).
+  // Bright scenes come all the way down; dark ones are lifted fully for the first
+  // 0.75 stop and then only part of the way, so a night shot still reads as night.
   let sum = 0;
   for (const l of L) sum += Math.log(Math.min(l, 1) + 1e-4);
   const key = Math.exp(sum / L.length);
-  let ev = img.raw ? clamp(Math.log2(0.11 / key) * 0.3, 0, 0.75)
-                   : clamp(Math.log2(0.16 / key) * 0.6, -1.5, 1.5);
+  let ev;
+  if (img.raw) {
+    const m = Math.log2(0.11 / key);
+    ev = m <= 0.75 ? Math.max(m, -2) : Math.min(0.75 + (m - 0.75) * 0.3, 1.75);
+  } else ev = clamp(Math.log2(0.16 / key) * 0.6, -1.5, 1.5);
   const p99 = pct(L, 0.995) * 2 ** ev;
   if (p99 > 6) ev -= Math.min(0.7, (Math.log2(p99) - 2.6) * 0.3);
   out.exposure = round(ev);

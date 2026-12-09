@@ -29,7 +29,7 @@ You need a browser with WebGL2: any current Chrome, Edge, Firefox or Safari (des
 All on the GPU (WebGL2), in `js/shaders.js`:
 
 1. Crop, rotation and straightening, then lens correction (Lensfun's distortion, TCA and vignetting models).
-2. White balance, then exposure. RAWs are first metered to a key of 0.11, as M-Film's darkroom does, but a dark scene is lifted by at most 0.5 stops (about darktable's default +0.7 EV), so night shots stay night shots (Auto lifts them a little more).
+2. White balance, then exposure. Every RAW starts from the same exposure, like darktable's default (+0.7 EV there, with the camera's exposure compensation undone), so photos open as shot: a night scene dark, a bright one bright. **Auto** meters the photo (to M-Film's key of 0.11, lifting dark scenes only part of the way).
 3. Highlights, shadows, contrast, whites and blacks, in stops around mid grey, partly local, so shadows open up without flattening the picture.
 4. Vibrance and saturation.
 5. The film: halation (glow around bright light), Cineon log code, then the film's 33×33×33 color table with tetrahedral interpolation, then grain. This follows M-Film's documented pipeline (`ml-dev/DEVELOPING.md`). With no film, a Canon-Standard-like tone curve is used for RAWs, and the plain sRGB curve for JPEGs.
@@ -71,5 +71,5 @@ python3 tools/build_lensfun.py lensfun
 - Exported JPEGs carry no EXIF metadata (camera, date, GPS) yet.
 - Phones have little memory for big RAWs, so on touch devices export defaults to 4096 px. Full size may fail on 40+ MP files.
 - The preview is fitted to the screen, with no 100% zoom yet.
-- Colors match M-Film's in-camera darkroom closely (same tables, similar metering) but not pixel for pixel. Its RAW decoding differs slightly from LibRaw's.
+- Colors match M-Film's in-camera darkroom closely (same tables; Auto meters as it does) but not pixel for pixel. Its RAW decoding differs slightly from LibRaw's.
 - Lens profiles are matched by name and focal length. A lens Lensfun doesn't know gets manual sliders only. JPEGs already have the camera's corrections applied.
