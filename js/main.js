@@ -186,7 +186,7 @@ document.querySelectorAll('[data-fold]').forEach((h) => {
   h.onclick = () => { const f = !h.classList.contains('folded'); store(key, f); show(f); };
 });
 let presets = keep('presets', []);
-const PRESET_SKIP = new Set(['removals', 'auto', 'masks', 'rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY']);
+const PRESET_SKIP = new Set(['removals', 'lensBlur', 'auto', 'masks', 'rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY']);
 let presetFilter = '';
 function buildPresets() {
   const box = $('#presets');
@@ -394,7 +394,7 @@ function syncUi() {
   drawCurve();
   syncMix();
   syncGrade();
-  syncSpots(); syncRemove();
+  syncSpots(); syncRemove(); syncLens();
   $('#auto').classList.toggle('on', !!s.auto);
   $('#auto').setAttribute('aria-pressed', String(!!s.auto));
   $('#auto').textContent = s.auto ? 'Auto ✓' : 'Auto';
@@ -644,7 +644,10 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   const [x, y] = pos(e);
-  if (picking) { (picking === 'neg' ? pickBase : picking === 'range' ? pickRange : pickWhite)(x, y); pointers.delete(e.pointerId); return; }
+  if (picking) {
+    ({ neg: pickBase, range: pickRange, focus: pickFocus, object: pickObject, objadd: pickObject, objsub: pickObject, removeobj: removeObject }[picking] || pickWhite)(x, y, picking);
+    pointers.delete(e.pointerId); return;
+  }
   if (activeTab() === 'local' && brushMode && st().masks?.[activeMask]) { drag = brushDown(x, y); return; }
   if (spotMode && activeTab() === 'local') { drag = spotPointerDown(x, y) ? { spot: true } : null; canvas.classList.toggle('grabbing', !!drag); return; }
   if (removeMode && activeTab() === 'local') { removePointerDown(x, y); drag = { remove: true }; return; }
@@ -853,8 +856,10 @@ function syncMasks() {
   $('#brushpaint').classList.toggle('on', brushMode === 'paint');
   $('#brusherase').classList.toggle('on', brushMode === 'erase');
   $('#brushclear').disabled = !m.strokes?.length;
+  $('#objtools').hidden = !m.pts;
   $('#brushSliders').hidden = !brushMode;
   $('#masknote').textContent = brushMode ? 'Drag on the picture to ' + (brushMode === 'paint' ? 'paint the area in.' : 'take it away.') + ' Two fingers still zoom.'
+    : m.pts ? 'Found by itself. Add to it or Leave out, then tap the photo; Paint or Erase fixes the edges.'
     : m.type === 'brush' ? (m.base ? 'Found by itself. Paint or Erase to fix the edges.' : 'Choose Paint, then drag on the picture.')
     : 'Drag the dots on the picture to place it. Paint or Erase adds to it or takes away.';
   for (const { el, input, out, d } of Object.values(maskEls)) {
@@ -1211,6 +1216,7 @@ async function select(item) {
   busy(null);
   if (cur && cur !== item) cur.full = null;
   cur = item;
+  rememberLibrary();          // again, now that this is the photo to come back to
   R.setImage(item.img);
   R.fullOf = null;
   view.zoom = 'fit';
@@ -1231,7 +1237,7 @@ async function select(item) {
 // ------------------------------------------------------------------ AI fixes (ai.js): denoise and removed objects
 // They change the decoded picture itself (img.half; the decode stays in img.base), for the
 // preview, the full size and the export alike.
-const fixSig = (s) => `${s.aiDenoise || 0}|${!!s.recover}|${(s.removals || []).map((q) => q.r.join(',') + q.png.length).join(';')}`;
+const fixSig = (s) => `${s.aiDenoise || 0}|${!!s.recover}|${(s.removals || []).map((q) => q.r.join(',') + q.png.length).join(';')}|${s.lensBlur?.amount ? JSON.stringify(s.lensBlur) : ''}`;
 const needsFix = (item) => item?.img && item.img.fixSig !== fixSig(item.settings);
 let fixTok = 0;
 async function withFixes(item, img, progress) {
@@ -1258,10 +1264,156 @@ async function withFixes(item, img, progress) {
     if (half === img.base || half === img.den) half = half.slice();
     await ai.applyRemovals(half, img.width, img.height, s.removals);
   }
+  if (s.lensBlur?.amount > 0) {
+    const depth = await depthFor(item, img, progress);
+    if (img.fixTok !== tok) return img;
+    progress?.(0, 0, 'Lens blur…');
+    await new Promise((r) => setTimeout(r, 0));       // let the message show
+    half = await blurOffThread(half, img.width, img.height, depth, s.lensBlur);
+  }
   if (img.fixTok !== tok) return img;        // a newer change took over
   img.half = half; img.fixSig = sig;
   return img;
 }
+// Lens blur runs in a worker (blurworker.js); where module workers are missing, here
+let blurW = null, blurN = 0;
+const blurJobs = new Map();
+function blurOffThread(half, W, H, depth, lb) {
+  try {
+    if (!blurW) {
+      blurW = new Worker(new URL('./blurworker.js', import.meta.url), { type: 'module' });
+      blurW.onmessage = ({ data }) => { blurJobs.get(data.id)?.ok(data.out); blurJobs.delete(data.id); };
+      blurW.onerror = (e) => { e.preventDefault?.(); for (const j of blurJobs.values()) j.fail(); blurJobs.clear(); blurW = false; };
+    }
+    if (blurW === false) return ai.lensBlur(half, W, H, depth, lb);
+  } catch { blurW = false; return ai.lensBlur(half, W, H, depth, lb); }
+  return new Promise((ok) => {
+    const id = ++blurN;
+    blurJobs.set(id, { ok, fail: () => ok(ai.lensBlur(half, W, H, depth, lb)) });
+    blurW.postMessage({ id, half, W, H, depth, lb });
+  });
+}
+
+// depth maps for Lens blur, one per photo (and highlight recovery), from whichever picture comes first
+const depths = new Map();
+function depthFor(item, img, progress) {
+  const k = `${item.key}|${!!item.settings.recover}`;
+  if (!depths.has(k)) {
+    const p = import('./segment.js').then(({ depthOf }) => depthOf({ ...img, half: img.base || img.half }, item.settings.negative,
+      (f) => progress?.(0, 0, `Downloading the depth model (first time only)… ${Math.round(f * 100)}%`)));
+    p.catch(() => depths.delete(k));
+    depths.set(k, p);
+    while (depths.size > 8) depths.delete(depths.keys().next().value);
+  }
+  progress?.(0, 0, 'Finding what is near and far…');
+  return depths.get(k);
+}
+
+// ---- Lens blur (Detail tab)
+const LENS_SLIDERS = [
+  { key: 'amount', label: 'Blur amount', min: 0.05, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
+  { key: 'range', label: 'Focus range (how deep the sharp part is)', min: 0, max: 0.6, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
+];
+const lensEls = LENS_SLIDERS.map((d) => {
+  const el = document.createElement('div');
+  el.className = 'slider';
+  el.innerHTML = `<label for="lb-${d.key}">${d.label}</label><output></output><input type="range" id="lb-${d.key}" min="${d.min}" max="${d.max}" step="${d.step}">`;
+  const input = el.querySelector('input');
+  // the blur runs on the processor: only when the slider is let go
+  input.addEventListener('input', () => { el.querySelector('output').textContent = d.fmt(parseFloat(input.value)); });
+  input.addEventListener('change', () => set({ lensBlur: { ...st().lensBlur, [d.key]: parseFloat(input.value) } }));
+  $('#lensSliders').append(el);
+  return { d, el, input, out: el.querySelector('output') };
+});
+function syncLens() {
+  const lb = st()?.lensBlur;
+  $('#lensblur').checked = !!lb?.amount;
+  $('#lensedit').hidden = !lb?.amount;
+  for (const { d, input, out } of lensEls) {
+    const v = lb?.[d.key] ?? (d.key === 'range' ? 0.15 : 0.5);
+    if (document.activeElement !== input) input.value = v;
+    out.textContent = d.fmt(v);
+  }
+}
+$('#lensblur').onchange = async (e) => {
+  if (!cur?.img) return;
+  if (!e.target.checked) { set({ lensBlur: null }); return; }
+  const item = cur;
+  busy('Finding what is near and far…');
+  try {
+    const depth = await depthFor(item, item.img, previewProgress(item));
+    if (item === cur) set({ lensBlur: { amount: 0.5, range: 0.15, focus: ai.autoFocus(depth) } });
+  } catch (err) { toast('The depth model could not run: ' + (err?.message || err), 8000); e.target.checked = false; busy(null); }
+};
+$('#pickfocus').onclick = () => startPick('focus', '#pickfocus', 'Tap what should be sharp.');
+async function pickFocus(x, y) {
+  endPick();
+  const item = cur, [px, py] = screenToPic(x, y);
+  const depth = await depthFor(item, item.img);
+  if (item === cur) set({ lensBlur: { ...st().lensBlur, focus: ai.depthAt(depth, px / item.img.width, py / item.img.height) } });
+}
+// hold Show depth: the depth map in place of the photo
+{
+  const b = $('#showdepth');
+  const show = async (on) => {
+    if (!cur?.img) return;
+    if (!on) { restoreCur(); return; }
+    const d = await depthFor(cur, cur.img), img = cur.img, half = new Uint16Array(img.width * img.height * 4);
+    for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
+      const v = toHalf(Math.pow(ai.depthAt(d, (x + 0.5) / img.width, (y + 0.5) / img.height), 2.2) * 0.6), p = (y * img.width + x) * 4;
+      half[p] = half[p + 1] = half[p + 2] = v; half[p + 3] = toHalf(1);
+    }
+    R.setImage({ ...img, half, baseEV: 0 }); R.fullOf = null;
+    requestRender();
+  };
+  b.addEventListener('pointerdown', () => show(true));
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => show(false));
+}
+
+// ---- + Object: tap a thing, SAM finds it (segment.js)
+$('#addobject').onclick = () => startPick('object', '#addobject', 'Tap the thing to select.');
+$('#objadd').onclick = () => startPick('objadd', '#objadd', 'Tap a part of it that was missed.');
+$('#objsub').onclick = () => startPick('objsub', '#objsub', 'Tap a part that should not be in it.');
+const samProgress = (f) => busy(`Downloading the AI model (first time only)… ${Math.round(f * 100)}%`);
+async function pickObject(x, y, kind) {
+  endPick();
+  if (!cur?.img) return;
+  const item = cur, [px, py] = screenToPic(x, y), u = px / item.img.width, v = py / item.img.height;
+  if (u < 0 || u > 1 || v < 0 || v > 1) return;
+  const m = st().masks?.[activeMask];
+  if (kind === 'object' && (st().masks || []).length >= 6) { toast('Up to 6 filters per photo.'); return; }
+  const pts = kind === 'object' || !m?.pts ? [[u, v, 1]] : [...m.pts, [u, v, kind === 'objsub' ? 0 : 1]];
+  busy('Finding it…');
+  try {
+    const { objectAt } = await import('./segment.js');
+    const found = await objectAt(item.img, item.settings.negative, pts, samProgress);
+    if (item !== cur) return;
+    if (!found) { toast('Nothing found there. Try tapping the middle of it.'); return; }
+    if (kind === 'object' || !m?.pts) addMask('brush', { base: found.png, label: 'Object', exposure: 0.3, pts });
+    else setMask({ base: found.png, pts });
+  } catch (e) {
+    toast('The AI model could not run: ' + (e?.message || e), 8000);
+  } finally { busy(null); }
+}
+$('#removeobj').onclick = () => startPick('removeobj', '#removeobj', 'Tap the thing to remove.');
+async function removeObject(x, y) {
+  endPick();
+  if (!cur?.img) return;
+  const item = cur, img = item.img, [px, py] = screenToPic(x, y);
+  busy('Finding it…');
+  try {
+    const { objectAt } = await import('./segment.js');
+    const found = await objectAt(img, item.settings.negative, [[px / img.width, py / img.height, 1]], samProgress);
+    if (!found) { toast('Nothing found there. Try tapping the middle of it, or paint over it.'); return; }
+    // a little wider than the thing, so its edge and soft shadow go too
+    const grow = 3 + 0.006 * Math.max(img.width, img.height);
+    const patch = await ai.inpaint(img, ai.maskHole(found, img.width, img.height, grow), (t) => busy(t));
+    if (item === cur) set({ removals: [...(st().removals || []), patch] });
+  } catch (e) {
+    toast('Could not remove it: ' + (e?.message || e), 8000);
+  } finally { busy(null); }
+}
+
 // the preview's progress: in the busy box, with a guess at the time on the processor
 function previewProgress(item) {
   return (done, total, text) => {
@@ -1286,7 +1438,7 @@ function refix(item) {
       if (item === cur && item.img === img) { restoreCur(); queueFilmThumbs(); refreshStripThumb(item); }
     } catch (e) {
       toast('AI: ' + e.message, 8000);
-    } finally { if (slow) busy(null); }
+    } finally { busy(null); }
   }, 120);
 }
 
@@ -1343,7 +1495,7 @@ async function removePointerUp() {
   const item = cur, rPx = removeR * Math.max(item.img.width, item.img.height);
   busy('Removing…');
   try {
-    const patch = await ai.inpaint(item.img, stroke.pts, rPx, (t) => busy(t));
+    const patch = await ai.inpaint(item.img, ai.strokeHole(stroke.pts, rPx), (t) => busy(t));
     if (item === cur) set({ removals: [...(st().removals || []), patch] });
   } catch (e) {
     toast('Could not remove it: ' + e.message, 8000);
@@ -1617,6 +1769,7 @@ const PASTE_GROUPS = [
   ['areas', 'Area filters', ['masks']],
   ['spots', 'Removed spots', ['spots']],
   ['removals', 'Removed objects', ['removals']],
+  ['lensblur', 'Lens blur', ['lensBlur']],
   ['crop', 'Crop, rotation, perspective', ['rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'vertical', 'horizontal']],
   ['border', 'Border', ['border']],
   ['vignette', 'Vignette', ['vigAmount', 'vigMid', 'vigRound', 'vigFeather']],
@@ -1871,7 +2024,7 @@ $('#exq').oninput = () => ($('#exqout').textContent = $('#exq').value);
 // phones and tablets: default to a size that fits in their memory
 if (matchMedia('(pointer: coarse)').matches) $('#exsize').value = '4096';
 // export settings are remembered
-for (const [id, k] of [['#exsize', 'exsize'], ['#excustom', 'excustom'], ['#exformat', 'exformat'], ['#exsharp', 'exsharp'], ['#exname', 'exname'], ['#exq', 'exq'], ['#exwm', 'exwm'], ['#exwmpos', 'exwmpos'], ['#exwmsize', 'exwmsize'], ['#exwmop', 'exwmop']]) {
+for (const [id, k] of [['#exup', 'exup'], ['#exsize', 'exsize'], ['#excustom', 'excustom'], ['#exformat', 'exformat'], ['#exsharp', 'exsharp'], ['#exname', 'exname'], ['#exq', 'exq'], ['#exwm', 'exwm'], ['#exwmpos', 'exwmpos'], ['#exwmsize', 'exwmsize'], ['#exwmop', 'exwmop']]) {
   const v = keep(k, null);
   if (v != null) $(id).value = v;
   $(id).addEventListener('change', () => { store(k, $(id).value); exportUi(); });
@@ -1880,6 +2033,7 @@ for (const [id, k] of [['#exsize', 'exsize'], ['#excustom', 'excustom'], ['#exfo
 if (!$('#exname').value) $('#exname').value = DEFAULT_PATTERN;
 $('#exqout').textContent = $('#exq').value;
 function exportUi() {
+  $('#exupnote').hidden = $('#exup').value === '1';
   $('#excustomrow').hidden = $('#exsize').value !== 'custom';
   $('#exqrow').hidden = $('#exformat').value !== 'jpeg';
   const it = exportList[0];
@@ -1948,6 +2102,7 @@ $('#exgo').onclick = async (e) => {
       quality: parseInt($('#exq').value, 10) / 100,
       format: $('#exformat').value,
       sharpen: parseInt($('#exsharp').value, 10) || 0,
+      up: parseInt($('#exup').value, 10) || 1,
       watermark: $('#exwm').value.trim() ? { text: $('#exwm').value.trim(), pos: $('#exwmpos').value, size: parseFloat($('#exwmsize').value), opacity: parseFloat($('#exwmop').value) } : null,
       pattern: $('#exname').value.trim() || DEFAULT_PATTERN,
       progress: (f, text) => { prog.value = f; $('#exnote').textContent = text; },
@@ -2312,12 +2467,14 @@ function startPick(kind, btn, text) {
   $('#pickwb').classList.toggle('on', picking === 'wb');
   $('#negpick').classList.toggle('on', picking === 'neg');
   $('#rangepick').classList.toggle('on', picking === 'range');
+  document.querySelectorAll('[data-pick]').forEach((b) => b.classList.toggle('on', b.dataset.pick === picking));
   canvas.style.cursor = picking ? 'crosshair' : '';
   if (picking) toast(text);
 }
 function endPick() {
   picking = false;
   $('#pickwb').classList.remove('on'); $('#negpick').classList.remove('on'); $('#rangepick').classList.remove('on');
+  document.querySelectorAll('[data-pick]').forEach((b) => b.classList.remove('on'));
   canvas.style.cursor = '';
 }
 $('#pickwb').onclick = () => startPick('wb', '#pickwb', 'Tap something in the photo that should be white or grey.');

@@ -15,7 +15,11 @@ test('photos and the photo you were on come back after a reload', async ({ page 
   await page.setInputFiles('#open', [fixture('sample.jpg'), fixture('sample.tif')]);
   await page.waitForFunction(() => document.querySelectorAll('#strip .thumb').length === 2);
   await page.locator('#strip .thumb').nth(1).click();
-  await page.waitForTimeout(1500);           // the list is saved, then the copies are made
+  // the list is saved, then the copies are made (one by one, in the background)
+  await expect.poll(() => page.evaluate(async () => {
+    const s = await (await import('./js/store.js')).loadSession();
+    return s?.entries?.length === 2 && s.entries.every((e) => e.src) && s.cur?.startsWith('sample.tif');
+  }), { timeout: 30_000 }).toBe(true);
   await page.reload();
   await page.waitForFunction(() => document.querySelectorAll('#strip .thumb').length === 2, null, { timeout: 30_000 });
   expect(await names(page)).toEqual(['sample.jpg', 'sample.tif']);

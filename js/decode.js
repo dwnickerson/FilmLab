@@ -3,6 +3,8 @@
 // RGBA half floats, 1.0 = the camera's white.
 import LibRaw from '../vendor/libraw/index.js';
 import { inspectTiff, exposureBias } from './tiff.js';
+import { toHalf, halfToFloat } from './half.js';
+export { toHalf, halfToFloat };
 
 export const RAW_EXT = new Set(['cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'raf', 'dng', 'orf', 'rw2', 'pef', 'srw',
   'x3f', '3fr', 'fff', 'iiq', 'mos', 'mrw', 'erf', 'kdc', 'dcr', 'raw', 'rwl', 'gpr']);
@@ -12,15 +14,6 @@ export const isRaw = (file) => RAW_EXT.has(file.name.split('.').pop().toLowerCas
 export const ACCEPT = [...RAW_EXT, 'tif', 'tiff'].flatMap((e) => ['.' + e, '.' + e.toUpperCase()]).join(',') + ',image/*';
 
 // float -> half, for the 65536 16-bit levels and the 256 8-bit sRGB levels
-const F1 = new Float32Array(1), U1 = new Uint32Array(F1.buffer);
-export function toHalf(v) {
-  F1[0] = v;
-  const i = U1[0];
-  const s = (i >>> 16) & 0x8000, e = ((i >>> 23) & 0xff) - 112, m = i & 0x7fffff;
-  if (e <= 0) return s | ((m | 0x800000) >> (1 - e + 13));
-  if (e >= 31) return s | 0x7c00;
-  return s | (e << 10) | (m >> 13);
-}
 let HALF16, HALF8;
 const half16 = () => HALF16 ??= Uint16Array.from({ length: 65536 }, (_, i) => toHalf(i / 65535));
 // 16-bit sRGB-encoded levels (16-bit TIFFs) -> linear
@@ -83,15 +76,6 @@ function pack(data, w, h, channels, maxLong, table) {
   }
   return { width: ow, height: oh, half: out };
 }
-
-// half -> float for every 16-bit pattern
-let H2F;
-export const halfToFloat = () => H2F ??= Float32Array.from({ length: 65536 }, (_, x) => {
-  const s = x & 0x8000 ? -1 : 1, e = (x >> 10) & 31, m = x & 1023;
-  if (e === 0) return s * m / 1024 / 16384;
-  if (e === 31) return s * 65504;
-  return s * Math.pow(2, e - 15) * (1 + m / 1024);
-});
 
 // Every RAW starts from the same exposure, as darktable's scene-referred default does
 // (+0.7 EV into its sigmoid; our photo curve puts mid grey ~0.2 EV brighter than

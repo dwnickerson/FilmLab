@@ -46,7 +46,7 @@ window.filmlabTheme();
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.4.0</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.5.0</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     <span class="long">Open photos</span><span class="short">Open</span>
@@ -173,6 +173,14 @@ window.filmlabTheme();
     </div>
     <div class="tab" id="tab-detail">
       <div class="sliders" data-group="detail"></div>
+      <div class="fold" id="lensbox">
+        <label class="toggle"><input type="checkbox" id="lensblur"> <b>Lens blur</b> (AI)</label>
+        <div id="lensedit" hidden>
+          <div class="sliders" id="lensSliders"></div>
+          <div class="row"><button class="btn small" id="pickfocus" data-pick="focus" title="Then tap what should be sharp">Pick focus</button><button class="btn small" id="showdepth" title="Hold to see the depth map: near is light, far is dark">Show depth</button></div>
+          <p class="note">Blurs the background (and the foreground) by distance, like a wide aperture. An AI model (Depth Anything) works out how far away each part is; it downloads once (26 MB) and runs on this device.</p>
+        </div>
+      </div>
       <p class="note" id="ainote">AI denoise cleans up high-ISO noise with a model (darktable's NAFNet) that runs on this device. It downloads once (54 MB), then works offline. With a graphics card the browser can use (WebGPU) it takes seconds; on the processor alone, a minute or more per photo, and longer for a full-size export. The result is kept, so each photo runs once.</p>
       <p class="note">Noise reduction and sharpening work on the full-size picture: zoom to 100% to judge them. Auto sets them from the ISO.</p>
     </div>
@@ -183,12 +191,14 @@ window.filmlabTheme();
         <button class="btn small" id="addbrush" title="Paint the area to change">+ Brush</button>
         <button class="btn small" id="addsky" title="Finds the sky by itself (downloads a small AI model the first time)">+ Sky</button>
         <button class="btn small" id="addsubject" title="Finds people and animals by themselves (downloads a small AI model the first time)">+ Subject</button>
+        <button class="btn small" id="addobject" data-pick="object" title="Then tap a thing in the photo: an AI model finds exactly that thing (downloads 13 MB the first time)">+ Object</button>
         <button class="btn small" id="spotmode" title="Then tap each dust spot or blemish">Remove spots</button>
         <button class="btn small" id="removemode" title="Paint over a thing and an AI model fills it in (downloads 28 MB the first time)">Remove objects</button>
       </div>
       <div id="removeedit" hidden>
         <p class="note">Paint over what should go, with a little margin round it; when you let go it is filled in from its surroundings by an AI model (MI-GAN) on this device. Paint again to remove more.</p>
         <div class="sliders" id="removeSliders"></div>
+        <div class="row"><button class="btn small" id="removeobj" data-pick="removeobj" title="Then tap the thing: an AI model finds it and it is filled in">Tap a thing to remove it</button></div>
         <div class="row"><button class="btn small" id="removeundo">Bring back the last one</button><button class="btn small" id="removeclear">Bring back all</button></div>
       </div>
       <div id="spotedit" hidden>
@@ -199,6 +209,10 @@ window.filmlabTheme();
       <div class="chips" id="masklist"></div>
       <div id="maskedit" hidden>
         <p class="note" id="masknote">Drag the dots on the picture to place it.</p>
+        <div class="row" id="objtools" hidden>
+          <button class="btn small" id="objadd" data-pick="objadd" title="Then tap a part of the thing that was missed">Add to it</button>
+          <button class="btn small" id="objsub" data-pick="objsub" title="Then tap a part that should not be in it">Leave out</button>
+        </div>
         <div class="row" id="brushtools">
           <button class="btn small" id="brushpaint" title="Paint onto this filter: drag on the picture">Paint</button>
           <button class="btn small" id="brusherase" title="Take away from this filter: drag on the picture">Erase</button>
@@ -310,8 +324,8 @@ window.filmlabTheme();
         <dt>Film</dt><dd>175 film looks in groups. Tap a look to use it. To keep a look you like, tap <b>☆ Add to favorites</b> under the sliders (or the ☆ in the corner of its tile); it then shows under <b>★ Favorites</b>. Strength, grain and glow sliders below, plus <b>Light leak</b> (warm light bleeding in from an edge) and <b>Dust and hairs</b> (as on a scanned negative); these two work with or without a look, and <b>Shuffle leak and dust</b> moves them somewhere else. <b>Border</b> adds a white, black, instant-style or square frame round the photo, also in the export. <b>Vignette</b> darkens (or lightens) the edges of the cropped picture: <b>Midpoint</b> sets how far in it reaches, <b>Roundness</b> goes from the frame's shape to a circle, <b>Feather</b> how soft its edge is. <b>+ Add your own LUT</b> takes .cube or HaldCLUT .png files. <b>Search</b> (above the groups, or press <kbd>/</kbd>) finds looks in every group: type part of a name, an ISO or a group, e.g. <i>trix</i>, <i>portra 400</i>, <i>cinema</i>. Enter picks the first match; Esc clears it. Looks marked <i>(datasheet)</i> are modelled from Kodak's published data; <i>(approximate)</i> ones come from hand-set Lightroom recipes.</dd>
         <dt>Light</dt><dd>Exposure, contrast, highlights, shadows, whites, blacks. <b>Clarity</b> adds (or softens) contrast in the mid tones, so texture and detail stand out. <b>Dehaze</b> cuts through haze and fog; to the left it adds haze. <b>Recover blown highlights</b> rebuilds blown-out skies and lights in RAWs. <b>Tone curve</b>: drag the line to bend it (an S shape adds contrast; lifting the bottom-left corner gives faded, matte blacks).</dd>
         <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation. <b>Pick white</b>, then tap something in the photo that should be white or grey (a wall, a cloud, paper): the colour cast is gone. <b>Color mixer</b>: choose a colour dot, then change its hue, saturation and brightness, e.g. deeper blue sky, calmer orange skin, darker green leaves. <b>Black &amp; white</b> makes the photo black and white; the mixer's <b>Luminance</b> then sets how light each colour turns out (e.g. darker blue for a dramatic sky, as with a red filter). <b>Color grading</b>: a wheel each for the shadows, midtones, highlights and the whole picture. Drag from the middle towards a colour to tint that part (further out is stronger; arrow keys work too, double-click resets); the slider under a wheel lightens or darkens that part. <b>Blending</b> sets how much the parts overlap, <b>Balance</b> moves the split towards the shadows or the highlights. Older edits' split toning shows on the shadows and highlights wheels. <b>Film negative</b>: for a photo of a colour or black and white negative (e.g. taken with a camera over a light table). Tick <b>This is a scanned negative</b> and it turns positive, without the orange mask. To crop off the film's edge (sprocket holes, lettering), use <b>Find picture</b> in the Crop tab. For the best colour, tap <b>Pick film base</b>, then tap the clear film beside the frames. Then use Auto, white balance and Exposure as usual.</dd>
-        <dt>Detail</dt><dd><b>AI denoise</b> removes high-ISO noise with an AI model (NAFNet, as darktable uses it) and keeps the detail; the slider mixes it with the original. It downloads once (54 MB) and runs on this device: seconds with a graphics card the browser can use (WebGPU, e.g. Chrome or Edge), a minute or more per photo on the processor alone; a full-size zoom or export runs it again at full size. Each result is kept, so a photo runs once. Noise reduction (luminance and color) and sharpening. Zoom to 100% to judge them.</dd>
-        <dt>Areas</dt><dd>Change just part of the photo. <b>+ Brush</b>: paint the area yourself. <b>+ Sky</b> and <b>+ Subject</b> (people and animals) are found by a small AI model; it downloads once (about 5 MB, needs the internet that first time) and runs on this device. <b>+ Graduated</b> (e.g. darken a sky) or <b>+ Radial</b> (e.g. brighten a face). Drag the dots on the photo: for graduated, the two lines are where the effect starts and ends; for radial, move the centre and the edge. Each filter has its own sliders, <b>Invert</b> and <b>Delete filter</b>. <b>Range</b> limits a filter to some of what it covers: <b>Only brighter than</b> / <b>Only darker than</b> by brightness, and <b>Pick a color</b>, then tap the photo, to change only that colour (e.g. only the blue of the sky, not the clouds); <b>Color range</b> widens or narrows it. <b>Paint</b> and <b>Erase</b> work on any filter: drag on the photo to add to it or take away from it (e.g. erase a building the sky filter caught); set the brush size, softness and strength. Two fingers still zoom. <b>Show mask</b> (or <kbd>M</kbd>) tints in red the area the filter changes; it also shows while you drag the dots. <b>Remove spots</b>: tap each dust spot or blemish; it is covered with a matching nearby patch (dashed circle). Drag either circle to move it, change its size with the slider. Tap <b>Done with spots</b> when finished. <b>Remove objects</b>: paint over something you do not want (a person in the background, a sign, a power line), with a little margin round it; when you let go an AI model (MI-GAN) fills it in from what is around it. It downloads once (28 MB) and runs on this device. <b>Bring back the last one</b> or <b>Bring back all</b> undo them (Undo works too).</dd>
+        <dt>Detail</dt><dd><b>AI denoise</b> removes high-ISO noise with an AI model (NAFNet, as darktable uses it) and keeps the detail; the slider mixes it with the original. It downloads once (54 MB) and runs on this device: seconds with a graphics card the browser can use (WebGPU, e.g. Chrome or Edge), a minute or more per photo on the processor alone; a full-size zoom or export runs it again at full size. Each result is kept, so a photo runs once. <b>Lens blur</b> blurs the background (and anything in front) by distance, like a wide aperture: an AI model (Depth Anything) works out how far away each part is (26 MB, once). It focuses on the subject by itself; <b>Pick focus</b>, then tap, to choose what is sharp. <b>Blur amount</b>, and <b>Focus range</b> for how deep the sharp part is; hold <b>Show depth</b> to see the depth map (near is light). Noise reduction (luminance and color) and sharpening. Zoom to 100% to judge them.</dd>
+        <dt>Areas</dt><dd>Change just part of the photo. <b>+ Brush</b>: paint the area yourself. <b>+ Sky</b> and <b>+ Subject</b> (people and animals) are found by a small AI model; it downloads once (about 5 MB, needs the internet that first time) and runs on this device. <b>+ Object</b>: tap any thing (a car, a cup, a building) and an AI model (SlimSAM, 13 MB once) selects exactly that; <b>Add to it</b> or <b>Leave out</b>, then tap, to fix what it took. <b>+ Graduated</b> (e.g. darken a sky) or <b>+ Radial</b> (e.g. brighten a face). Drag the dots on the photo: for graduated, the two lines are where the effect starts and ends; for radial, move the centre and the edge. Each filter has its own sliders, <b>Invert</b> and <b>Delete filter</b>. <b>Range</b> limits a filter to some of what it covers: <b>Only brighter than</b> / <b>Only darker than</b> by brightness, and <b>Pick a color</b>, then tap the photo, to change only that colour (e.g. only the blue of the sky, not the clouds); <b>Color range</b> widens or narrows it. <b>Paint</b> and <b>Erase</b> work on any filter: drag on the photo to add to it or take away from it (e.g. erase a building the sky filter caught); set the brush size, softness and strength. Two fingers still zoom. <b>Show mask</b> (or <kbd>M</kbd>) tints in red the area the filter changes; it also shows while you drag the dots. <b>Remove spots</b>: tap each dust spot or blemish; it is covered with a matching nearby patch (dashed circle). Drag either circle to move it, change its size with the slider. Tap <b>Done with spots</b> when finished. <b>Remove objects</b>: paint over something you do not want (a person in the background, a sign, a power line), with a little margin round it; when you let go an AI model (MI-GAN) fills it in from what is around it. It downloads once (28 MB) and runs on this device. <b>Tap a thing to remove it</b> finds the thing by itself (the + Object model) and removes it with a little margin. <b>Bring back the last one</b> or <b>Bring back all</b> undo them (Undo works too).</dd>
         <dt>Lens</dt><dd>Lens correction (distortion, vignetting, color fringes) is automatic when your camera and lens are known. Manual sliders too.</dd>
         <dt>Crop</dt><dd>Drag the edges or corners of the frame to crop, and inside the frame to move it. <b>Free</b> crops to any shape; a ratio (3:2, 1:1…) keeps the shape, and tapping it again turns the frame between wide and tall. Rotate, flip, straighten. <b>Auto straighten</b> levels the horizon or upright lines. <b>Find picture</b> crops off a border round the photo, such as the film edge, lettering and sprocket holes of a scanned negative. <b>Reset crop</b> goes back to the whole picture. <b>Vertical / Horizontal perspective</b> straighten buildings that lean or converge.</dd>
       </dl>
@@ -328,6 +342,7 @@ window.filmlabTheme();
         <li>Tick photos in the library (or <b>All</b>) to select them.</li>
         <li><b>Copy edits</b> (under the sliders) copies the current photo’s edits; <b>Paste</b> asks which edits to use (film, light, colour, negative, crop, area filters…; it remembers your choice) and puts them on this photo, <b>Paste to selected</b> on the selected ones. <b>Reset</b> clears a photo’s edits.</li>
         <li><b>Auto selected</b> runs Auto on every selected photo.</li>
+        <li><b>AI upscale</b> (in Export): 2× or 4× as big, with fine detail added back by an AI model (Real-ESRGAN) on this device; for small photos, crops and old scans. Up to 36 megapixels; slow on the processor (about a minute per megapixel of the original). Only used when the export is meant to be bigger than the photo.</li>
         <li><b>Export</b> with several selected saves them all as one .zip. On a phone you can choose <b>Share…</b> instead, to send the photos straight to Photos, Messages or another app.</li>
         <li><b>Virtual copy</b> adds another version of the current photo with its own edits, e.g. one in color and one in black and white. It is remembered like any photo; <b>Remove</b> deletes a copy.</li>
         <li><b>Grid</b> (or <kbd>G</kbd>) shows the photos as large pictures, to sort a folder: click one to pick it, rate it with the keys, move with the arrow keys; double-click it, or press <kbd>Enter</kbd> or <kbd>G</kbd>, to edit it.</li>
@@ -383,7 +398,8 @@ window.filmlabTheme();
         Film negatives after darktable's <i>negadoctor</i>; Dehaze after He, Sun and Tang's dark channel prior.</p>
       <p>AI denoise: <a href="https://github.com/megvii-research/NAFNet" target="_blank" rel="noopener">NAFNet</a> (Megvii, MIT; via BasicSR, Apache-2.0), as <a href="https://www.darktable.org" target="_blank" rel="noopener">darktable</a> ships and prepares it, in the <a href="https://huggingface.co/strangelab/NAFNet-Compact-Darktable" target="_blank" rel="noopener">compact repack</a> (MIT).
         Remove objects: <a href="https://github.com/Picsart-AI-Research/MI-GAN" target="_blank" rel="noopener">MI-GAN</a> (Picsart AI Research, MIT), <a href="https://huggingface.co/andraniksargsyan/migan" target="_blank" rel="noopener">ONNX pipeline</a> (MIT).
-        Both run by <a href="https://onnxruntime.ai" target="_blank" rel="noopener">ONNX Runtime Web</a> (Microsoft, MIT).</p>
+        Upscale: <a href="https://github.com/xinntao/Real-ESRGAN" target="_blank" rel="noopener">Real-ESRGAN</a> (Xintao Wang, BSD-3-Clause). + Object: <a href="https://huggingface.co/Xenova/slimsam-77-uniform" target="_blank" rel="noopener">SlimSAM</a> (Segment Anything, Apache-2.0). Lens blur: <a href="https://huggingface.co/onnx-community/depth-anything-v2-small" target="_blank" rel="noopener">Depth Anything V2 Small</a> (Apache-2.0).
+        All run by <a href="https://onnxruntime.ai" target="_blank" rel="noopener">ONNX Runtime Web</a> (Microsoft, MIT).</p>
       <p class="dim">Source, credits and licenses: <a href="https://github.com/dwnickerson/FilmLab" target="_blank" rel="noopener">github.com/dwnickerson/FilmLab</a></p>
     </div>
   </form>
@@ -420,6 +436,14 @@ window.filmlabTheme();
     <label id="excustomrow" hidden>Long side in pixels
       <input type="number" id="excustom" min="200" max="20000" step="1" value="3000">
     </label>
+    <label>AI upscale
+      <select id="exup">
+        <option value="1">Off</option>
+        <option value="2">2× (for small photos, crops, old scans)</option>
+        <option value="4">4×</option>
+      </select>
+    </label>
+    <p class="note" id="exupnote" hidden>An AI model (Real-ESRGAN) makes the photo bigger and adds back fine detail, on this device. Up to 36 megapixels. Seconds with a graphics card the browser can use; on the processor, about a minute per megapixel of the original. It only runs when the export is to be bigger than the photo.</p>
     <label>Format
       <select id="exformat">
         <option value="jpeg">JPEG</option>

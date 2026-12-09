@@ -1,10 +1,11 @@
 // Offline support: every file Filmlab needs is kept in a cache. Network first, so a
 // new version shows up whenever the server is reachable; the cache when it isn't.
-// Photos are never cached: they are read from your disk, not fetched.
-const CACHE = 'filmlab-1.4.0';
+// Photos are never cached: they are read from your disk, not fetched. The AI models are kept
+// apart, in 'filmlab-models' (ai.js), so a new version does not download them again.
+const CACHE = 'filmlab-1.5.0';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/themes.css',
-  'js/ai.js', 'js/auto.js', 'js/contact.js', 'js/customlut.js', 'js/decode.js', 'js/exif.js', 'js/export.js', 'js/geometry.js', 'js/lens.js', 'js/lrpreset.js',
+  'js/ai.js', 'js/auto.js', 'js/blurworker.js', 'js/contact.js', 'js/customlut.js', 'js/decode.js', 'js/exif.js', 'js/export.js', 'js/geometry.js', 'js/half.js', 'js/lens.js', 'js/lensblur.js', 'js/lrpreset.js',
   'js/main.js', 'js/renderer.js', 'js/segment.js', 'js/session.js', 'js/shaders.js', 'js/store.js', 'js/tiff.js',
   'vendor/libraw/index.js', 'vendor/libraw/worker.js', 'vendor/libraw/libraw.js', 'vendor/libraw/libraw.wasm',
   'vendor/fflate/fflate.js', 'vendor/utif/UTIF.js', 'vendor/utif/pako_inflate.min.js',
@@ -20,7 +21,7 @@ self.addEventListener('install', (e) => {
   })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== 'filmlab-models').map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // Network first, but never wait on a network that doesn't answer: a connection that
 // hangs (wifi with no internet, a half-dropped link) would otherwise keep the app from

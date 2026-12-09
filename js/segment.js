@@ -78,3 +78,86 @@ export async function findMask(image, kind, neg = null, progress) {
   const blob = await cv.convertToBlob({ type: 'image/png' });
   return new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 }
+
+// ------------------------------------------------------------------ click to select an object
+// SlimSAM (Segment Anything, compressed by Chen et al.; Apache-2.0, ONNX by Xenova). The picture
+// is read once (about 1–2 s); each tap then takes a fraction of a second.
+const SAM = 'Xenova/slimsam-77-uniform';
+let samP = null;
+function loadSam(progress) {
+  samP ??= (async () => {
+    const T = await import(LIB);
+    const opts = { dtype: 'q8', progress_callback: (p) => { if (p.status === 'progress' && /\.onnx$/.test(p.file || '')) progress?.(p.progress / 100); } };
+    const [model, proc] = await Promise.all([T.SamModel.from_pretrained(SAM, opts), T.AutoProcessor.from_pretrained(SAM)]);
+    return { T, model, proc };
+  })();
+  samP.catch(() => { samP = null; });
+  return samP;
+}
+const embedded = new WeakMap();      // picture -> { raw, inputs, emb, w, h }
+
+// points: [[u, v, 1 (this) or 0 (not this)], ...] in picture uv. Returns the object's mask:
+// { png (grey data URL, white = the object, over the whole picture), data (0/1 per px), w, h } or null
+export async function objectAt(image, neg, points, progress) {
+  const { T, model, proc } = await loadSam(progress);
+  let e = embedded.get(image);
+  if (!e || e.half !== image.half) {
+    const pic = picture(image, neg, 1024);
+    const raw = new T.RawImage(pic.data, pic.w, pic.h, 3);
+    const inputs = await proc(raw);
+    e = { raw, inputs, emb: await model.get_image_embeddings(inputs), w: pic.w, h: pic.h, half: image.half };
+    embedded.set(image, e);
+  }
+  const pin = await proc(e.raw, {
+    input_points: [[points.map(([u, v]) => [u * e.w, v * e.h])]],
+    input_labels: [[points.map((p) => p[2] ?? 1)]],
+  });
+  const out = await model({ ...e.emb, input_points: pin.input_points, input_labels: pin.input_labels });
+  const masks = await proc.post_process_masks(out.pred_masks, e.inputs.original_sizes, e.inputs.reshaped_input_sizes);
+  const m = masks[0], [, n, h, w] = m.dims, sc = out.iou_scores.data;
+  let best = 0;
+  for (let k = 1; k < n; k++) if (sc[k] > sc[best]) best = k;
+  const data = new Uint8Array(w * h);
+  let on = 0;
+  for (let i = 0; i < w * h; i++) if (m.data[best * w * h + i]) { data[i] = 1; on++; }
+  if (on < 16) return null;
+  return { png: await greyPng(data, w, h, 1), data, w, h };
+}
+
+async function greyPng(data, w, h, blurPx) {
+  const a = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { const v = data[i] ? 255 : 0; a[i * 4] = a[i * 4 + 1] = a[i * 4 + 2] = v; a[i * 4 + 3] = 255; }
+  const src = new OffscreenCanvas(w, h);
+  src.getContext('2d').putImageData(new ImageData(a, w, h), 0, 0);
+  const cv = new OffscreenCanvas(w, h), ctx = cv.getContext('2d');
+  if (blurPx && 'filter' in ctx) ctx.filter = `blur(${blurPx}px)`;
+  ctx.drawImage(src, 0, 0);
+  const blob = await cv.convertToBlob({ type: 'image/png' });
+  return new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
+}
+
+// ------------------------------------------------------------------ depth, for Lens blur
+// Depth Anything V2 Small (TikTok / HKU, Apache-2.0; ONNX by onnx-community). Returns
+// { data: Float32Array 0 (far) .. 1 (near), w, h } over the whole picture.
+const DEPTH = 'onnx-community/depth-anything-v2-small';
+let depthP = null;
+export async function depthOf(image, neg, progress) {
+  depthP ??= (async () => {
+    const T = await import(LIB);
+    const run = await T.pipeline('depth-estimation', DEPTH, {
+      dtype: 'q8',
+      progress_callback: (p) => { if (p.status === 'progress' && /\.onnx$/.test(p.file || '')) progress?.(p.progress / 100); },
+    });
+    return { T, run };
+  })();
+  depthP.catch(() => { depthP = null; });
+  const { T, run } = await depthP;
+  const pic = picture(image, neg, 1024);
+  const out = await run(new T.RawImage(pic.data, pic.w, pic.h, 3));
+  const t = out.predicted_depth, [h, w] = t.dims.slice(-2), src = t.data;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < src.length; i++) { lo = Math.min(lo, src[i]); hi = Math.max(hi, src[i]); }
+  const data = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) data[i] = (src[i] - lo) / Math.max(1e-6, hi - lo);
+  return { data, w, h };
+}

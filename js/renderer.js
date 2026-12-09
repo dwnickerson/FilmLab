@@ -25,6 +25,7 @@ export const DEFAULTS = Object.freeze({
   grade: null,    // colour grading: { shadows, mids, highs, global: [hue°, amount 0..1, luminance -1..1], blend 0..1, balance -1..1 }
   bw: false,      // black and white: the mixer's luminance becomes the black-and-white mix
   vigAmount: 0, vigMid: 0.5, vigRound: 0, vigFeather: 0.5,   // vignette after crop
+  lensBlur: null, // lens blur (ai.js): { amount 0..1, focus 0..1 depth kept sharp, range 0..1 depth of the sharp zone }
   aiDenoise: 0,   // AI denoise (ai.js), 0..1 mixed with the original
   removals: [],   // removed objects (ai.js): { r: [u0, v0, u1, v1] picture uv, png (data URL, alpha = where), k (exposure) }
   spots: [],      // spot removal: { x, y, r, sx, sy } in corrected coords (copies from sx, sy)

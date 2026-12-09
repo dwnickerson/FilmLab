@@ -2,6 +2,8 @@
 // (or 16-bit TIFFs).
 // One photo downloads as a .jpg, several as one .zip. Originals are only ever read.
 import { decodeRaw, decode, isRaw } from './decode.js';
+import { upscale as aiUpscale, upscaleTiles } from './ai.js';
+const UP_MAX = 36e6;          // AI upscale: at most this many pixels out
 import { outputSize } from './geometry.js';
 import { exifFields, exifSegment, withExif } from './exif.js';
 import { Zip, ZipPassThrough } from '../vendor/fflate/fflate.js';
@@ -119,7 +121,7 @@ function watermark(px, w, h, stride, max, { text, pos = 'br', size = 0.04, opaci
   }
 }
 
-async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null }) {
+async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, up = 1, say = null }) {
   const limit = R.maxTex;
   let img;
   if (isRaw(item.file)) {
@@ -131,6 +133,18 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
   }
   img.baseEV = item.img.baseEV;              // the same metering as the preview, so it looks the same
   if (fix) await fix(item, img);             // AI denoise and removed objects (main.js)
+  if (up > 1) {
+    // only when the export is to be bigger than the picture, and not past UP_MAX or the GPU's limit
+    const long = Math.max(img.width, img.height);
+    let f = up;
+    while (f > 1 && (img.width * img.height * f * f > UP_MAX || long * f > limit)) f /= 2;
+    if (f > 1 && maxLong > long * 1.05) {
+      const tiles = upscaleTiles(img.width, img.height);
+      const big = await aiUpscale(img, f, (done, total, text) => say?.(text || `${item.file.name}: AI upscale ${f}×, ${done} of ${total || tiles}…`));
+      big.baseEV = img.baseEV;
+      img = big;
+    }
+  }
   R.setImage(img);
   const [w, h] = outputSize(item.settings, img.width, img.height, maxLong);
   const amount = [0, 0.45, 0.9][sharpen] || 0;
@@ -149,7 +163,7 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
 }
 
 // share: returns the files (no download, no zip) for the phone's share sheet
-export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null }) {
+export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, up = 1, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null }) {
   const ext = format === 'tiff16' ? 'tif' : 'jpg', type = format === 'tiff16' ? 'image/tiff' : 'image/jpeg';
   const files = [], used = new Set();
   const zipping = list.length > 1 && !share;
@@ -158,7 +172,7 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
   for (const [n, item] of list.entries()) {
     progress(n / list.length, list.length > 1 ? `Developing ${n + 1} of ${list.length}: ${item.file.name}` : `Developing ${item.file.name} at full quality…`);
     await ensurePreview(item);
-    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix });
+    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, up, say: (t) => progress(n / list.length, t) });
     const filmName = item.settings.film ? R.filmByKey?.[item.settings.film]?.name : '';
     let name = fileName(item, { pattern, n: n + 1, filmName, ext });
     for (let k = 2; used.has(name); k++) name = fileName(item, { pattern, n: n + 1, filmName, ext }).replace(/(\.\w+)$/, `-${k}$1`);

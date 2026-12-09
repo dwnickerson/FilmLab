@@ -7,12 +7,14 @@
 // Both run by ONNX Runtime Web (Microsoft, MIT): on the graphics card where the browser has
 // WebGPU, otherwise on the processor in a worker. The models download the first time (about 28
 // and 54 MB) and the browser keeps them. The photo itself never leaves the device.
-import { halfToFloat, toHalf } from './decode.js';
+import { halfToFloat, toHalf } from './half.js';
+export { lensBlur, depthAt, autoFocus, blurRadius } from './lensblur.js';
 
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const MODELS = {
   inpaint: { url: 'https://huggingface.co/andraniksargsyan/migan/resolve/main/migan_pipeline_v2.onnx', mb: 28 },
   denoise: { url: 'https://huggingface.co/strangelab/NAFNet-Compact-Darktable/resolve/main/denoise-nafnet-compact.dtmodel', mb: 54, zip: 'model.onnx' },
+  upscale: { url: new URL('../vendor/realesrgan/realesr-general-x4v3.onnx', import.meta.url).href, mb: 5 },
 };
 
 let ortP = null, gpu = false;
@@ -79,14 +81,44 @@ let S2L8;
 const srgb8 = () => S2L8 ??= Float32Array.from({ length: 256 }, (_, i) => fromSrgb(i / 255));
 
 // ------------------------------------------------------------------ remove objects
-// strokes: [[x, y], ...] in picture px, r: brush radius in px. Returns a patch for the settings:
+// What to fill, in picture px: { box: [x0, y0, x1, y1], at(x, y): 1 inside, f: feather px }.
+// A painted stroke ([[x, y], ...], brush radius r), a little wider so no edge of the thing is left:
+export function strokeHole(strokes, r) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of strokes) { x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r); }
+  const rr = (r + 2) ** 2;
+  return { box: [x0 - 2, y0 - 2, x1 + 2, y1 + 2], f: Math.max(2, Math.round(r * 0.25)), at: (x, y) => strokes.some(([sx, sy]) => (x - sx) ** 2 + (y - sy) ** 2 <= rr) };
+}
+// An object found by objectAt (segment.js): its mask grown by `grow` px (edges, shadows of the edge)
+export function maskHole(m, W, H, grow) {
+  const sx = m.w / W, sy = m.h / H, g = Math.max(1, Math.round(grow * sx));
+  // grow at the mask's own size: a square dilation, done as two passes
+  const a = new Uint8Array(m.data), b = new Uint8Array(a.length);
+  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+    let v = 0;
+    for (let k = Math.max(0, x - g); k <= Math.min(m.w - 1, x + g) && !v; k++) v = a[y * m.w + k];
+    b[y * m.w + x] = v;
+  }
+  for (let x = 0; x < m.w; x++) for (let y = 0; y < m.h; y++) {
+    let v = 0;
+    for (let k = Math.max(0, y - g); k <= Math.min(m.h - 1, y + g) && !v; k++) v = b[k * m.w + x];
+    a[y * m.w + x] = v;
+  }
+  let x0 = m.w, y0 = m.h, x1 = 0, y1 = 0;
+  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (a[y * m.w + x]) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1); }
+  return {
+    box: [x0 / sx, y0 / sy, x1 / sx, y1 / sy], f: Math.max(2, Math.round(grow * 0.5)),
+    at: (x, y) => a[Math.min(m.h - 1, Math.floor(y * sy)) * m.w + Math.min(m.w - 1, Math.floor(x * sx))],
+  };
+}
+
+// Fills the hole. Returns a patch for the settings:
 // { r: [u0, v0, u1, v1] (picture uv), png (data URL: the filled area, alpha = where it applies), k }
-export async function inpaint(img, strokes, r, progress) {
+export async function inpaint(img, holeSpec, progress) {
   const { ort, s } = await session('inpaint', progress);
   progress?.('Removing…');
   const { width: W, height: H, half } = img, h2f = halfToFloat();
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const [x, y] of strokes) { x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r); }
+  const [x0, y0, x1, y1] = holeSpec.box;
   // the model sees the stroke with plenty of the picture round it
   const pad = Math.max(48, 0.8 * Math.max(x1 - x0, y1 - y0));
   const X0 = Math.max(0, Math.floor(x0 - pad)), Y0 = Math.max(0, Math.floor(y0 - pad));
@@ -105,20 +137,17 @@ export async function inpaint(img, strokes, r, progress) {
     const p = ((Y0 + y) * W + X0 + x) * 4, i = y * w + x;
     for (let c = 0; c < 3; c++) pic[c * w * h + i] = Math.round(255 * toSrgb(Math.min(1, Math.max(0, h2f[half[p + c]] * k))));
   }
-  // the hole: the stroke, a little wider so no edge of the thing is left
-  const hole = new Float32Array(w * h), rr = r + 2;
-  for (const [sx, sy] of strokes) {
-    const cx = sx - X0, cy = sy - Y0;
-    for (let y = Math.max(0, Math.floor(cy - rr)); y < Math.min(h, Math.ceil(cy + rr)); y++)
-      for (let x = Math.max(0, Math.floor(cx - rr)); x < Math.min(w, Math.ceil(cx + rr)); x++)
-        if ((x - cx) ** 2 + (y - cy) ** 2 <= rr * rr) { hole[y * w + x] = 1; mask[y * w + x] = 0; }
-  }
+  const hole = new Float32Array(w * h);
+  const bx0 = Math.max(0, Math.floor(x0) - X0), by0 = Math.max(0, Math.floor(y0) - Y0);
+  const bx1 = Math.min(w, Math.ceil(x1) - X0), by1 = Math.min(h, Math.ceil(y1) - Y0);
+  for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++)
+    if (holeSpec.at(X0 + x + 0.5, Y0 + y + 0.5)) { hole[y * w + x] = 1; mask[y * w + x] = 0; }
   const out = (await s.run({
     image: new ort.Tensor('uint8', pic, [1, 3, h, w]),
     mask: new ort.Tensor('uint8', mask, [1, 1, h, w]),
   })).result.data;
   // alpha: the hole, feathered outwards a few px
-  const f = Math.max(2, Math.round(r * 0.25));
+  const f = holeSpec.f;
   const alpha = blur(hole, w, h, f).map((a, i) => (hole[i] ? 1 : Math.min(1, 2 * a)));
   let a0 = w, b0 = h, a1 = 0, b1 = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (alpha[y * w + x] > 0.004) { a0 = Math.min(a0, x); b0 = Math.min(b0, y); a1 = Math.max(a1, x + 1); b1 = Math.max(b1, y + 1); }
@@ -202,16 +231,17 @@ export async function applyRemovals(half, W, H, list) {
   return half;
 }
 
-// ------------------------------------------------------------------ denoise
-const T = 768, OV = 64;
-const starts = (n) => {          // tile positions along one side, overlapping by at least OV
+// ------------------------------------------------------------------ tiles
+// Models that take a picture and give one back (denoise; upscale, 4x as big) run on tiles that
+// overlap and are crossfaded. Rows are written out as soon as no later tile touches them.
+const starts = (n, T, OV) => {          // tile positions along one side, overlapping by at least OV
   if (n <= T) return [0];
   const k = Math.ceil((n - OV) / (T - OV)), out = [];
   for (let i = 0; i < k; i++) out.push(Math.round(i * (n - T) / (k - 1)));
   return out;
 };
 // weights across one side of a tile: a straight crossfade with each neighbour
-function ramp(pos, i, n) {
+function ramp(pos, i, n, T) {
   const x0 = pos[i], w = new Float32Array(Math.min(T, n));
   const lo = i > 0 ? pos[i - 1] + T - x0 : 0, hi = i < pos.length - 1 ? x0 + T - pos[i + 1] : 0;
   for (let x = 0; x < w.length; x++) {
@@ -222,61 +252,104 @@ function ramp(pos, i, n) {
   }
   return w;
 }
-export const denoiseTiles = (W, H) => starts(W).length * starts(H).length;
+const reflect = (v, n) => { v = Math.abs(v); const p = 2 * (n - 1) || 1; v %= p; return v < n ? v : p - v; };
 
-// The denoised picture (half RGBA, the same size), tile by tile; progress(done, total).
-export async function denoise(img, progress) {
-  const { ort, s } = await session('denoise', (t) => progress?.(0, 0, t));
+// img: the picture (half RGBA). T, OV: tile and overlap in picture px; m: the model's scale;
+// q: the scale wanted (m or m / 2^k: m x m blocks of the model's output are averaged down to q x q).
+// pre(v): linear value -> model input; post(o): model output -> linear; hiKeep: [from, to] in
+// display brightness, where the model clips and the picture is kept as it was.
+async function tiled(img, { ort, s, T, OV, m = 1, q = 1, pre, post, hiKeep, progress }) {
   const { width: W, height: H, half } = img, h2f = halfToFloat();
   const gain = Math.pow(2, img.baseEV || 0);         // raw files are kept a little darker than display
-  const xs = starts(W), ys = starts(H), total = xs.length * ys.length;
-  const out = new Uint16Array(half.length);
-  const tw = Math.min(T, W), th = Math.min(T, H);
-  let band = new Float32Array(3 * W * th), next = new Float32Array(3 * W * th);
-  let wb = new Float32Array(W * th), wn = new Float32Array(W * th);
-  const plane = T * T;
-  const reflect = (v, n) => { v = Math.abs(v); const p = 2 * (n - 1) || 1; v %= p; return v < n ? v : p - v; };
+  const xs = starts(W, T, OV), ys = starts(H, T, OV), total = xs.length * ys.length;
+  const OW = W * q, OH = H * q, d = m / q, T2 = T * m, plane = T * T, oplane = T2 * T2;
+  const out = new Uint16Array(OW * OH * 4), ONE = toHalf(1);
+  const tw = Math.min(T, W), th = Math.min(T, H), bh = th * q;
+  let band = new Float32Array(3 * OW * bh), next = new Float32Array(3 * OW * bh);
+  let wb = new Float32Array(OW * bh), wn = new Float32Array(OW * bh);
   const L = new Float32Array(65536);         // half -> model input, per bit pattern
-  for (let i = 0; i < 65536; i++) { const v = h2f[i] * gain; L[i] = toSrgb(Math.min(1, Math.sqrt(Math.max(0, v)))); }
+  for (let i = 0; i < 65536; i++) L[i] = pre(Math.max(0, h2f[i] * gain));
+  const P = new Float32Array(1024);          // model output (0..1, 1/1023 steps) -> linear
+  for (let i = 0; i < 1024; i++) P[i] = post(i / 1023) / gain;
+  const lin = (o) => { const f = Math.min(1, Math.max(0, o)) * 1023, i = f | 0; return i >= 1023 ? P[1023] : P[i] + (P[i + 1] - P[i]) * (f - i); };
+  const src = (x, y, c) => h2f[half[(Math.min(H - 1, y) * W + Math.min(W - 1, x)) * 4 + c]];
   let done = 0;
   for (let j = 0; j < ys.length; j++) {
-    const Y = ys[j], wy = ramp(ys, j, H);
+    const Y = ys[j], wy = ramp(ys, j, H, T);
     for (let i = 0; i < xs.length; i++) {
-      const X = xs[i], wx = ramp(xs, i, W);
+      const X = xs[i], wx = ramp(xs, i, W, T);
       const input = new Float32Array(3 * plane);       // a new one each time: the worker takes it
       for (let y = 0; y < T; y++) {
         const sy = reflect(Y + y, H) | 0;
         for (let x = 0; x < T; x++) {
-          const p = (sy * W + (reflect(X + x, W) | 0)) * 4, q = y * T + x;
-          input[q] = L[half[p]]; input[plane + q] = L[half[p + 1]]; input[2 * plane + q] = L[half[p + 2]];
+          const p = (sy * W + (reflect(X + x, W) | 0)) * 4, k = y * T + x;
+          input[k] = L[half[p]]; input[plane + k] = L[half[p + 1]]; input[2 * plane + k] = L[half[p + 2]];
         }
       }
       const o = (await s.run({ input: new ort.Tensor('float32', input, [1, 3, T, T]) })).output.data;
-      for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
-        const k = wx[x] * wy[y] + 1e-6, q = y * T + x, b = (y * W + X + x) * 3;
-        wb[y * W + X + x] += k;
+      for (let y = 0; y < th * q; y++) for (let x = 0; x < tw * q; x++) {
+        const k = wx[(x / q) | 0] * wy[(y / q) | 0] + 1e-6, b = (y * OW + X * q + x) * 3;
+        wb[y * OW + X * q + x] += k;
         for (let c = 0; c < 3; c++) {
-          const v = fromSrgb(Math.min(1, Math.max(0, o[c * plane + q])));
-          band[b + c] += k * v * v / gain;
+          let v = 0;
+          for (let dy = 0; dy < d; dy++) for (let dx = 0; dx < d; dx++) v += lin(o[c * oplane + (y * d + dy) * T2 + x * d + dx]);
+          band[b + c] += k * v / (d * d);
         }
       }
       progress?.(++done, total);
     }
     // rows above the next band are finished
-    const nextY = j < ys.length - 1 ? ys[j + 1] : Y + th;
-    for (let y = Y; y < nextY; y++) for (let x = 0; x < W; x++) {
-      const b = ((y - Y) * W + x) * 3, p = (y * W + x) * 4, n = wb[(y - Y) * W + x];
-      // highlights the model cannot see (clipped at white) stay as they were
-      const hi = Math.max(h2f[half[p]], h2f[half[p + 1]], h2f[half[p + 2]]) * gain;
-      const keep = Math.min(1, Math.max(0, (hi - 0.8) / 0.2));
-      for (let c = 0; c < 3; c++) out[p + c] = keep ? toHalf(band[b + c] / n * (1 - keep) + h2f[half[p + c]] * keep) : toHalf(band[b + c] / n);
-      out[p + 3] = half[p + 3];
+    const nextY = (j < ys.length - 1 ? ys[j + 1] : Y + th) * q;
+    for (let y = Y * q; y < nextY; y++) {
+      const fy = (y + 0.5) / q - 0.5, y0 = Math.max(0, Math.floor(fy)), ty = Math.max(0, fy - y0);
+      for (let x = 0; x < OW; x++) {
+        const b = ((y - Y * q) * OW + x) * 3, p = (y * OW + x) * 4, n = wb[(y - Y * q) * OW + x];
+        const fx = (x + 0.5) / q - 0.5, x0 = Math.max(0, Math.floor(fx)), tx = Math.max(0, fx - x0);
+        // the picture itself here (bilinear when bigger), for the highlights the model cannot see
+        const sp = (c) => (src(x0, y0, c) * (1 - tx) + src(x0 + 1, y0, c) * tx) * (1 - ty) + (src(x0, y0 + 1, c) * (1 - tx) + src(x0 + 1, y0 + 1, c) * tx) * ty;
+        const o0 = sp(0), o1 = sp(1), o2 = sp(2);
+        const keep = Math.min(1, Math.max(0, (Math.max(o0, o1, o2) * gain - hiKeep[0]) / (hiKeep[1] - hiKeep[0])));
+        out[p] = toHalf(band[b] / n * (1 - keep) + o0 * keep);
+        out[p + 1] = toHalf(band[b + 1] / n * (1 - keep) + o1 * keep);
+        out[p + 2] = toHalf(band[b + 2] / n * (1 - keep) + o2 * keep);
+        out[p + 3] = ONE;
+      }
     }
     next.fill(0); wn.fill(0);
-    if (j < ys.length - 1) { next.set(band.subarray((nextY - Y) * W * 3, th * W * 3)); wn.set(wb.subarray((nextY - Y) * W, th * W)); }
+    const carry = nextY - Y * q;
+    if (j < ys.length - 1) { next.set(band.subarray(carry * OW * 3, bh * OW * 3)); wn.set(wb.subarray(carry * OW, bh * OW)); }
     [band, next] = [next, band]; [wb, wn] = [wn, wb];
   }
-  return out;
+  return { width: OW, height: OH, half: out };
+}
+
+// ------------------------------------------------------------------ denoise
+// darktable's preparation: sqrt "shadow boost", sRGB, 768 px tiles; back again after
+export const denoiseTiles = (W, H) => starts(W, 768, 64).length * starts(H, 768, 64).length;
+export async function denoise(img, progress) {
+  const { ort, s } = await session('denoise', (t) => progress?.(0, 0, t));
+  return (await tiled(img, {
+    ort, s, T: 768, OV: 64,
+    pre: (v) => toSrgb(Math.min(1, Math.sqrt(v))),
+    post: (o) => fromSrgb(o) ** 2,
+    hiKeep: [0.8, 1], progress,
+  })).half;
+}
+
+// ------------------------------------------------------------------ upscale
+// Real-ESRGAN's general model, realesr-general-x4v3 (Xintao Wang et al., BSD-3-Clause), ONNX
+// export in vendor/realesrgan. Always 4x; for 2x each 2 x 2 block is averaged, which keeps the
+// detail and drops the model's artefacts. Returns a new picture, `factor` times as big.
+export const upscaleTiles = (W, H) => starts(W, 192, 16).length * starts(H, 192, 16).length;
+export async function upscale(img, factor, progress) {
+  const { ort, s } = await session('upscale', (t) => progress?.(0, 0, t));
+  const big = await tiled(img, {
+    ort, s, T: 192, OV: 16, m: 4, q: factor,
+    pre: (v) => toSrgb(Math.min(1, v)),
+    post: (o) => fromSrgb(o),
+    hiKeep: [0.9, 1], progress,
+  });
+  return { ...img, ...big, base: null, den: null, denP: null, fixSig: '' };
 }
 
 // ------------------------------------------------------------------ denoised pictures, kept on the device

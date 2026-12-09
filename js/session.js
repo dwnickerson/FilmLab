@@ -35,7 +35,7 @@ export async function remember(items, cur) {
     if (it.copyNo || seen.has(it.key)) continue;            // virtual copies come back with their original
     seen.add(it.key);
     const f = it.file, prev = old.get(it.key);
-    let src = prev?.src ?? null;
+    let src = prev?.src ?? copied.get(it.key) ?? null;
     if (f.filmlabRoot) {
       let r = roots.indexOf(f.filmlabRoot);
       if (r < 0) { roots.push(f.filmlabRoot); r = roots.length - 1; }
@@ -68,25 +68,29 @@ async function copyQueue() {
   try {
     const d = await dir();
     for (;;) {
-      const e = state.entries.find((x) => !x.src && !x.failed);
+      // state is replaced by each remember(): read it afresh every time round
+      const e = state.entries.find((x) => !x.src && !failed.has(x.key));
       if (!e) break;
+      if (copied.has(e.key)) { e.src = copied.get(e.key); await saveSession(state); continue; }
       const file = files.get(e.key);
-      if (!file) { e.failed = true; continue; }
+      if (!file) { failed.add(e.key); continue; }
       const { quota = 0, usage = 0 } = (await navigator.storage.estimate?.()) || {};
-      if (quota && quota - usage < file.size + 200e6) { e.failed = true; onFull?.(); continue; }
+      if (quota && quota - usage < file.size + 200e6) { failed.add(e.key); onFull?.(); continue; }
       try {
         const id = keyId(e.key);
         const w = await (await d.getFileHandle(id, { create: true })).createWritable();
         await w.write(file); await w.close();
-        e.src = { kind: 'opfs', id };
+        copied.set(e.key, { kind: 'opfs', id });
+        for (const x of state.entries) if (x.key === e.key && !x.src) x.src = copied.get(e.key);
         await saveSession(state);
-      } catch { e.failed = true; }
+      } catch { failed.add(e.key); }
     }
   } finally { copying = false; }
 }
 
-// the File objects of the library, so copies can be made after the photos are open
-const files = new Map();
+// the File objects of the library, so copies can be made after the photos are open;
+// the copies made (key -> src) and the files that could not be copied
+const files = new Map(), copied = new Map(), failed = new Set();
 export const track = (key, file) => files.set(key, file);
 
 async function forgetCopies(keep) {
@@ -99,6 +103,7 @@ async function forgetCopies(keep) {
 
 export async function forgetAll() {
   state = { entries: [], roots: [], cur: null }; pending = new Set();
+  copied.clear(); failed.clear();
   await saveSession(state);
   try { await (await navigator.storage.getDirectory()).removeEntry(OPFS_DIR, { recursive: true }); } catch { /* none */ }
 }

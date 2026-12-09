@@ -11,6 +11,9 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Your photos come back:** reload or reopen Filmlab and the library is as you left it, on the same photo. A folder opened in Chrome or Edge is remembered as the folder (the browser asks once more to read it); other photos, and all of them in Firefox and Safari, are copied into the browser's private storage (OPFS) on the device. ⚙ Settings turns it off.
 - **AI denoise** (Detail tab): NAFNet, the model darktable uses, run on the device with darktable's preparation (768 px tiles); a slider mixes it with the original. WebGPU when the browser has it, otherwise the processor. Results are kept, so each photo runs once.
 - **Remove objects** (Areas tab): paint over something and MI-GAN fills it in, on the device. Works at any export size.
+- **Lens blur** (Detail tab): background (and foreground) blur by distance from an AI depth map (Depth Anything V2 Small), focus found by itself or tapped, done in linear light in depth layers so edges stay clean.
+- **+ Object** (Areas tab): tap a thing and SlimSAM (Segment Anything) selects it as a filter; **Tap a thing to remove it** does the same for Remove objects.
+- **AI upscale** (Export): 2× or 4× with Real-ESRGAN (realesr-general-x4v3), on the device, up to 36 MP.
 - **Open a folder:** on a computer, **Open folder** (or drop a folder on the window) opens every photo in it and in the folders inside, in folder order.
 - **Grid view:** **Grid** (or `G`) shows the library as large pictures to sort a folder: pick, rate, reject, arrow keys; double-click or Enter to edit.
 - **Contact sheet:** the selected photos as numbered frames on strips of film, with the film's name on the edge, 36 to an A4 sheet (JPEG).
@@ -123,6 +126,9 @@ Very little here is new; the work is in putting existing open pieces together:
 | Sky and Subject masks | [SegFormer-B0](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512) (ADE20K), [ONNX weights by Xenova](https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512), run by [Transformers.js](https://github.com/huggingface/transformers.js). Loaded from Hugging Face and jsDelivr on first use, not stored in this repository | Model: NVIDIA Source Code License (non-commercial); Transformers.js: Apache-2.0 |
 | AI denoise | [NAFNet](https://github.com/megvii-research/NAFNet) (Megvii) trained on SIDD, as [darktable](https://github.com/darktable-org/darktable) 5.6 ships it (`src/common/ai/restore_rgb.c`: sqrt shadow boost, sRGB, tiles), fp16 [repack](https://huggingface.co/strangelab/NAFNet-Compact-Darktable). Loaded from Hugging Face on first use | NAFNet: MIT; BasicSR: Apache-2.0; repack: MIT |
 | Remove objects | [MI-GAN](https://github.com/Picsart-AI-Research/MI-GAN) (Picsart AI Research), [ONNX pipeline](https://huggingface.co/andraniksargsyan/migan) as used by IOPaint. Loaded from Hugging Face on first use | MIT |
+| AI upscale | [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) realesr-general-x4v3, ONNX export by [CoderViking](https://huggingface.co/CoderViking/realesr-general-x4v3-onnx) from the official weights, in `vendor/realesrgan` | BSD-3-Clause |
+| + Object | [SlimSAM](https://github.com/czg1225/SlimSAM) (compressed Segment Anything), [ONNX by Xenova](https://huggingface.co/Xenova/slimsam-77-uniform), run by Transformers.js. Loaded on first use | Apache-2.0 |
+| Lens blur depth | [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2) Small, [ONNX by onnx-community](https://huggingface.co/onnx-community/depth-anything-v2-small), run by Transformers.js. Loaded on first use | Apache-2.0 (the Small model) |
 | AI runtime | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1, from jsDelivr on first use | MIT |
 | Film negative inversion | After darktable's [negadoctor](https://github.com/darktable-org/darktable/blob/master/src/iop/negadoctor.c) (density from the film base, per-layer range) | (method) |
 | Dehaze | Dark channel prior, He, Sun and Tang (CVPR 2009) | (method) |
@@ -159,6 +165,8 @@ python3 tools/build_lensfun.py lensfun
 - **JPEG XL compressed DNGs** (the newest DNG format, used by recent phones and some new cameras) can't be decoded by LibRaw 0.22 yet. Filmlab then opens them with the browser's own RAW support (Safari on Mac and iPhone can read them) or, failing that, the full-size JPEG preview the camera embeds in the file, and tells you which it used.
 
 - **AI denoise without WebGPU** runs on the processor: about 10–20 s per 768 px tile, so a minute or two for the preview and 10+ minutes for a full-size 24 MP export. Firefox has WebGPU only in recent versions; Chrome and Edge have it.
+- **AI upscale** works on the whole picture, even when the export is cropped, so a heavy crop of a big photo may hit the 36 MP limit before it is upscaled; on the processor it takes about a minute per megapixel of the original.
+- **Lens blur** follows the depth model, which works at about 1000 px: fine edges (hair, leaves) can come out soft or with a thin halo.
 - Photos that come back after a reload need room in the browser's storage; when it is full, the rest are left out (a message says so).
 - Phones have little memory for big RAWs, so on touch devices export defaults to 4096 px. Full size may fail on 40+ MP files.
 - TIFF color profiles of the table (LUT) kind, as some scanners write, are not applied; matrix profiles (Adobe RGB, ProPhoto, P3) are.
