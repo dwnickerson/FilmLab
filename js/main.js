@@ -1754,14 +1754,14 @@ function srcRegion(c, s = st()) {
   return s.flip ? [1 - c[2], c[1], 1 - c[0], c[3]] : c;
 }
 const bigEnough = (c) => c && c[2] - c[0] >= 0.3 && c[3] - c[1] >= 0.3;
-// turning Film negative on also finds the picture inside the film's edge, if there is one
+// turning Film negative on: the colour levels come from the picture inside the film's edge (found,
+// not cropped: Find picture in the Crop tab crops it)
 $('#negon').onchange = (e) => {
   if (!cur) return;
   if (!e.target.checked) { set({ negative: null }); return; }
-  let crop = st().crop;
-  if (!crop) { const c = findPicture(); if (bigEnough(c)) crop = c; }
-  set({ negative: estimateNegative(cur.img, null, srcRegion(crop)), ...(crop !== st().crop ? { crop, aspect: 'original', cropX: 0, cropY: 0 } : {}) });
-  if (crop) toast('Cropped to the picture inside the film edge. Reset crop (Crop tab) undoes it.');
+  let region = st().crop;
+  if (!region) { const c = findPicture(); if (bigEnough(c)) region = c; }
+  set({ negative: estimateNegative(cur.img, null, srcRegion(region)) });
 };
 // average of a small patch of the photo as decoded (before white balance), at a point on screen
 function patchAt(x, y) {
