@@ -46,6 +46,24 @@ test('Open folder: every photo inside, in folder order, hidden and sidecar files
   expect(errors).toEqual([]);
 });
 
+test('Open folder in Chrome uses showDirectoryPicker (no "upload" prompt)', async ({ page }) => {
+  await fresh(page);
+  // a stand-in for the browser's folder picker: the fixtures folder as directory handles
+  const dir = require('path').join(__dirname, 'fixtures', 'folder');
+  const tree = (d) => fs.readdirSync(d, { withFileTypes: true }).map((x) => x.isDirectory()
+    ? { name: x.name, kind: 'directory', children: tree(require('path').join(d, x.name)) }
+    : { name: x.name, kind: 'file', b64: fs.readFileSync(require('path').join(d, x.name)).toString('base64') });
+  await page.evaluate((t) => {
+    const handle = (n) => n.kind === 'directory'
+      ? { name: n.name, kind: 'directory', async *entries() { for (const c of n.children) yield [c.name, handle(c)]; } }
+      : { name: n.name, kind: 'file', getFile: async () => new File([Uint8Array.from(atob(n.b64), (c) => c.charCodeAt(0))], n.name) };
+    window.showDirectoryPicker = async () => handle({ name: 'folder', kind: 'directory', children: t });
+  }, tree(dir));
+  await page.click('.bar .folderbtn');
+  await page.waitForFunction(() => !document.querySelector('#panel').classList.contains('disabled'), null, { timeout: 60_000 });
+  await expect(page.locator('#strip .thumb .name')).toHaveText(['IMG_9.tif', 'IMG_10.jpg', 'IMG_2.jpg']);
+});
+
 test('a JPEG with no file type still opens (Firefox gives folder files none)', async ({ page }) => {
   await fresh(page);
   const buffer = fs.readFileSync(require('path').join(__dirname, 'fixtures', 'sample.jpg'));

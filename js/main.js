@@ -1114,6 +1114,29 @@ $('#open').addEventListener('change', (e) => { openFiles(e.target.files); e.targ
 $('#open2').addEventListener('change', (e) => { openFiles(e.target.files); e.target.value = ''; });
 for (const id of ['#openfolder', '#openfolder2']) {
   $(id).addEventListener('change', (e) => { openFiles(e.target.files, { folder: true }); e.target.value = ''; });
+  // Chrome and Edge: their folder picker for <input webkitdirectory> asks "Upload N files to this site?",
+  // though nothing leaves the device. showDirectoryPicker only asks to let the site view the files.
+  $(id).closest('label').addEventListener('click', async (e) => {
+    if (!window.showDirectoryPicker) {            // Firefox, Safari: the input as before, and its own question
+      toast('Your browser will ask to “upload” the folder. That only lets Filmlab read it here: nothing leaves this device. Dragging the folder onto this window skips the question.', 9000);
+      return;
+    }
+    e.preventDefault();
+    let dir;
+    try { dir = await window.showDirectoryPicker({ id: 'filmlab-open', mode: 'read' }); } catch { return; }   // cancelled
+    busy('Reading folder…');
+    const files = [];
+    const walk = async (d, path) => {
+      for await (const [name, h] of d.entries()) {
+        if (name.startsWith('.')) continue;
+        if (h.kind === 'directory') await walk(h, path + '/' + name);
+        else { const f = await h.getFile().catch(() => null); if (f) { f.filmlabPath = path + '/' + name; files.push(f); } }
+      }
+    };
+    await walk(dir, dir.name).catch(() => {});
+    busy(null);
+    openFiles(files, { folder: true });
+  });
 }
 // iPhone and iPad can't pick a folder: there, Open photos lets you choose many from Files
 if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
