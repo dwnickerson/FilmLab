@@ -119,7 +119,7 @@ function watermark(px, w, h, stride, max, { text, pos = 'br', size = 0.04, opaci
   }
 }
 
-async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null }) {
+async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null }) {
   const limit = R.maxTex;
   let img;
   if (isRaw(item.file)) {
@@ -130,6 +130,7 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
     img = await decode(item.file, { maxLong: limit });
   }
   img.baseEV = item.img.baseEV;              // the same metering as the preview, so it looks the same
+  if (fix) await fix(item, img);             // AI denoise and removed objects (main.js)
   R.setImage(img);
   const [w, h] = outputSize(item.settings, img.width, img.height, maxLong);
   const amount = [0, 0.45, 0.9][sharpen] || 0;
@@ -148,7 +149,7 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
 }
 
 // share: returns the files (no download, no zip) for the phone's share sheet
-export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null }) {
+export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null }) {
   const ext = format === 'tiff16' ? 'tif' : 'jpg', type = format === 'tiff16' ? 'image/tiff' : 'image/jpeg';
   const files = [], used = new Set();
   const zipping = list.length > 1 && !share;
@@ -157,7 +158,7 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
   for (const [n, item] of list.entries()) {
     progress(n / list.length, list.length > 1 ? `Developing ${n + 1} of ${list.length}: ${item.file.name}` : `Developing ${item.file.name} at full quality…`);
     await ensurePreview(item);
-    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm });
+    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix });
     const filmName = item.settings.film ? R.filmByKey?.[item.settings.film]?.name : '';
     let name = fileName(item, { pattern, n: n + 1, filmName, ext });
     for (let k = 2; used.has(name); k++) name = fileName(item, { pattern, n: n + 1, filmName, ext }).replace(/(\.\w+)$/, `-${k}$1`);

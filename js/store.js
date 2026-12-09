@@ -1,11 +1,11 @@
 // Edits are kept in this browser only (IndexedDB), keyed by file name, size and date.
 // The pictures themselves are never stored or sent anywhere.
-const DB = 'filmlab', STORE = 'edits', LUTS = 'luts';
+const DB = 'filmlab', STORE = 'edits', LUTS = 'luts', SESSION = 'session';
 let dbp = null;
 const db = () => (dbp ??= new Promise((res, rej) => {
-  const r = indexedDB.open(DB, 2);
+  const r = indexedDB.open(DB, 3);
   r.onupgradeneeded = () => {
-    for (const name of [STORE, LUTS]) if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name);
+    for (const name of [STORE, LUTS, SESSION]) if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name);
   };
   r.onsuccess = () => res(r.result);
   r.onerror = () => rej(r.error);
@@ -33,6 +33,10 @@ export const forgetAll = () => tx('readwrite', (s) => s.clear());
 export const loadLuts = async () => (await tx('readonly', (s) => s.getAll(), LUTS)) || [];
 export const saveLut = (lut) => tx('readwrite', (s) => s.put(lut, lut.key), LUTS);
 export const deleteLut = (key) => tx('readwrite', (s) => s.delete(key), LUTS);
+
+// the library to bring back after a reload (session.js): file names, folder handles, copies' ids
+export const loadSession = () => tx('readonly', (s) => s.get('library'), SESSION);
+export const saveSession = (v) => tx('readwrite', (s) => s.put(v, 'library'), SESSION);
 
 // ratings and reject flags: { rating 0-5, rejected }, next to the edits
 export const loadRating = async (key) => (await tx('readonly', (s) => s.get('rating|' + key))) || { rating: 0, rejected: false };

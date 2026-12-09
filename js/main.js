@@ -6,6 +6,9 @@ import { geometry, outputSize, ASPECTS, BORDERS, apply, invert } from './geometr
 import { loadEdit, saveEdit, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, dumpAll, restoreAll } from './store.js';
 import { readLutFile } from './customlut.js';
 import { exportItems, download, DEFAULT_PATTERN } from './export.js';
+import * as session from './session.js';
+import * as ai from './ai.js';
+import { toHalf, halfToFloat } from './decode.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#canvas');
@@ -45,6 +48,7 @@ const SLIDERS = {
     { key: 'fringe', label: 'Color fringing', min: -1, max: 1, step: 0.01, fmt: pct },
   ],
   detail: [
+    { key: 'aiDenoise', label: 'AI denoise', min: 0, max: 1, step: 0.05, fmt: (v) => (v ? `${Math.round(v * 100)}` : 'off') },
     { key: 'nrLuma', label: 'Noise reduction', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
     { key: 'nrColor', label: 'Color noise reduction', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
     { key: 'sharpen', label: 'Sharpening', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
@@ -182,7 +186,7 @@ document.querySelectorAll('[data-fold]').forEach((h) => {
   h.onclick = () => { const f = !h.classList.contains('folded'); store(key, f); show(f); };
 });
 let presets = keep('presets', []);
-const PRESET_SKIP = new Set(['auto', 'masks', 'rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY']);
+const PRESET_SKIP = new Set(['removals', 'auto', 'masks', 'rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY']);
 let presetFilter = '';
 function buildPresets() {
   const box = $('#presets');
@@ -304,6 +308,7 @@ function set(patch, record = true) {
   if (!cur) return;
   cur.settings = { ...cur.settings, ...patch };
   if ('recover' in patch && cur.img?.raw && !!cur.img.recover !== !!cur.settings.recover) redecode(cur);
+  else if (needsFix(cur)) refix(cur);
   syncUi();
   requestRender();
   if (record) commit();
@@ -351,6 +356,7 @@ function redo() {
 }
 function after() {
   if (cur.img?.raw && !!cur.img.recover !== !!cur.settings.recover) redecode(cur);
+  else if (needsFix(cur)) refix(cur);
   syncUi(); requestRender(); persist(cur); queueFilmThumbs(); updateUndo();
 }
 
@@ -388,7 +394,7 @@ function syncUi() {
   drawCurve();
   syncMix();
   syncGrade();
-  syncSpots();
+  syncSpots(); syncRemove();
   $('#auto').classList.toggle('on', !!s.auto);
   $('#auto').setAttribute('aria-pressed', String(!!s.auto));
   $('#auto').textContent = s.auto ? 'Auto ✓' : 'Auto';
@@ -478,6 +484,12 @@ async function ensureFull(item) {
     const img = await decode(item.file, { full: true, maxLong: R.maxTex, recover: !!item.settings.recover });
     if (item !== cur) return;
     img.baseEV = item.img.baseEV;
+    await withFixes(item, img, (done, total, text) => {
+      item.fullMsg = text || `AI denoise, full size: ${done} of ${total}…`;
+      updateZoomUi();
+    });
+    item.fullMsg = null;
+    if (item !== cur) return;
     R.setFull(img);
     item.full = R.fullOf = img;
     requestRender();
@@ -489,7 +501,7 @@ async function ensureFull(item) {
 function updateZoomUi() {
   if (!shown) return;
   const pctNow = Math.round(shown.scale * 100 / 1);
-  $('#zoomlevel').textContent = cur?.fullLoading ? 'Loading full size…' : shown.zoomed ? `${pctNow}%` : '';
+  $('#zoomlevel').textContent = cur?.fullLoading ? cur.fullMsg || 'Loading full size…' : shown.zoomed ? `${pctNow}%` : '';
   $('#zoomfit').classList.toggle('on', !shown.zoomed);
   $('#zoom100').classList.toggle('on', shown.zoomed && Math.abs(shown.scale - 1) < 0.01);
   $('#zoombar').hidden = cropMode();
@@ -635,6 +647,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (picking) { (picking === 'neg' ? pickBase : picking === 'range' ? pickRange : pickWhite)(x, y); pointers.delete(e.pointerId); return; }
   if (activeTab() === 'local' && brushMode && st().masks?.[activeMask]) { drag = brushDown(x, y); return; }
   if (spotMode && activeTab() === 'local') { drag = spotPointerDown(x, y) ? { spot: true } : null; canvas.classList.toggle('grabbing', !!drag); return; }
+  if (removeMode && activeTab() === 'local') { removePointerDown(x, y); drag = { remove: true }; return; }
   if (cropMode()) drag = cropDown(x, y, e.pointerType === 'touch' ? 24 : 12);
   else if (activeTab() === 'local' && maskPointerDown(x, y)) drag = { mask: true };
   else if (shown.zoomed) drag = { pan: true, x, y, cx: view.cx, cy: view.cy };
@@ -651,6 +664,7 @@ canvas.addEventListener('pointermove', (e) => {
   } else if (drag.crop) cropMove(x, y); else if (drag.mask) maskPointerMove(x, y);
   else if (drag.brush) { hoverAt = [x, y]; brushMove(x, y); }
   else if (drag.spot) spotPointerMove(x, y);
+  else if (drag.remove) removePointerMove(x, y);
   else if (drag.pan) {
     view.cx = drag.cx - (x - drag.x) * shown.dpr / (shown.FW * shown.scale);
     view.cy = drag.cy - (y - drag.y) * shown.dpr / (shown.FH * shown.scale);
@@ -661,6 +675,7 @@ const endPointer = (e) => {
   pointers.delete(e.pointerId);
   if (drag && pointers.size === 0) {
     if (drag.crop || drag.mask || drag.spot || drag.brush) commit();
+    if (drag.remove) removePointerUp();
     const wasMask = drag.mask || drag.brush;
     drag = null;
     if (wasMask) requestRender();
@@ -681,7 +696,7 @@ function hoverCursor(e) {
   if (!shown) return;
   const [x, y] = pos(e);
   if (brushMode && activeTab() === 'local') { hoverAt = [x, y]; canvas.style.cursor = 'none'; drawMaskOverlay(); return; }
-  canvas.style.cursor = picking || (spotMode && activeTab() === 'local') ? 'crosshair' : cropMode() ? cropCursor(x, y) : activeTab() === 'local' && maskHit(x, y) ? 'move' : shown.zoomed ? 'grab' : 'zoom-in';
+  canvas.style.cursor = picking || ((spotMode || removeMode) && activeTab() === 'local') ? 'crosshair' : cropMode() ? cropCursor(x, y) : activeTab() === 'local' && maskHit(x, y) ? 'move' : shown.zoomed ? 'grab' : 'zoom-in';
 }
 
 // highlight recovery changes how the RAW is decoded: decode the preview again
@@ -690,7 +705,7 @@ async function redecode(item) {
   try {
     const img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex), recover: !!item.settings.recover });
     img.baseEV = item.img.baseEV;
-    item.img = img; item.full = null;
+    item.img = await withFixes(item, img, previewProgress(item)); item.full = null;
     if (item === cur) { restoreCur(); queueFilmThumbs(); refreshStripThumb(item); }
   } catch (e) { toast(e.message); } finally { busy(null); }
 }
@@ -921,6 +936,7 @@ function maskPointerMove(x, y) {
 function drawMaskOverlay() {
   const svg = $('#maskov');
   if (spotMode && activeTab() === 'local') { drawSpotOverlay(svg); return; }
+  if (removeMode && activeTab() === 'local') { drawRemoveOverlay(svg); return; }
   const h = activeTab() === 'local' ? maskHandles() : null;
   const cursor = activeTab() === 'local' && brushMode && hoverAt && st().masks?.[activeMask];
   svg.toggleAttribute('hidden', !h && !cursor);
@@ -1035,20 +1051,38 @@ const toast = (text, ms = 3500) => { const t = $('#toast'); t.textContent = text
 const byPath = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const relPath = (f) => f.filmlabPath || f.webkitRelativePath || f.name;
 
-async function openFiles(list, { folder = false } = {}) {
+// every file in a folder handle (Chrome, Edge), remembering the folder so it can come back
+async function readDirHandle(dir) {
+  const files = [];
+  const walk = async (d, rel) => {
+    for await (const [name, h] of d.entries()) {
+      if (name.startsWith('.')) continue;
+      if (h.kind === 'directory') await walk(h, rel + name + '/');
+      else {
+        const f = await h.getFile().catch(() => null);
+        if (f) { f.filmlabPath = dir.name + '/' + rel + name; f.filmlabRoot = dir; f.filmlabRel = rel + name; files.push(f); }
+      }
+    }
+  };
+  await walk(dir, '').catch(() => {});
+  return files;
+}
+
+async function openFiles(list, { folder = false, restore = null } = {}) {
   // Lightroom presets dropped or opened on their own: import them
   if (!folder && list.length && [...list].every((f) => /\.(xmp|lrtemplate|zip)$/i.test(f.name))) { importPresets([...list]); return; }
   // by name too: Firefox gives files picked from a folder no type
   const isImage = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|avif|heic|heif|gif|bmp)$/i.test(f.name);
   let files = [...list].filter((f) => !f.name.startsWith('.') && (isRaw(f) || isTiff(f) || isImage(f)));
   if (folder) files.sort((a, b) => byPath.compare(relPath(a), relPath(b)));
-  if (!files.length) { toast(folder ? 'No photos Filmlab can open in that folder.' : 'Those files are not photos Filmlab can open.'); return; }
+  if (!files.length) { if (!restore) toast(folder ? 'No photos Filmlab can open in that folder.' : 'Those files are not photos Filmlab can open.'); return; }
   if (folder) toast(`${files.length} photo${files.length === 1 ? '' : 's'} from ${relPath(files[0]).split('/')[0] || 'the folder'}`);
   const fresh = [];
   for (const file of files) {
     const key = fileKey(file);
     if (items.some((i) => i.key === key)) continue;
     const item = { id: nextId++, file, key, settings: { ...DEFAULTS }, history: [], future: [], selected: false };
+    session.track(key, file);
     const saved = await loadEdit(key);
     if (saved) item.settings = { ...DEFAULTS, ...saved };
     item.rate = await loadRating(key);
@@ -1061,7 +1095,8 @@ async function openFiles(list, { folder = false } = {}) {
   $('#library').hidden = false;
   $('#empty').hidden = true;
   updateSelection();
-  if (fresh.length) await select(fresh[0]);
+  if (fresh.length) await select((restore && fresh.find((i) => i.key === restore)) || fresh[0]);
+  rememberLibrary();
   // strip thumbnails, one at a time so phones are not swamped
   for (const item of fresh) {
     if (item.thumbDone) continue;
@@ -1145,9 +1180,16 @@ const cache = [];          // previews kept in memory (most recent last)
 async function ensurePreview(item) {
   if (item.img) return item.img;
   const twin = items.find((i) => i !== item && i.file === item.file && i.img && !!i.img.recover === !!item.settings.recover);
-  if (twin) { item.img = twin.img; item.lens = twin.lens; return item.img; }
-  item.img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex), recover: !!item.settings.recover });
-  item.lens = item.img.raw ? await lensProfile(item.img.meta).catch(() => NO_LENS) : NO_LENS;
+  if (twin) {
+    // a virtual copy: the same decode, its own AI fixes
+    const t = twin.img;
+    item.img = t.fixSig === fixSig(item.settings) ? t : { ...t, half: t.base || t.half, base: null, fixSig: '' };
+    item.lens = twin.lens;
+    return withFixes(item, item.img, previewProgress(item));
+  }
+  const img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex), recover: !!item.settings.recover });
+  item.lens = img.raw ? await lensProfile(img.meta).catch(() => NO_LENS) : NO_LENS;
+  item.img = await withFixes(item, img, previewProgress(item));
   cache.push(item);
   while (cache.length > 4) { const old = cache.shift(); if (old !== cur) old.img = null; }
   return item.img;
@@ -1156,6 +1198,7 @@ async function ensurePreview(item) {
 let selecting = 0;
 async function select(item) {
   const token = ++selecting;
+  rememberLibrary();
   busy(`Opening ${item.file.name}…`);
   try {
     await ensurePreview(item);
@@ -1184,6 +1227,168 @@ async function select(item) {
   queueFilmThumbs();
   refreshStripThumb(item);
 }
+
+// ------------------------------------------------------------------ AI fixes (ai.js): denoise and removed objects
+// They change the decoded picture itself (img.half; the decode stays in img.base), for the
+// preview, the full size and the export alike.
+const fixSig = (s) => `${s.aiDenoise || 0}|${!!s.recover}|${(s.removals || []).map((q) => q.r.join(',') + q.png.length).join(';')}`;
+const needsFix = (item) => item?.img && item.img.fixSig !== fixSig(item.settings);
+let fixTok = 0;
+async function withFixes(item, img, progress) {
+  if (!img) return img;
+  const s = item.settings, sig = fixSig(s);
+  if (img.fixSig === sig) return img;
+  const tok = img.fixTok = ++fixTok;
+  img.base ??= img.half;
+  let half = img.base;
+  const amt = s.aiDenoise || 0;
+  if (amt > 0) {
+    if (!img.den) {
+      img.denP ??= ai.denoised(`${item.key}|${!!s.recover}`, { ...img, half: img.base }, progress).finally(() => { img.denP = null; });
+      img.den = await img.denP;
+    }
+    if (amt >= 1) half = img.den;
+    else {
+      const b = img.base, d = img.den, h2f = halfToFloat();
+      half = new Uint16Array(b.length);
+      for (let i = 0; i < b.length; i++) half[i] = (i & 3) === 3 ? b[i] : toHalf(h2f[b[i]] + (h2f[d[i]] - h2f[b[i]]) * amt);
+    }
+  }
+  if (s.removals?.length) {
+    if (half === img.base || half === img.den) half = half.slice();
+    await ai.applyRemovals(half, img.width, img.height, s.removals);
+  }
+  if (img.fixTok !== tok) return img;        // a newer change took over
+  img.half = half; img.fixSig = sig;
+  return img;
+}
+// the preview's progress: in the busy box, with a guess at the time on the processor
+function previewProgress(item) {
+  return (done, total, text) => {
+    if (text) { busy(text); return; }
+    const left = total - done, slow = !ai.onGpu();
+    busy(`AI denoise, ${item.file.name}: ${done} of ${total}${slow && left ? ` (on the processor: about ${Math.ceil(left * 20 / 60)} min left)` : ''}…`);
+  };
+}
+let refixT = 0;
+function refix(item) {
+  clearTimeout(refixT);
+  if (item.settings.aiDenoise > 0 && !item.img?.den) busy('Starting AI denoise…');
+  refixT = setTimeout(async () => {
+    const img = item.img;
+    if (!img) return;
+    const slow = item.settings.aiDenoise > 0 && !img.den;
+    if (slow) busy('Starting AI denoise…');
+    try {
+      await withFixes(item, img, previewProgress(item));
+      // the full size: fixed again when it is needed (zooming in), as a denoise there can be slow
+      if (item.full && item.full.fixSig !== fixSig(item.settings)) item.full = null;
+      if (item === cur && item.img === img) { restoreCur(); queueFilmThumbs(); refreshStripThumb(item); }
+    } catch (e) {
+      toast('AI: ' + e.message, 8000);
+    } finally { if (slow) busy(null); }
+  }, 120);
+}
+
+// Remove objects: paint over a thing, let go, and it is filled in
+let removeMode = false, removeStroke = null;
+const REMOVE_R = 0.03;          // brush radius, a share of the picture's long side
+let removeR = REMOVE_R;
+$('#removemode').onclick = () => {
+  removeMode = !removeMode;
+  if (removeMode && spotMode) $('#spotmode').click();
+  $('#removemode').classList.toggle('on', removeMode);
+  $('#removemode').textContent = removeMode ? 'Done removing' : 'Remove objects';
+  if (removeMode) { activeMask = -1; syncMasks(); }
+  syncRemove(); drawMaskOverlay(); requestRender();
+};
+{
+  const el = document.createElement('div');
+  el.className = 'slider';
+  el.innerHTML = `<label for="rm-r">Brush size</label><output></output><input type="range" id="rm-r" min="0.005" max="0.15" step="0.001">`;
+  const input = el.querySelector('input'), out = el.querySelector('output');
+  input.value = removeR; out.textContent = `${Math.round(removeR * 1000) / 10}%`;
+  input.addEventListener('input', () => { removeR = parseFloat(input.value); out.textContent = `${Math.round(removeR * 1000) / 10}%`; });
+  $('#removeSliders').append(el);
+}
+function syncRemove() {
+  const n = st()?.removals?.length || 0;
+  $('#removeedit').hidden = !removeMode;
+  $('#removeundo').disabled = $('#removeclear').disabled = !n;
+}
+$('#removeundo').onclick = () => set({ removals: st().removals.slice(0, -1) });
+$('#removeclear').onclick = () => set({ removals: [] });
+// picture px <-> screen: through corrected coords, as spots do
+function screenToPic(x, y) {
+  const img = cur.img, g = geometry(st(), img.width, img.height), [cx, cy] = screenToC(x, y);
+  return [(cx / (2 * g.srcHalf[0]) + 0.5) * img.width, (cy / (2 * g.srcHalf[1]) + 0.5) * img.height];
+}
+function removePointerDown(x, y) {
+  removeStroke = { pts: [screenToPic(x, y)], screen: [[x, y]] };
+  drawMaskOverlay();
+}
+function removePointerMove(x, y) {
+  if (!removeStroke) return;
+  const p = screenToPic(x, y), q = removeStroke.pts.at(-1), rPx = removeR * Math.max(cur.img.width, cur.img.height);
+  // fill the gaps of a fast stroke
+  const n = Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) / (rPx * 0.4));
+  for (let i = 1; i <= n; i++) removeStroke.pts.push([q[0] + (p[0] - q[0]) * i / n, q[1] + (p[1] - q[1]) * i / n]);
+  removeStroke.screen.push([x, y]);
+  drawMaskOverlay();
+}
+async function removePointerUp() {
+  const stroke = removeStroke;
+  removeStroke = null;
+  if (!stroke || !cur?.img) return;
+  const item = cur, rPx = removeR * Math.max(item.img.width, item.img.height);
+  busy('Removing…');
+  try {
+    const patch = await ai.inpaint(item.img, stroke.pts, rPx, (t) => busy(t));
+    if (item === cur) set({ removals: [...(st().removals || []), patch] });
+  } catch (e) {
+    toast('Could not remove it: ' + e.message, 8000);
+  } finally { busy(null); drawMaskOverlay(); }
+}
+function drawRemoveOverlay(svg) {
+  svg.toggleAttribute('hidden', false);
+  const r = canvas.getBoundingClientRect();
+  svg.setAttribute('viewBox', `0 0 ${r.width} ${r.height}`);
+  if (!removeStroke) { svg.innerHTML = ''; return; }
+  // the brush width on screen, from two picture points
+  const img = cur.img, g = geometry(st(), img.width, img.height), rPx = removeR * Math.max(img.width, img.height);
+  const [x0, y0] = removeStroke.pts[0];
+  const toS = (px, py) => cToScreen((px / img.width - 0.5) * 2 * g.srcHalf[0], (py / img.height - 0.5) * 2 * g.srcHalf[1]);
+  const a = toS(x0, y0), b = toS(x0 + rPx, y0), w = 2 * Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const d = removeStroke.screen.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join('');
+  svg.innerHTML = `<path class="removepaint" d="${d}${removeStroke.screen.length === 1 ? 'l0.1,0' : ''}" stroke-width="${w}"/>`;
+}
+
+// ------------------------------------------------------------------ the library comes back (session.js)
+let rememberT = 0;
+function rememberLibrary() {
+  clearTimeout(rememberT);
+  rememberT = setTimeout(() => session.remember(items, cur).catch(() => {}), 400);
+}
+let fullWarned = false;
+session.whenStorageFull(() => {
+  if (fullWarned) return;
+  fullWarned = true;
+  toast('The browser has no room left to keep more photos for next time. Those that fit will come back; the rest you open again.', 8000);
+});
+async function bringBack(ask = false) {
+  const got = await session.recall({ ask }).catch(() => null);
+  if (!got) return;
+  if (got.files.length) await openFiles(got.files, { restore: got.cur || true });
+  const bar = $('#reopenbar');
+  if (got.waiting.length) {
+    const missing = got.missing;
+    $('#reopentext').textContent = `${missing} photo${missing === 1 ? '' : 's'} from ${got.waiting.map((n) => `“${n}”`).join(', ')} can come back: the browser asks to let Filmlab read the folder again.`;
+    bar.hidden = false;
+  } else bar.hidden = true;
+  if (got.files.length && !ask) toast(`Your ${got.files.length} photo${got.files.length === 1 ? ' is' : 's are'} back, with their edits.`, 4000);
+}
+$('#reopengo').onclick = () => bringBack(true);
+$('#reopenno').onclick = () => { $('#reopenbar').hidden = true; };
 
 function showInfo() {
   const m = cur.img.meta || {};
@@ -1218,15 +1423,7 @@ for (const id of ['#openfolder', '#openfolder2']) {
     let dir;
     try { dir = await window.showDirectoryPicker({ id: 'filmlab-open', mode: 'read' }); } catch { return; }   // cancelled
     busy('Reading folder…');
-    const files = [];
-    const walk = async (d, path) => {
-      for await (const [name, h] of d.entries()) {
-        if (name.startsWith('.')) continue;
-        if (h.kind === 'directory') await walk(h, path + '/' + name);
-        else { const f = await h.getFile().catch(() => null); if (f) { f.filmlabPath = path + '/' + name; files.push(f); } }
-      }
-    };
-    await walk(dir, dir.name).catch(() => {});
+    const files = await readDirHandle(dir);
     busy(null);
     openFiles(files, { folder: true });
   });
@@ -1415,10 +1612,11 @@ const PASTE_GROUPS = [
   ['light', 'Light (incl. clarity, dehaze, tone curve)', ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'clarity', 'dehaze', 'curve', 'recover']],
   ['color', 'Color (white balance, black & white, mixer, grading)', ['temp', 'tint', 'vibrance', 'saturation', 'bw', 'mix', 'tone', 'grade']],
   ['negative', 'Film negative', ['negative']],
-  ['detail', 'Detail (noise reduction, sharpening)', ['nrLuma', 'nrColor', 'sharpen']],
+  ['detail', 'Detail (AI denoise, noise reduction, sharpening)', ['aiDenoise', 'nrLuma', 'nrColor', 'sharpen']],
   ['lens', 'Lens corrections', ['lensAuto', 'distortion', 'vignette', 'fringe']],
   ['areas', 'Area filters', ['masks']],
   ['spots', 'Removed spots', ['spots']],
+  ['removals', 'Removed objects', ['removals']],
   ['crop', 'Crop, rotation, perspective', ['rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'vertical', 'horizontal']],
   ['border', 'Border', ['border']],
   ['vignette', 'Vignette', ['vigAmount', 'vigMid', 'vigRound', 'vigFeather']],
@@ -1525,6 +1723,7 @@ $('#removesel').onclick = () => {
     if (i === cur) cur = null;
   }
   updateSelection();
+  rememberLibrary();
   if (!cur && items.length) select(items[0]);
   if (!items.length) { $('#library').hidden = true; $('#empty').hidden = false; $('#panel').classList.add('disabled'); canvas.width = canvas.height = 1; $('#info').textContent = ''; drawOverlays(); }
 };
@@ -1589,7 +1788,25 @@ document.addEventListener('keyup', (e) => { if (e.key === '\\') hold(false); });
 $('#settings').onclick = () => {
   const pick = keep('theme', 'auto');
   for (const r of document.querySelectorAll('#themes input')) r.checked = r.value === pick;
+  $('#keepphotos').checked = session.sessionOn();
+  showKept();
   $('#setdlg').showModal();
+};
+async function showKept() {
+  const { n, bytes } = await session.keptSize();
+  $('#keptsize').textContent = n ? `${n} photo${n === 1 ? '' : 's'} copied, ${(bytes / 1048576).toFixed(bytes < 1e8 ? 1 : 0)} MB` : 'No photos copied.';
+}
+$('#keepphotos').onchange = async (e) => {
+  session.setSessionOn(e.target.checked);
+  if (e.target.checked) { await session.remember(items, cur); toast('Your photos will be here next time.'); }
+  else { await session.forgetAll(); toast('Filmlab no longer keeps your photos. Your edits are still saved.'); }
+  showKept();
+};
+$('#forgetkept').onclick = async () => {
+  await session.forgetAll();
+  $('#reopenbar').hidden = true;
+  toast('Kept photos forgotten (your edits are still saved). Photos still open are kept again when you change them; untick “Keep my photos” to stop that.', 8000);
+  showKept();
 };
 $('#themes').onchange = (e) => { store('theme', e.target.value); window.filmlabTheme(e.target.value); };
 $('#setdlg').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
@@ -1606,8 +1823,25 @@ document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth
 document.addEventListener('dragover', (e) => e.preventDefault());
 document.addEventListener('drop', async (e) => {
   e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+  // Chrome, Edge: a dropped folder as a handle, so it can come back after a reload (asked for
+  // before anything else: the items are gone after the first await)
+  const handles = [...e.dataTransfer.items].filter((i) => i.kind === 'file').map((i) => i.getAsFileSystemHandle?.()).filter(Boolean);
   // a dropped folder arrives as an entry to walk (File and Directory Entries API, in every browser)
   const entries = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
+  if (handles.length && entries.some((x) => x.isDirectory)) {
+    const hs = (await Promise.all(handles).catch(() => [])).filter(Boolean);
+    if (hs.length && hs.some((h) => h.kind === 'directory')) {
+      busy('Reading folder…');
+      const files = [];
+      for (const h of hs) {
+        if (h.kind === 'directory') files.push(...await readDirHandle(h));
+        else { const f = await h.getFile().catch(() => null); if (f) files.push(f); }
+      }
+      busy(null);
+      openFiles(files, { folder: true });
+      return;
+    }
+  }
   if (!entries.some((x) => x.isDirectory)) { openFiles(e.dataTransfer.files); return; }
   busy('Reading folder…');
   const files = [];
@@ -1718,6 +1952,7 @@ $('#exgo').onclick = async (e) => {
       pattern: $('#exname').value.trim() || DEFAULT_PATTERN,
       progress: (f, text) => { prog.value = f; $('#exnote').textContent = text; },
       ensurePreview,
+      fix: (item, img) => withFixes(item, img, (done, total, text) => { $('#exnote').textContent = text || `${item.file.name}: AI denoise ${done} of ${total}…`; }),
       share,
     });
     if (files) {
@@ -1875,6 +2110,7 @@ let spotMode = false, activeSpot = -1, spotDrag = null;
 const SPOT_R = 0.02;
 $('#spotmode').onclick = () => {
   spotMode = !spotMode;
+  if (spotMode && removeMode) $('#removemode').click();
   $('#spotmode').classList.toggle('on', spotMode);
   $('#spotmode').textContent = spotMode ? 'Done with spots' : 'Remove spots';
   if (spotMode) { activeMask = -1; syncMasks(); toast('Tap each spot to remove it.'); }
@@ -2330,6 +2566,7 @@ filmsReady
   .then(async () => {
     buildKinds(); buildFilms(R.setCustomFilms(await loadLuts()));
     if (R.missingFilms) toast(`${R.missingFilms} newer looks will show the next time you are online.`, 6000);
+    if (!items.length) await bringBack();
   })
   .catch((e) => toast('Could not load the film looks: ' + e.message, 8000));
 window.addEventListener('beforeunload', () => { for (const [item, t] of saveTimers) { clearTimeout(t); saveEdit(item.key, item.settings); } });

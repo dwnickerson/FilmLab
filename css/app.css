@@ -299,3 +299,10 @@ body.grid .thumb .stars { font-size: 14px; }
 #presets .presetfilter { flex: 1 0 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 6px;
   border: 1px solid var(--line); background: var(--well); color: var(--text); }
 #presets label.add { background: var(--btn); border: 1px dashed var(--line); color: var(--dim); border-radius: 14px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+
+/* the library comes back: a folder waits for permission */
+.notice { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--text); font-size: 13px; }
+.notice[hidden] { display: none; }
+body:has(#reopenbar:not([hidden])) { grid-template-rows: auto auto 1fr auto; }
+.notice span { flex: 1 1 260px; }
+#maskov .removepaint { fill: none; stroke: #ff3b30; stroke-opacity: .45; stroke-linecap: round; stroke-linejoin: round; filter: none; }
