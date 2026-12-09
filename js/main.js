@@ -955,9 +955,16 @@ document.addEventListener('keydown', (e) => {
   else if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input')) return;
   else if (e.key === 'j' || e.key === 'J') $('#clipwarn').click();
   else if (e.key === 'z' || e.key === 'Z') zoomAt(shown?.zoomed ? 'fit' : 1);
+  else if (e.key === '?') $('#helpdlg').showModal();
   else onKey?.(e);
 });
 document.addEventListener('keyup', (e) => { if (e.key === '\\') hold(false); });
+
+// help
+const openHelp = (e) => { e?.preventDefault(); $('#helpdlg').showModal(); };
+$('#help').addEventListener('click', openHelp);
+$('#help2').addEventListener('click', openHelp);
+$('#helpdlg').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
 // drag and drop
 let dragDepth = 0;

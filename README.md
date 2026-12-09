@@ -20,6 +20,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Ratings and filter:** 1–5 stars or reject (✕) per photo, filter the library by rating. Keys: `0`–`5`, `X`, `←`/`→` for the next photo, `Z` zoom.
 - **Metadata:** exported JPEGs keep the camera, lens, exposure, date and GPS EXIF of the original.
 - **Installable and offline:** in Chrome/Edge an **Install** button adds Filmlab as an app (opens photos with *Open with*). After the first visit it works without a network.
+- **Help:** the **?** button (or the `?` key) explains everything in the app.
 - Undo/redo. Hold **Before** (or `\`) to compare.
 
 ## Run it

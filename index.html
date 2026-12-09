@@ -15,7 +15,7 @@
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09f</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09g</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     Open photos
@@ -26,6 +26,7 @@
   <button class="btn" id="redo" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
   <button class="btn" id="before" title="Hold to see the original (or hold \)" disabled>Before</button>
   <button class="btn primary" id="export" disabled>Export</button>
+  <button class="btn" id="help" title="Help (?)" aria-label="Help">?</button>
 </header>
 
 <main>
@@ -42,9 +43,10 @@
     </div>
     <div id="empty">
       <h1>Drop photos here</h1>
-      <p>RAW (Canon, Nikon, Sony, Fujifilm, DNG and more) or JPEG.<br>
+      <p>RAW (Canon, Nikon, Sony, Fujifilm, DNG and more), JPEG or TIFF.<br>
         Everything happens on this device. Nothing is uploaded.</p>
       <label class="btn primary big"><input id="open2" type="file" multiple hidden>Open photos</label>
+      <p><a href="#" id="help2">How to use Filmlab</a></p>
     </div>
     <div id="busy" hidden><div class="spinner"></div><span id="busytext">Opening…</span></div>
     <div id="info"></div>
@@ -152,6 +154,82 @@
   </div>
   <div id="strip"></div>
 </footer>
+
+<dialog id="helpdlg" aria-labelledby="helptitle">
+  <form method="dialog" class="help">
+    <div class="helphead"><h2 id="helptitle">How to use Filmlab</h2><button class="btn small" value="close" aria-label="Close">✕</button></div>
+    <div class="helpbody">
+      <h3>Getting started</h3>
+      <ol>
+        <li><b>Open photos</b> (or drop them on the window). RAW, JPEG and TIFF. Nothing is uploaded: everything happens on this device.</li>
+        <li>Click a photo in the library at the bottom to edit it.</li>
+        <li>Press <b>Auto</b> for a good starting point, pick a film look, adjust the sliders.</li>
+        <li><b>Export</b> saves a new JPEG. Your original file is never changed.</li>
+      </ol>
+      <p>Your edits are remembered in this browser. Open the same file again later and they come back.</p>
+
+      <h3>Top bar</h3>
+      <ul>
+        <li><b>Undo / Redo</b> (Ctrl+Z / Ctrl+Shift+Z).</li>
+        <li><b>Before</b>: hold it (or the <kbd>\</kbd> key) to see the photo without edits.</li>
+        <li><b>Install</b> (Chrome, Edge): adds Filmlab as an app that works offline. On iPhone use Safari's Share → Add to Home Screen.</li>
+      </ul>
+
+      <h3>Auto</h3>
+      <p>A switch. On: sets exposure, highlights, shadows, contrast, white and black points, vibrance, lens correction, highlight recovery and (for RAWs) noise reduction. Off again: puts those back, but keeps any slider you moved yourself since. <b>Auto white balance</b> on the Color tab is separate.</p>
+      <p>RAWs open like darktable does: as shot, so a night photo opens dark. Auto brightens it.</p>
+
+      <h3>Presets</h3>
+      <p><b>+ Save as preset</b> keeps the current settings (look, sliders, crop ratio…) as a button. Click a preset to apply it. Right-click or long-press a preset to delete it.</p>
+
+      <h3>Tabs</h3>
+      <dl>
+        <dt>Film</dt><dd>134 film looks in groups. Tap a look to use it; ★ marks a favorite (shown under ★ Favorites). Strength, grain and glow sliders below. <b>+ Add your own LUT</b> takes .cube or HaldCLUT .png files.</dd>
+        <dt>Light</dt><dd>Exposure, contrast, highlights, shadows, whites, blacks. <b>Recover blown highlights</b> rebuilds blown-out skies and lights in RAWs.</dd>
+        <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation.</dd>
+        <dt>Detail</dt><dd>Noise reduction (luminance and color) and sharpening. Zoom to 100% to judge them.</dd>
+        <dt>Local</dt><dd><b>+ Graduated</b> (e.g. darken a sky) or <b>+ Radial</b> (e.g. brighten a face). Drag the dots on the photo: for graduated, the two lines are where the effect starts and ends; for radial, move the centre and the edge. Each filter has its own sliders, <b>Invert</b> and <b>Delete filter</b>.</dd>
+        <dt>Lens</dt><dd>Lens correction (distortion, vignetting, color fringes) is automatic when your camera and lens are known. Manual sliders too.</dd>
+        <dt>Crop</dt><dd>Choose a ratio, rotate, flip, straighten. Drag the photo to move it inside the frame.</dd>
+      </dl>
+
+      <h3>Viewing</h3>
+      <ul>
+        <li><b>Fit / 100%</b> at the bottom of the photo, or double-click it, scroll, or pinch. Drag to move around when zoomed in.</li>
+        <li><b>Histogram</b> (top right on a computer): the triangles light up when shadows or highlights are clipped. The button next to them (<kbd>J</kbd>) shows clipped areas on the photo: red for blown highlights, blue for crushed shadows.</li>
+      </ul>
+
+      <h3>Many photos at once</h3>
+      <ul>
+        <li>Tick photos in the library (or <b>All</b>) to select them.</li>
+        <li><b>Copy edits</b> (under the sliders) copies the current photo’s edits; <b>Paste</b> puts them on the selected photos. <b>Reset</b> clears a photo’s edits.</li>
+        <li><b>Auto selected</b> runs Auto on every selected photo.</li>
+        <li><b>Export</b> with several selected saves them all as one .zip.</li>
+        <li>Rate photos with the stars (<kbd>1</kbd>–<kbd>5</kbd>, <kbd>0</kbd> clears) or reject them (✕ or <kbd>X</kbd>). <b>Show all</b> filters the library by rating.</li>
+      </ul>
+
+      <h3>Keyboard</h3>
+      <table class="keys">
+        <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>previous / next photo</td></tr>
+        <tr><td><kbd>1</kbd>–<kbd>5</kbd>, <kbd>0</kbd>, <kbd>X</kbd></td><td>rate, clear rating, reject</td></tr>
+        <tr><td><kbd>Z</kbd></td><td>zoom 100% / fit</td></tr>
+        <tr><td><kbd>J</kbd></td><td>show clipping</td></tr>
+        <tr><td>hold <kbd>\</kbd></td><td>before</td></tr>
+        <tr><td>Ctrl+Z / Ctrl+Shift+Z</td><td>undo / redo</td></tr>
+        <tr><td><kbd>?</kbd></td><td>this help</td></tr>
+      </table>
+
+      <h3>Good to know</h3>
+      <ul>
+        <li>Edits live in this browser on this device. Clearing the browser's site data deletes them (not your photos).</li>
+        <li>Exported JPEGs keep the camera, lens, date and GPS details.</li>
+        <li>On phones, export is 4096 px by default; very large RAWs may not fit in a phone's memory at full size.</li>
+        <li>If the date next to "Filmlab" is older than expected, reload (Ctrl+Shift+R), or close and reopen the app.</li>
+      </ul>
+      <p class="dim">Source, credits and licenses: <a href="https://github.com/dwnickerson/FilmLab" target="_blank" rel="noopener">github.com/dwnickerson/FilmLab</a></p>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="exportdlg">
   <form method="dialog">
