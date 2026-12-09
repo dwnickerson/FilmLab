@@ -15,7 +15,7 @@
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09m</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09n</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     Open photos
@@ -73,6 +73,7 @@
     </nav>
 
     <div class="tab on" id="tab-film">
+      <div id="filmhead">
       <div class="sliders" data-group="film"><p class="note" id="filmhint">Pick a film look below to use these.</p></div>
       <div class="chips" id="filmkinds"></div>
       <div class="row">
@@ -81,6 +82,7 @@
           <input id="addlut" type="file" accept=".cube,.png" multiple hidden>+ Add your own LUT</label>
         <button class="btn small" id="favbtn" hidden>☆ Add to favorites</button>
         <button class="btn small" id="removelut" hidden>Remove this LUT</button>
+      </div>
       </div>
       <div id="films"></div>
     </div>
