@@ -15,7 +15,7 @@
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09p</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">2026-12-09q</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     Open photos
@@ -63,6 +63,8 @@
     </div>
     <button id="auto" class="btn auto">Auto</button>
     <div class="chips" id="presets" title="Your presets"></div>
+    <div class="boxhead"><button class="fold" type="button" data-fold="snaps" data-targets="#snaps">Snapshots</button><button class="btn small" id="snapadd" type="button" title="Keep this version of the edit, to come back to">+ Snapshot</button></div>
+    <div class="chips" id="snaps"></div>
     <nav class="tabs">
       <button data-tab="film" class="on">Film</button>
       <button data-tab="light">Light</button>
@@ -75,8 +77,8 @@
 
     <div class="tab on" id="tab-film">
       <div id="filmhead">
-      <div class="boxhead"><button class="fold" type="button" data-fold="filmsl" data-targets="#filmsliders">Strength, grain, glow</button></div>
-      <div class="sliders" data-group="film" id="filmsliders"><p class="note" id="filmhint">Pick a film look below to use these.</p></div>
+      <div class="boxhead"><button class="fold" type="button" data-fold="filmsl" data-targets="#filmsliders">Strength, grain, glow, leaks, dust</button></div>
+      <div class="sliders" data-group="film" id="filmsliders"><p class="note" id="filmhint">Strength, grain and glow need a film look: pick one below.</p></div>
       <div class="boxhead" id="groupshead"><button class="fold" type="button" data-fold="filmgroups" data-targets="#filmkinds">Groups</button></div>
       <div class="chips" id="filmkinds"></div>
       <div class="row">
@@ -102,6 +104,14 @@
         <button class="btn small" id="autowb">Auto white balance</button>
         <button class="btn small" id="pickwb" title="Then tap something in the photo that should be white or grey">Pick white</button>
       </div>
+      <div class="boxhead"><button class="fold" type="button" data-fold="neg" data-targets="#negbox">Film negative</button></div>
+      <div id="negbox">
+        <div class="row">
+          <label class="toggle" title="For a photo of a colour or black and white negative, e.g. taken with a camera on a light table"><input type="checkbox" id="negon"> This is a scanned negative</label>
+          <button class="btn small" id="negpick" title="Then tap the clear orange film between the frames (the film base)">Pick film base</button>
+        </div>
+        <p class="note">Turns the negative into a positive and removes the orange mask. For the best colour, use <b>Pick film base</b> on the clear film edge, then fine-tune with white balance and Exposure.</p>
+      </div>
       <div class="boxhead"><button class="fold" type="button" data-fold="mix" data-targets="#bands,#mixSliders">Color mixer</button><button class="btn small" id="mixreset" type="button">Reset</button></div>
       <div id="bands" role="radiogroup" aria-label="Color to change"></div>
       <div class="sliders" id="mixSliders"></div>
@@ -116,6 +126,9 @@
       <div class="row">
         <button class="btn small" id="addgrad" title="A gradual change from one edge, e.g. darken a sky">+ Graduated</button>
         <button class="btn small" id="addradial" title="An oval area, e.g. lift a face">+ Radial</button>
+        <button class="btn small" id="addbrush" title="Paint the area to change">+ Brush</button>
+        <button class="btn small" id="addsky" title="Finds the sky by itself (downloads a small AI model the first time)">+ Sky</button>
+        <button class="btn small" id="addsubject" title="Finds people and animals by themselves (downloads a small AI model the first time)">+ Subject</button>
         <button class="btn small" id="spotmode" title="Then tap each dust spot or blemish">Remove spots</button>
       </div>
       <div id="spotedit" hidden>
@@ -125,7 +138,13 @@
       </div>
       <div class="chips" id="masklist"></div>
       <div id="maskedit" hidden>
-        <p class="note">Drag the dots on the picture to place it.</p>
+        <p class="note" id="masknote">Drag the dots on the picture to place it.</p>
+        <div class="row" id="brushtools">
+          <button class="btn small" id="brushpaint" title="Paint onto this filter: drag on the picture">Paint</button>
+          <button class="btn small" id="brusherase" title="Take away from this filter: drag on the picture">Erase</button>
+          <button class="btn small" id="brushclear">Clear painting</button>
+        </div>
+        <div class="sliders" id="brushSliders"></div>
         <div class="sliders" id="maskSliders"></div>
         <div class="row">
           <label class="toggle" title="Tint the area this filter changes red (M)"><input type="checkbox" id="maskshow"> Show mask</label>
@@ -145,6 +164,7 @@
         <button class="btn small" id="rotl" title="Rotate left">⟲ Rotate</button>
         <button class="btn small" id="rotr" title="Rotate right">⟳ Rotate</button>
         <button class="btn small" id="flip">Flip</button>
+        <button class="btn small" id="autostraight" title="Levels the horizon or upright lines">Auto straighten</button>
       </div>
       <div class="sliders" data-group="crop"></div>
       <p class="note">Drag the picture to place it in the frame. <b>Vertical / Horizontal perspective</b> straighten leaning buildings.</p>
@@ -206,15 +226,18 @@
       <h3>Presets</h3>
       <p><b>+ Save as preset</b> keeps the current settings (look, sliders, crop ratio…) as a button. Click a preset to apply it. Right-click or long-press a preset to delete it.</p>
 
+      <h3>Snapshots</h3>
+      <p><b>+ Snapshot</b> (under Auto) keeps this photo's edit as it is now, e.g. before you try something bold. Tap a snapshot to go back to it (Undo still works); double-click to rename it, × to delete it. Snapshots belong to that one photo.</p>
+
       <h3>Tabs</h3>
       <dl>
-        <dt>Film</dt><dd>134 film looks in groups. Tap a look to use it. To keep a look you like, tap <b>☆ Add to favorites</b> under the sliders (or the ☆ in the corner of its tile); it then shows under <b>★ Favorites</b>. Strength, grain and glow sliders below. <b>+ Add your own LUT</b> takes .cube or HaldCLUT .png files.</dd>
-        <dt>Light</dt><dd>Exposure, contrast, highlights, shadows, whites, blacks. <b>Recover blown highlights</b> rebuilds blown-out skies and lights in RAWs. <b>Tone curve</b>: drag the line to bend it (an S shape adds contrast; lifting the bottom-left corner gives faded, matte blacks).</dd>
-        <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation. <b>Pick white</b>, then tap something in the photo that should be white or grey (a wall, a cloud, paper): the colour cast is gone. <b>Color mixer</b>: choose a colour dot, then change its hue, saturation and brightness, e.g. deeper blue sky, calmer orange skin, darker green leaves. <b>Split toning</b>: a colour for the shadows and one for the highlights (e.g. blue shadows, warm highlights); <b>Balance</b> moves where one ends and the other begins.</dd>
+        <dt>Film</dt><dd>134 film looks in groups. Tap a look to use it. To keep a look you like, tap <b>☆ Add to favorites</b> under the sliders (or the ☆ in the corner of its tile); it then shows under <b>★ Favorites</b>. Strength, grain and glow sliders below, plus <b>Light leak</b> (warm light bleeding in from an edge) and <b>Dust and hairs</b> (as on a scanned negative); these two work with or without a look, and <b>Shuffle leak and dust</b> moves them somewhere else. <b>+ Add your own LUT</b> takes .cube or HaldCLUT .png files.</dd>
+        <dt>Light</dt><dd>Exposure, contrast, highlights, shadows, whites, blacks. <b>Clarity</b> adds (or softens) contrast in the mid tones, so texture and detail stand out. <b>Dehaze</b> cuts through haze and fog; to the left it adds haze. <b>Recover blown highlights</b> rebuilds blown-out skies and lights in RAWs. <b>Tone curve</b>: drag the line to bend it (an S shape adds contrast; lifting the bottom-left corner gives faded, matte blacks).</dd>
+        <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation. <b>Pick white</b>, then tap something in the photo that should be white or grey (a wall, a cloud, paper): the colour cast is gone. <b>Color mixer</b>: choose a colour dot, then change its hue, saturation and brightness, e.g. deeper blue sky, calmer orange skin, darker green leaves. <b>Split toning</b>: a colour for the shadows and one for the highlights (e.g. blue shadows, warm highlights); <b>Balance</b> moves where one ends and the other begins. <b>Film negative</b>: for a photo of a colour or black and white negative (e.g. taken with a camera over a light table). Tick <b>This is a scanned negative</b> and it turns positive, without the orange mask. For the best colour, tap <b>Pick film base</b>, then tap the clear film beside the frames. Then use Auto, white balance and Exposure as usual.</dd>
         <dt>Detail</dt><dd>Noise reduction (luminance and color) and sharpening. Zoom to 100% to judge them.</dd>
-        <dt>Areas</dt><dd>Change just part of the photo. <b>+ Graduated</b> (e.g. darken a sky) or <b>+ Radial</b> (e.g. brighten a face). Drag the dots on the photo: for graduated, the two lines are where the effect starts and ends; for radial, move the centre and the edge. Each filter has its own sliders, <b>Invert</b> and <b>Delete filter</b>. <b>Show mask</b> (or <kbd>M</kbd>) tints in red the area the filter changes; it also shows while you drag the dots. <b>Remove spots</b>: tap each dust spot or blemish; it is covered with a matching nearby patch (dashed circle). Drag either circle to move it, change its size with the slider. Tap <b>Done with spots</b> when finished.</dd>
+        <dt>Areas</dt><dd>Change just part of the photo. <b>+ Brush</b>: paint the area yourself. <b>+ Sky</b> and <b>+ Subject</b> (people and animals) are found by a small AI model; it downloads once (about 5 MB, needs the internet that first time) and runs on this device. <b>+ Graduated</b> (e.g. darken a sky) or <b>+ Radial</b> (e.g. brighten a face). Drag the dots on the photo: for graduated, the two lines are where the effect starts and ends; for radial, move the centre and the edge. Each filter has its own sliders, <b>Invert</b> and <b>Delete filter</b>. <b>Paint</b> and <b>Erase</b> work on any filter: drag on the photo to add to it or take away from it (e.g. erase a building the sky filter caught); set the brush size, softness and strength. Two fingers still zoom. <b>Show mask</b> (or <kbd>M</kbd>) tints in red the area the filter changes; it also shows while you drag the dots. <b>Remove spots</b>: tap each dust spot or blemish; it is covered with a matching nearby patch (dashed circle). Drag either circle to move it, change its size with the slider. Tap <b>Done with spots</b> when finished.</dd>
         <dt>Lens</dt><dd>Lens correction (distortion, vignetting, color fringes) is automatic when your camera and lens are known. Manual sliders too.</dd>
-        <dt>Crop</dt><dd>Choose a ratio, rotate, flip, straighten. Drag the photo to move it inside the frame. <b>Vertical / Horizontal perspective</b> straighten buildings that lean or converge. <b>Border</b> adds a white, black, instant-style or square frame round the photo (shown everywhere except while cropping, and exported).</dd>
+        <dt>Crop</dt><dd>Choose a ratio, rotate, flip, straighten. <b>Auto straighten</b> levels the horizon or upright lines. Drag the photo to move it inside the frame. <b>Vertical / Horizontal perspective</b> straighten buildings that lean or converge. <b>Border</b> adds a white, black, instant-style or square frame round the photo (shown everywhere except while cropping, and exported).</dd>
       </dl>
 
       <h3>Viewing</h3>
@@ -227,7 +250,7 @@
       <h3>Many photos at once</h3>
       <ul>
         <li>Tick photos in the library (or <b>All</b>) to select them.</li>
-        <li><b>Copy edits</b> (under the sliders) copies the current photo’s edits; <b>Paste</b> puts them on the selected photos. <b>Reset</b> clears a photo’s edits.</li>
+        <li><b>Copy edits</b> (under the sliders) copies the current photo’s edits; <b>Paste</b> asks which edits to use (film, light, colour, negative, crop, area filters…; it remembers your choice) and puts them on this photo, <b>Paste to selected</b> on the selected ones. <b>Reset</b> clears a photo’s edits.</li>
         <li><b>Auto selected</b> runs Auto on every selected photo.</li>
         <li><b>Export</b> with several selected saves them all as one .zip. On a phone you can choose <b>Share…</b> instead, to send the photos straight to Photos, Messages or another app.</li>
         <li><b>Virtual copy</b> adds another version of the current photo with its own edits, e.g. one in color and one in black and white. It is remembered like any photo; <b>Remove</b> deletes a copy.</li>
@@ -238,6 +261,7 @@
       <ul>
         <li><b>Size</b>: full, 4096, 2048 px or any size you type. <b>Format</b>: JPEG, or 16-bit TIFF for printing and further editing.</li>
         <li><b>Output sharpening</b> for screens or print, applied at the exported size.</li>
+        <li><b>Watermark</b>: your text (e.g. © Your Name) in a corner or the centre, small to large, half to fully opaque. Leave it empty for none.</li>
         <li><b>File name</b>: a pattern with {name} (the original's), {film}, {date} (taken), {n} (number in the batch), {copy}.</li>
       </ul>
 
@@ -274,6 +298,9 @@
         <a href="https://github.com/andreavolpato/spektrafilm" target="_blank" rel="noopener">spektrafilm</a> by Andrea Volpato,
         adapted by <a href="https://github.com/HNGSeries/mfilm-canon-film-simulation" target="_blank" rel="noopener">M-Film</a>.
         Your own LUTs stay in this browser.</p>
+      <p>Sky and Subject: <a href="https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512" target="_blank" rel="noopener">SegFormer-B0</a> (NVIDIA, non-commercial license),
+        run by <a href="https://github.com/huggingface/transformers.js" target="_blank" rel="noopener">Transformers.js</a> (Apache-2.0).
+        Film negatives after darktable's <i>negadoctor</i>; Dehaze after He, Sun and Tang's dark channel prior.</p>
       <p class="dim">Source, credits and licenses: <a href="https://github.com/dwnickerson/FilmLab" target="_blank" rel="noopener">github.com/dwnickerson/FilmLab</a></p>
     </div>
   </form>
@@ -319,11 +346,41 @@
         <option value="download">Download</option>
       </select>
     </label>
+    <label>Watermark <span class="note">(empty: none)</span>
+      <input type="text" id="exwm" spellcheck="false" autocomplete="off" placeholder="e.g. © Your Name">
+    </label>
+    <div class="row" id="exwmrow">
+      <select id="exwmpos" aria-label="Watermark position">
+        <option value="br">Bottom right</option><option value="bl">Bottom left</option><option value="bc">Bottom centre</option>
+        <option value="tr">Top right</option><option value="tl">Top left</option><option value="c">Centre</option>
+      </select>
+      <select id="exwmsize" aria-label="Watermark size">
+        <option value="0.025">Small</option><option value="0.04">Medium</option><option value="0.07">Large</option>
+      </select>
+      <select id="exwmop" aria-label="Watermark opacity">
+        <option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option>
+      </select>
+    </div>
     <progress id="exprog" value="0" max="1" hidden></progress>
     <p class="note" id="exnote"></p>
     <div class="row">
       <button class="btn" value="cancel" id="excancel">Cancel</button>
       <button class="btn primary" id="exgo" value="go">Export</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="pastedlg">
+  <form method="dialog">
+    <h2>Paste which edits?</h2>
+    <div id="pastegroups"></div>
+    <div class="row">
+      <button class="btn small" type="button" id="pasteall">All</button>
+      <button class="btn small" type="button" id="pastenone">None</button>
+    </div>
+    <div class="row">
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn primary" value="go" id="pastego">Paste</button>
     </div>
   </form>
 </dialog>

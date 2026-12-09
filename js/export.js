@@ -91,7 +91,35 @@ function encodeTiff16(px, w, h) {
   return new Blob([buf], { type: 'image/tiff' });
 }
 
-async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0 }) {
+// ---- watermark: text drawn with the browser's 2D canvas, blended into the pixels
+// (stride 4 RGBA8 or 3 RGB16). Size is a fraction of the picture's long side.
+function watermark(px, w, h, stride, max, { text, pos = 'br', size = 0.04, opacity = 0.75 }) {
+  const fs = Math.max(8, Math.round(Math.max(w, h) * size * 0.6));
+  const probe = new OffscreenCanvas(1, 1).getContext('2d');
+  const font = `600 ${fs}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  probe.font = font;
+  const tw = Math.ceil(probe.measureText(text).width), pad = Math.round(fs * 0.6);
+  const bw = Math.min(w, tw + pad * 2), bh = Math.min(h, Math.round(fs * 1.6) + pad);
+  const c = new OffscreenCanvas(bw, bh), ctx = c.getContext('2d');
+  ctx.font = font; ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = fs * 0.12;
+  ctx.fillStyle = '#fff';
+  ctx.fillText(text, pad, bh / 2);
+  const m = ctx.getImageData(0, 0, bw, bh).data;
+  const margin = Math.round(Math.min(w, h) * 0.03);
+  const x0 = pos.endsWith('l') ? margin - pad : pos.endsWith('r') ? w - bw - margin + pad : Math.round((w - bw) / 2);
+  const y0 = pos.startsWith('t') ? margin - pad / 2 : pos === 'c' ? Math.round((h - bh) / 2) : h - bh - margin + pad / 2;
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+    const X = Math.round(x0) + x, Y = Math.round(y0) + y;
+    if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+    const k = (y * bw + x) * 4, a = (m[k + 3] / 255) * opacity;
+    if (!a) continue;
+    const i = (Y * w + X) * stride;
+    for (let ch = 0; ch < 3; ch++) px[i + ch] = Math.round(px[i + ch] * (1 - a) + (m[k + ch] / 255) * max * a);
+  }
+}
+
+async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null }) {
   const limit = R.maxTex;
   let img;
   if (isRaw(item.file)) {
@@ -108,17 +136,19 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
   if (format === 'tiff16') {
     const px = R.render(item.settings, item.lens, { w, h, read: true, float: true });
     sharpenOut(px, w, h, 3, amount, 65535);
+    if (wm) watermark(px, w, h, 3, 65535, wm);
     return encodeTiff16(px, w, h);
   }
   const px = R.render(item.settings, item.lens, { w, h, read: true });
   sharpenOut(px, w, h, 4, amount, 255);
+  if (wm) watermark(px, w, h, 4, 255, wm);
   const jpeg = await encodeJpeg(px, w, h, quality);
   try { return await withExif(jpeg, exifSegment(await exifFields(item.file, item.img), w, h)); }
   catch { return jpeg; }                    // camera details are nice to have, not worth failing for
 }
 
 // share: returns the files (no download, no zip) for the phone's share sheet
-export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, share = false, format = 'jpeg', sharpen = 0, pattern }) {
+export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null }) {
   const ext = format === 'tiff16' ? 'tif' : 'jpg', type = format === 'tiff16' ? 'image/tiff' : 'image/jpeg';
   const files = [], used = new Set();
   const zipping = list.length > 1 && !share;
@@ -127,7 +157,7 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
   for (const [n, item] of list.entries()) {
     progress(n / list.length, list.length > 1 ? `Developing ${n + 1} of ${list.length}: ${item.file.name}` : `Developing ${item.file.name} at full quality…`);
     await ensurePreview(item);
-    const blob = await developOne(R, item, { maxLong, quality, format, sharpen });
+    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm });
     const filmName = item.settings.film ? R.filmByKey?.[item.settings.film]?.name : '';
     let name = fileName(item, { pattern, n: n + 1, filmName, ext });
     for (let k = 2; used.has(name); k++) name = fileName(item, { pattern, n: n + 1, filmName, ext }).replace(/(\.\w+)$/, `-${k}$1`);

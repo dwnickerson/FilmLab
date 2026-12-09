@@ -209,3 +209,10 @@ dialog .row { justify-content: flex-end; }
 .folded:not(.fold) { display: none !important; }
 #panel > .boxhead { margin: 0 0 -4px; }
 #filmhead > .boxhead { margin: 0; }
+#maskov circle.brushcur { fill: none; stroke: #fff; stroke-width: 1.5; filter: drop-shadow(0 0 1px #000); }
+#maskov circle.brushcur.inner { stroke-dasharray: 3 3; stroke-width: 1; }
+#maskov circle.brushcur.erase { stroke: #ff8f7a; }
+.snap { display: inline-flex; }
+.chips .snap button:first-child { border-radius: 14px 0 0 14px; border-right: 0; }
+.chips .snap button.x { border-radius: 0 14px 14px 0; padding: 3px 8px; }
+#pastegroups { display: grid; gap: 6px; margin: 8px 0; }

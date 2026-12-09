@@ -1,15 +1,18 @@
 // "Auto": basic adjustments from the picture's own light. Works on the preview
 // (scene-linear halves), after the base exposure, as the pipeline sees it.
 import { halfToFloat } from './decode.js';
+import { negInv } from './renderer.js';
 
-function samples(img, ev = 0) {
+function samples(img, ev = 0, neg = null) {
   const h2f = halfToFloat(), d = img.half;
   const step = Math.max(1, Math.floor(Math.sqrt((img.width * img.height) / 60000)));
   const gain = Math.pow(2, (img.baseEV || 0) + ev);
   const L = [], rgb = [];
   for (let y = 0; y < img.height; y += step) for (let x = 0; x < img.width; x += step) {
     const p = (y * img.width + x) * 4;
-    const r = h2f[d[p]] * gain, g = h2f[d[p + 1]] * gain, b = h2f[d[p + 2]] * gain;
+    let r = h2f[d[p]], g = h2f[d[p + 1]], b = h2f[d[p + 2]];
+    if (neg) { r = negInv(neg, r, 0); g = negInv(neg, g, 1); b = negInv(neg, b, 2); }
+    r *= gain; g *= gain; b *= gain;
     L.push(0.2126 * r + 0.7152 * g + 0.0722 * b);
     rgb.push(r, g, b);
   }
@@ -19,9 +22,9 @@ const pct = (s, q) => s[Math.min(s.length - 1, Math.max(0, Math.floor(q * (s.len
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const round = (v) => Math.round(v * 100) / 100;
 
-export function autoAdjust(img) {
+export function autoAdjust(img, neg = null) {
   const out = {};
-  let { L } = samples(img);
+  let { L } = samples(img, 0, neg);
   // exposure: meter the log-average luminance (M-Film's key of 0.11 for RAWs).
   // Bright scenes come all the way down; dark ones are lifted fully for the first
   // 0.75 stop and then only part of the way, so a night shot still reads as night.
@@ -59,7 +62,7 @@ export function autoAdjust(img) {
   out.sharpen = img.raw ? 0.3 : 0;
   out.lensAuto = true;
   // blown highlights in a RAW: rebuild them (any channel at the sensor's white)
-  if (img.raw) {
+  if (img.raw && !neg) {
     const h2f = halfToFloat(), d = img.half;
     let n = 0, clipped = 0;
     for (let i = 0; i < d.length; i += 4 * 7) { n++; if (Math.max(h2f[d[i]], h2f[d[i + 1]], h2f[d[i + 2]]) >= 0.98) clipped++; }
@@ -69,8 +72,8 @@ export function autoAdjust(img) {
 }
 
 // grey world on the mid tones that are not strongly coloured
-export function autoWhiteBalance(img) {
-  const { rgb } = samples(img);
+export function autoWhiteBalance(img, neg = null) {
+  const { rgb } = samples(img, 0, neg);
   let R = 0, G = 0, B = 0, n = 0;
   for (let i = 0; i < rgb.length; i += 3) {
     const r = rgb[i], g = rgb[i + 1], b = rgb[i + 2];

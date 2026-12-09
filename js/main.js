@@ -1,4 +1,4 @@
-import { Renderer, DEFAULTS, BANDS, curveSamples } from './renderer.js';
+import { Renderer, DEFAULTS, BANDS, curveSamples, estimateNegative } from './renderer.js';
 import { decode, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
 import { lensProfile, NO_LENS } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
@@ -11,6 +11,7 @@ const $ = (s) => document.querySelector(s);
 const canvas = $('#canvas');
 let R;
 try { R = new Renderer(canvas); } catch (e) { alert('Filmlab needs WebGL2, which this browser does not offer.\n' + e.message); throw e; }
+R.onNeedsRedraw = () => requestRender();
 
 // ------------------------------------------------------------------ controls
 const pct = (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
@@ -19,6 +20,8 @@ const SLIDERS = {
     { key: 'strength', label: 'Film strength', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
     { key: 'grain', label: 'Grain', min: 0, max: 2, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
     { key: 'halation', label: 'Halation (glow)', min: 0, max: 2, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+    { key: 'leak', label: 'Light leak', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
+    { key: 'dust', label: 'Dust and hairs', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
   ],
   light: [
     { key: 'exposure', label: 'Exposure', min: -4, max: 4, step: 0.05, fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV` },
@@ -27,6 +30,8 @@ const SLIDERS = {
     { key: 'shadows', label: 'Shadows', min: -1, max: 1, step: 0.01, fmt: pct },
     { key: 'whites', label: 'Whites', min: -1, max: 1, step: 0.01, fmt: pct },
     { key: 'blacks', label: 'Blacks', min: -1, max: 1, step: 0.01, fmt: pct },
+    { key: 'clarity', label: 'Clarity (local contrast)', min: -1, max: 1, step: 0.01, fmt: pct },
+    { key: 'dehaze', label: 'Dehaze', min: -1, max: 1, step: 0.01, fmt: pct },
   ],
   color: [
     { key: 'temp', label: 'Temperature (cool – warm)', min: -1, max: 1, step: 0.01, fmt: pct },
@@ -194,6 +199,15 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
 });
 
 // ------------------------------------------------------------------ state
+{
+  const b = document.createElement('button');
+  b.className = 'btn small'; b.id = 'fxshuffle'; b.type = 'button';
+  b.textContent = 'Shuffle leak and dust';
+  b.title = 'Put the light leak and the dust somewhere else';
+  b.onclick = () => set({ fxSeed: 1 + Math.floor(Math.random() * 997) });
+  $('#filmsliders').append(b);
+}
+
 const items = [];          // { id, file, key, settings, img, lens, thumb, el, history, future, selected }
 let cur = null;
 let clip = null;           // copied edits
@@ -270,6 +284,8 @@ function syncUi() {
   // the film's own sliders: always shown, usable once a look is picked
   for (const k of ['strength', 'grain', 'halation']) { sliderEls[k].input.disabled = !s.film; sliderEls[k].el.classList.toggle('off', !s.film); }
   $('#filmhint').hidden = !!s.film;
+  $('#fxshuffle').hidden = !(s.leak || s.dust);
+  $('#negon').checked = !!s.negative;
   $('#removelut').hidden = !s.film?.startsWith('custom-');
   $('#favbtn').hidden = !s.film;
   $('#favbtn').textContent = favs.has(s.film) ? '★ In favorites (tap to remove)' : '☆ Add to favorites';
@@ -290,6 +306,7 @@ function syncUi() {
   $('#auto').textContent = s.auto ? 'Auto ✓' : 'Auto';
   $('#paste').disabled = !clip;
   $('#pastesel').disabled = !clip;
+  syncSnaps();
 }
 
 // ------------------------------------------------------------------ rendering
@@ -353,7 +370,7 @@ function frame() {
     w: shown.W, h: shown.H, view: shown.rect, virt: [shown.FW * shown.scale, shown.FH * shown.scale],
     outside: cropMode() ? 2 : 1, neutral, clipWarn, hires: hires && cur.full === R.fullOf,
     splitX: compare && !cropMode() ? Math.round(splitAt * shown.W) : -1,
-    maskShow: activeTab() === 'local' && !spotMode && activeMask >= 0 && (showMask || drag?.mask) ? activeMask : -1,
+    maskShow: activeTab() === 'local' && !spotMode && activeMask >= 0 && (showMask || drag?.mask || drag?.brush) ? activeMask : -1,
   });
   placeSplit();
   drawOverlays();
@@ -430,12 +447,14 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, pos(e));
   if (pointers.size === 2) {               // pinch
+    if (drag?.brush) setMask({ strokes: drag.before }, false);
     const [a, b] = [...pointers.values()];
     drag = { pinch: true, d0: Math.hypot(a[0] - b[0], a[1] - b[1]), z0: shown.zoomed ? shown.scale : shown.fit };
     return;
   }
   const [x, y] = pos(e);
-  if (picking) { pickWhite(x, y); pointers.delete(e.pointerId); return; }
+  if (picking) { (picking === 'neg' ? pickBase : pickWhite)(x, y); pointers.delete(e.pointerId); return; }
+  if (activeTab() === 'local' && brushMode && st().masks?.[activeMask]) { drag = brushDown(x, y); return; }
   if (spotMode && activeTab() === 'local') { drag = spotPointerDown(x, y) ? { spot: true } : null; canvas.classList.toggle('grabbing', !!drag); return; }
   if (cropMode()) drag = { crop: true, x, y, cx: st().cropX || 0, cy: st().cropY || 0 };
   else if (activeTab() === 'local' && maskPointerDown(x, y)) drag = { mask: true };
@@ -458,6 +477,7 @@ canvas.addEventListener('pointermove', (e) => {
       cropY: sy > 0.5 ? Math.max(-1, Math.min(1, drag.cy - (y - drag.y) * k / sy)) : 0,
     }, false);
   } else if (drag.mask) maskPointerMove(x, y);
+  else if (drag.brush) { hoverAt = [x, y]; brushMove(x, y); }
   else if (drag.spot) spotPointerMove(x, y);
   else if (drag.pan) {
     view.cx = drag.cx - (x - drag.x) * shown.dpr / (shown.FW * shown.scale);
@@ -468,14 +488,15 @@ canvas.addEventListener('pointermove', (e) => {
 const endPointer = (e) => {
   pointers.delete(e.pointerId);
   if (drag && pointers.size === 0) {
-    if (drag.crop || drag.mask || drag.spot) commit();
-    const wasMask = drag.mask;
+    if (drag.crop || drag.mask || drag.spot || drag.brush) commit();
+    const wasMask = drag.mask || drag.brush;
     drag = null;
     if (wasMask) requestRender();
     canvas.classList.remove('grabbing');
   }
 };
 canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointerleave', () => { if (hoverAt && !drag) { hoverAt = null; drawMaskOverlay(); } });
 canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('dblclick', (e) => { const [x, y] = pos(e); zoomAt(shown?.zoomed ? 'fit' : 1, x, y); });
 canvas.addEventListener('wheel', (e) => {
@@ -487,6 +508,7 @@ canvas.addEventListener('wheel', (e) => {
 function hoverCursor(e) {
   if (!shown) return;
   const [x, y] = pos(e);
+  if (brushMode && activeTab() === 'local') { hoverAt = [x, y]; canvas.style.cursor = 'none'; drawMaskOverlay(); return; }
   canvas.style.cursor = picking || (spotMode && activeTab() === 'local') ? 'crosshair' : cropMode() ? 'move' : activeTab() === 'local' && maskHit(x, y) ? 'move' : shown.zoomed ? 'grab' : 'zoom-in';
 }
 
@@ -541,14 +563,82 @@ const uvToC = (u, v) => apply(M(), u, v);
 const cToUv = (x, y) => apply(invert(M()), x, y);
 const cToScreen = (x, y) => fromUv(...cToUv(x, y));
 const screenToC = (x, y) => uvToC(...toUv(x, y));
-function addMask(type) {
+function addMask(type, extra = {}) {
   if ((st().masks || []).length >= 6) { toast('Up to 6 filters per photo.'); return; }
-  const m = type === 'grad'
+  const m = type === 'brush'
+    ? { type, a: [0, 0, 0, 0], strokes: [], exposure: 0.5, contrast: 0, temp: 0, saturation: 0, invert: false, ...extra }
+    : type === 'grad'
     ? { type, a: [...uvToC(0.5, 0.05), ...uvToC(0.5, 0.5)], exposure: -0.7, contrast: 0, temp: 0, saturation: 0, invert: false }
     : (() => { const c = uvToC(0.5, 0.5), e = uvToC(0.75, 0.5); const r = Math.hypot(e[0] - c[0], e[1] - c[1]);
       return { type, a: [...c, r, r], feather: 0.5, exposure: 0.5, contrast: 0, temp: 0, saturation: 0, invert: false }; })();
   activeMask = (st().masks || []).length;
+  brushMode = type === 'brush' && !extra.base ? 'paint' : null;
   set({ masks: [...(st().masks || []), m] });
+}
+$('#addbrush').onclick = () => addMask('brush');
+// Sky / Subject: a filter whose area an AI model finds (js/segment.js), then Paint / Erase to fix it
+async function addFound(kind) {
+  if (!cur?.img) return;
+  if ((st().masks || []).length >= 6) { toast('Up to 6 filters per photo.'); return; }
+  const item = cur;
+  busy(kind === 'sky' ? 'Finding the sky…' : 'Finding people and animals…');
+  try {
+    const { findMask } = await import('./segment.js');
+    const base = await findMask(item.img, kind, item.settings.negative,
+      (f) => busy(`Downloading the AI model (first time only)… ${Math.round(f * 100)}%`));
+    if (item !== cur) return;
+    if (!base) { toast(kind === 'sky' ? 'No sky found in this photo.' : 'No person or animal found in this photo.'); return; }
+    addMask('brush', kind === 'sky'
+      ? { base, label: 'Sky', exposure: -0.4, saturation: 0.15 }
+      : { base, label: 'Subject', exposure: 0.3 });
+    toast(`${kind === 'sky' ? 'Sky' : 'Subject'} found. Use the sliders; Paint or Erase fixes the edges.`);
+  } catch (e) {
+    toast('The AI model could not run: ' + (e?.message || e) + (navigator.onLine ? '' : '\nIt needs the internet the first time.'), 6000);
+  } finally { busy(''); }
+}
+$('#addsky').onclick = () => addFound('sky');
+$('#addsubject').onclick = () => addFound('subject');
+
+// ---- brush: paint onto (or erase from) the active filter
+let brushMode = null;                // null, 'paint' or 'erase'
+let hoverAt = null;                  // last pointer position over the picture (CSS px)
+const brushPrefs = { size: 0.05, soft: 0.6, flow: 0.8, ...keep('brush', {}) };
+const BRUSH_SLIDERS = [
+  { key: 'size', label: 'Brush size', min: 0.005, max: 0.3, step: 0.005, fmt: (v) => `${Math.round(v * 200)}` },
+  { key: 'soft', label: 'Brush softness', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+  { key: 'flow', label: 'Brush strength', min: 0.05, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+];
+const brushEls = BRUSH_SLIDERS.map((d) => {
+  const el = document.createElement('div');
+  el.className = 'slider';
+  el.innerHTML = `<label for="b-${d.key}">${d.label}</label><output>${d.fmt(brushPrefs[d.key])}</output><input type="range" id="b-${d.key}" min="${d.min}" max="${d.max}" step="${d.step}" value="${brushPrefs[d.key]}">`;
+  const input = el.querySelector('input');
+  input.addEventListener('input', () => {
+    brushPrefs[d.key] = parseFloat(input.value); store('brush', brushPrefs);
+    el.querySelector('output').textContent = d.fmt(brushPrefs[d.key]);
+    drawMaskOverlay();
+  });
+  $('#brushSliders').append(el);
+  return el;
+});
+const setBrush = (mode) => { brushMode = brushMode === mode ? null : mode; syncUi(); requestRender(); };
+$('#brushpaint').onclick = () => setBrush('paint');
+$('#brusherase').onclick = () => setBrush('erase');
+$('#brushclear').onclick = () => setMask({ strokes: [] });
+const r4 = (v) => Math.round(v * 1e4) / 1e4;
+function brushDown(x, y) {
+  const [cx, cy] = screenToC(x, y), m = st().masks[activeMask];
+  const stroke = { r: brushPrefs.size, soft: brushPrefs.soft, flow: brushPrefs.flow, erase: brushMode === 'erase', pts: [r4(cx), r4(cy)] };
+  setMask({ strokes: [...(m.strokes || []), stroke] }, false);
+  return { brush: true, before: m.strokes || [], last: [x, y] };
+}
+function brushMove(x, y) {
+  if (Math.hypot(x - drag.last[0], y - drag.last[1]) < 3) return;
+  drag.last = [x, y];
+  const [cx, cy] = screenToC(x, y), strokes = [...st().masks[activeMask].strokes];
+  const last = strokes[strokes.length - 1];
+  strokes[strokes.length - 1] = { ...last, pts: [...last.pts, r4(cx), r4(cy)] };
+  setMask({ strokes }, false);
 }
 $('#addgrad').onclick = () => addMask('grad');
 $('#addradial').onclick = () => addMask('radial');
@@ -561,14 +651,21 @@ function syncMasks() {
   list.textContent = '';
   masks.forEach((m, i) => {
     const b = document.createElement('button');
-    b.textContent = `${m.type === 'grad' ? 'Graduated' : 'Radial'} ${i + 1}`;
+    b.textContent = `${m.label || { grad: 'Graduated', radial: 'Radial', brush: 'Brush' }[m.type]} ${i + 1}`;
     b.className = i === activeMask ? 'on' : '';
     b.onclick = () => { activeMask = i; syncUi(); requestRender(); };
     list.append(b);
   });
   const m = masks[activeMask];
   $('#maskedit').hidden = !m;
-  if (!m) return;
+  if (!m) { brushMode = null; return; }
+  $('#brushpaint').classList.toggle('on', brushMode === 'paint');
+  $('#brusherase').classList.toggle('on', brushMode === 'erase');
+  $('#brushclear').disabled = !m.strokes?.length;
+  $('#brushSliders').hidden = !brushMode;
+  $('#masknote').textContent = brushMode ? 'Drag on the picture to ' + (brushMode === 'paint' ? 'paint the area in.' : 'take it away.') + ' Two fingers still zoom.'
+    : m.type === 'brush' ? (m.base ? 'Found by itself. Paint or Erase to fix the edges.' : 'Choose Paint, then drag on the picture.')
+    : 'Drag the dots on the picture to place it. Paint or Erase adds to it or takes away.';
   for (const { el, input, out, d } of Object.values(maskEls)) {
     el.hidden = d.radial && m.type !== 'radial';
     const v = m[d.key] ?? (d.key === 'feather' ? 0.5 : 0);
@@ -580,7 +677,7 @@ function syncMasks() {
 // on-picture handles for the active filter
 function maskHandles() {
   const m = st().masks?.[activeMask];
-  if (!m || !shown) return null;
+  if (!m || !shown || m.type === 'brush') return null;
   const [a0, a1, a2, a3] = m.a;
   if (m.type === 'grad') {
     const p0 = cToScreen(a0, a1), p1 = cToScreen(a2, a3);
@@ -622,15 +719,21 @@ function drawMaskOverlay() {
   const svg = $('#maskov');
   if (spotMode && activeTab() === 'local') { drawSpotOverlay(svg); return; }
   const h = activeTab() === 'local' ? maskHandles() : null;
-  svg.toggleAttribute('hidden', !h);
-  if (!h) return;
+  const cursor = activeTab() === 'local' && brushMode && hoverAt && st().masks?.[activeMask];
+  svg.toggleAttribute('hidden', !h && !cursor);
+  if (!h && !cursor) return;
   const r = canvas.getBoundingClientRect();
   svg.setAttribute('viewBox', `0 0 ${r.width} ${r.height}`);
   const dot = ([x, y], big) => `<circle cx="${x}" cy="${y}" r="${big ? 7 : 5}"/>`;
   // lines and outlines stop at the photo's edges; the dots don't, so they can always be grabbed
   const [x0, y0] = fromUv(0, 0), [x1, y1] = fromUv(1, 1);
   let out = `<defs><clipPath id="photoclip"><rect x="${Math.min(x0, x1)}" y="${Math.min(y0, y1)}" width="${Math.abs(x1 - x0)}" height="${Math.abs(y1 - y0)}"/></clipPath></defs>`;
-  if (h.m.type === 'grad') {
+  if (cursor) {
+    const c = screenToC(...hoverAt), e = cToScreen(c[0] + brushPrefs.size, c[1]);
+    const r = Math.hypot(e[0] - hoverAt[0], e[1] - hoverAt[1]);
+    out += `<circle class="brushcur${brushMode === 'erase' ? ' erase' : ''}" cx="${hoverAt[0]}" cy="${hoverAt[1]}" r="${r}"/><circle class="brushcur inner" cx="${hoverAt[0]}" cy="${hoverAt[1]}" r="${r * (1 - brushPrefs.soft)}"/>`;
+  }
+  if (!h) { /* brush only */ } else if (h.m.type === 'grad') {
     const { p0, p1 } = h.pts;
     const dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) || 1;
     const nx = -dy / L * 3000, ny = dx / L * 3000;
@@ -893,7 +996,7 @@ $('#open').accept = $('#open2').accept = ACCEPT;
 // Auto is a switch. On: remember what it replaces. Off: put that back, except
 // where you have moved a slider since (your change stays).
 function autoOn(s, img) {
-  const applied = autoAdjust(img);
+  const applied = autoAdjust(img, s.negative);
   const before = Object.fromEntries(Object.keys(applied).map((k) => [k, s[k] ?? DEFAULTS[k]]));
   return { ...applied, auto: { before, applied } };
 }
@@ -909,29 +1012,170 @@ $('#auto').onclick = () => {
   set(s.auto ? autoOff(s) : autoOn(s, cur.img));
   toast(s.auto ? 'Auto off.' : 'Auto on: exposure, highlights, shadows, contrast, whites, blacks and lens. Click again to undo.');
 };
-$('#autowb').onclick = () => { if (cur) set(autoWhiteBalance(cur.img)); };
+$('#autowb').onclick = () => { if (cur) set(autoWhiteBalance(cur.img, st().negative)); };
 $('#lensAuto').onchange = (e) => set({ lensAuto: e.target.checked });
 $('#recover').onchange = (e) => set({ recover: e.target.checked });
 $('#rotl').onclick = () => set({ rotate: ((st().rotate || 0) + 3) % 4, cropX: 0, cropY: 0 });
 $('#rotr').onclick = () => set({ rotate: ((st().rotate || 0) + 1) % 4, cropX: 0, cropY: 0 });
 $('#flip').onclick = () => set({ flip: !st().flip });
+// Auto straighten: a small Hough transform over the strong edges, for angles within 12°
+// of level and of upright; long straight lines (horizon, poles, walls) win.
+function levelAngle(px, w, h) {
+  const L = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) L[i] = px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11;
+  const m = Math.max(2, Math.round(Math.min(w, h) * 0.04));     // skip the frame's edges
+  const pts = [], mags = [];
+  for (let y = m; y < h - m; y++) for (let x = m; x < w - m; x++) {
+    const i = y * w + x;
+    const gx = L[i - w + 1] + 2 * L[i + 1] + L[i + w + 1] - L[i - w - 1] - 2 * L[i - 1] - L[i + w - 1];
+    const gy = L[i + w - 1] + 2 * L[i + w] + L[i + w + 1] - L[i - w - 1] - 2 * L[i - w] - L[i - w + 1];
+    const g2 = gx * gx + gy * gy;
+    if (g2 < 400) continue;
+    pts.push(x, y, Math.atan2(gy, gx)); mags.push(g2);
+  }
+  if (pts.length < 300) return null;
+  const thr = Float32Array.from(mags).sort()[Math.floor(mags.length * 0.8)];
+  const RANGE = 12, STEP = 0.1, NA = Math.round(2 * RANGE / STEP) + 1, D = Math.ceil(Math.hypot(w, h)) + 2;
+  const acc = new Uint16Array(NA * D * 2);
+  const cs = [], sn = [];
+  for (let a = 0; a < NA; a++) { const t = ((a * STEP - RANGE) * Math.PI) / 180; cs.push(Math.cos(t)); sn.push(Math.sin(t)); }
+  for (let k = 0; k < mags.length; k++) {
+    if (mags[k] < thr) continue;
+    const x = pts[k * 3], y = pts[k * 3 + 1], g = pts[k * 3 + 2];
+    // gradient across a near-level line points up/down; across an upright one, left/right
+    const level = Math.abs(Math.sin(g)) > 0.95, upright = Math.abs(Math.cos(g)) > 0.95;
+    if (!level && !upright) continue;
+    for (let a = 0; a < NA; a++) {
+      // a picture tilted by +t: level lines run along (cos t, sin t), uprights along (-sin t, cos t)
+      const r = level ? y * cs[a] - x * sn[a] : x * cs[a] + y * sn[a];
+      acc[(a * 2 + (level ? 0 : 1)) * D + Math.round(r + D / 2) % D]++;
+    }
+  }
+  // level lines and upright lines each give an angle; when they disagree (sloping wires,
+  // converging verticals), trust the one with the clearer peak
+  const est = [0, 1].map((t) => {
+    const sc = new Float64Array(NA);
+    for (let a = 0; a < NA; a++) {
+      const row = acc.subarray((a * 2 + t) * D, (a * 2 + t + 1) * D);
+      let sq = 0; for (let r = 0; r < D; r++) { const v = row[r] + (row[r + 1] || 0); if (v > 25) sq += v * v; }
+      sc[a] = sq;
+    }
+    let best = 0; sc.forEach((v, i) => { if (v > sc[best]) best = i; });
+    const mean = sc.reduce((p, v) => p + v, 0) / NA;
+    const y0 = sc[best - 1] ?? sc[best], y2 = sc[best + 1] ?? sc[best];
+    const den = y0 - 2 * sc[best] + y2, off = den ? (0.5 * (y0 - y2)) / den : 0;
+    return { angle: (best + Math.max(-0.5, Math.min(0.5, off))) * STEP - RANGE, peak: mean ? sc[best] / mean : 0 };
+  }).filter((e) => e.peak > 1.15);
+  if (!est.length) return null;
+  if (est.length === 2 && Math.abs(est[0].angle - est[1].angle) < 1.5) return (est[0].angle * est[0].peak + est[1].angle * est[1].peak) / (est[0].peak + est[1].peak);
+  return est.sort((p, q) => q.peak - p.peak)[0].angle;
+}
+$('#autostraight').onclick = () => {
+  if (!cur?.img) return;
+  const s0 = { ...st(), straighten: 0, aspect: 'original', cropX: 0, cropY: 0, border: null, film: null, masks: [], spots: [], leak: 0, dust: 0, curve: null };
+  const g = geometry(s0, cur.img.width, cur.img.height);
+  const w = g.aspect >= 1 ? 900 : Math.round(900 * g.aspect), h = g.aspect >= 1 ? Math.round(900 / g.aspect) : 900;
+  const a = levelAngle(R.render(s0, cur.lens, { w, h, read: true }), w, h);
+  if (a === null || Math.abs(a) < 0.05) { toast(a === null ? 'No clear horizon or upright lines found.' : 'It is already level.'); return; }
+  set({ straighten: Math.max(-45, Math.min(45, Math.round(a * 10) / 10)) });
+  toast(`Straightened by ${a.toFixed(1)}°. Fine-tune with the Straighten slider.`);
+};
 $('#reset').onclick = () => set({ ...DEFAULTS });
 $('#undo').onclick = undo;
 $('#redo').onclick = redo;
 
-const pasteable = (s) => Object.fromEntries(Object.entries(s).filter(([k]) => !GEOMETRY_KEYS.includes(k) && k !== 'auto'));
-$('#copy').onclick = () => { if (!cur) return; clip = pasteable(st()); syncUi(); updateSelection(); toast('Edits copied (not crop or rotation). Paste onto other photos.'); };
-$('#paste').onclick = () => { if (clip) set(clip); };
+// Copy takes everything; Paste asks which parts (remembered)
+const PASTE_GROUPS = [
+  ['film', 'Film look, leak and dust', ['film', 'strength', 'grain', 'halation', 'leak', 'dust', 'fxSeed']],
+  ['light', 'Light (incl. clarity, dehaze, tone curve)', ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'clarity', 'dehaze', 'curve', 'recover']],
+  ['color', 'Color (white balance, mixer, split toning)', ['temp', 'tint', 'vibrance', 'saturation', 'mix', 'tone']],
+  ['negative', 'Film negative', ['negative']],
+  ['detail', 'Detail (noise reduction, sharpening)', ['nrLuma', 'nrColor', 'sharpen']],
+  ['lens', 'Lens corrections', ['lensAuto', 'distortion', 'vignette', 'fringe']],
+  ['areas', 'Area filters', ['masks']],
+  ['spots', 'Removed spots', ['spots']],
+  ['crop', 'Crop, rotation, perspective', ['rotate', 'flip', 'straighten', 'aspect', 'cropX', 'cropY', 'vertical', 'horizontal']],
+  ['border', 'Border', ['border']],
+];
+const pasteOn = new Set(keep('pastegroups', ['film', 'light', 'color', 'negative', 'detail', 'lens', 'border']));
+const pasteBoxes = PASTE_GROUPS.map(([id, label]) => {
+  const l = document.createElement('label');
+  l.className = 'toggle';
+  l.innerHTML = `<input type="checkbox" value="${id}"> ${label}`;
+  $('#pastegroups').append(l);
+  return l.querySelector('input');
+});
+$('#pasteall').onclick = () => pasteBoxes.forEach((b) => (b.checked = true));
+$('#pastenone').onclick = () => pasteBoxes.forEach((b) => (b.checked = false));
+function askPaste(onGo) {
+  pasteBoxes.forEach((b) => (b.checked = pasteOn.has(b.value)));
+  const dlgP = $('#pastedlg');
+  dlgP.onclose = () => {
+    if (dlgP.returnValue !== 'go') return;
+    pasteOn.clear();
+    pasteBoxes.forEach((b) => b.checked && pasteOn.add(b.value));
+    store('pastegroups', [...pasteOn]);
+    const patch = {};
+    for (const [id, , keys] of PASTE_GROUPS) if (pasteOn.has(id)) for (const k of keys) patch[k] = structuredClone(clip[k] ?? DEFAULTS[k]);
+    if (Object.keys(patch).length) onGo(patch);
+  };
+  dlgP.returnValue = '';
+  dlgP.showModal();
+}
+$('#copy').onclick = () => { if (!cur) return; clip = structuredClone(st()); delete clip.auto; syncUi(); updateSelection(); toast('Edits copied. Paste asks which ones to use.'); };
+$('#paste').onclick = () => { if (clip) askPaste((patch) => set(patch)); };
 $('#pastesel').onclick = () => {
   if (!clip) return;
-  for (const i of items.filter((x) => x.selected)) {
-    i.settings = { ...i.settings, ...clip };
-    i.history.push({ ...i.settings }); i.future = [];
-    if (i === cur) { syncUi(); requestRender(); queueFilmThumbs(); }
-    persist(i);
-    i.el.querySelector('.edited').hidden = !isEdited(i.settings);
-  }
-  toast('Pasted onto the selected photos.');
+  askPaste((patch) => {
+    for (const i of items.filter((x) => x.selected)) {
+      i.settings = { ...i.settings, ...structuredClone(patch) };
+      i.history.push({ ...i.settings }); i.future = [];
+      if (i === cur) { syncUi(); requestRender(); queueFilmThumbs(); }
+      persist(i);
+      i.el.querySelector('.edited').hidden = !isEdited(i.settings);
+    }
+    toast('Pasted onto the selected photos.');
+  });
+};
+
+// ---- snapshots: named versions of one photo's edit, kept under 'snaps|' + key
+async function snapsOf(item) { item.snaps ??= (await loadEdit('snaps|' + item.key)) || []; return item.snaps; }
+let snapSig = '';
+function syncSnaps(force = false) {
+  const box = $('#snaps');
+  if (!cur) { box.textContent = ''; snapSig = ''; return; }
+  if (!cur.snaps) { snapsOf(cur).then(() => syncSnaps(true)); return; }
+  const sig = cur.key + '|' + cur.snaps.map((x) => x.name).join('|');
+  if (sig === snapSig && !force) return;
+  snapSig = sig;
+  box.textContent = '';
+  if (!cur.snaps.length) { box.innerHTML = '<span class="note">None yet. + Snapshot keeps this version to come back to.</span>'; return; }
+  cur.snaps.forEach((sn, i) => {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.textContent = sn.name;
+    b.title = 'Go back to this version (double-click to rename). Undo still works.';
+    b.onclick = () => set({ ...DEFAULTS, ...structuredClone(sn.settings), auto: null });
+    b.ondblclick = () => {
+      const name = prompt('Name for this snapshot', sn.name);
+      if (name) { sn.name = name.slice(0, 40); saveEdit('snaps|' + cur.key, cur.snaps); syncSnaps(true); }
+    };
+    const x = document.createElement('button');
+    x.className = 'chip x'; x.textContent = '×'; x.title = 'Delete this snapshot';
+    x.onclick = () => { cur.snaps.splice(i, 1); saveEdit('snaps|' + cur.key, cur.snaps); syncSnaps(true); };
+    const w = document.createElement('span'); w.className = 'snap'; w.append(b, x);
+    box.append(w);
+  });
+}
+$('#snapadd').onclick = async () => {
+  if (!cur) return;
+  const list = await snapsOf(cur);
+  const t = new Date();
+  list.push({ name: `${list.length + 1} · ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`, settings: structuredClone(st()) });
+  await saveEdit('snaps|' + cur.key, list);
+  if ($('[data-fold=snaps]').classList.contains('folded')) $('[data-fold=snaps]').click();
+  syncSnaps(true);
+  toast('Snapshot kept. Tap it to come back to this version.');
 };
 $('#selall').onchange = (e) => { items.filter((i) => !i.el.hidden).forEach((i) => { i.selected = e.target.checked; i.el.querySelector('input').checked = i.selected; }); updateSelection(); };
 $('#autosel').onclick = async () => {
@@ -1030,7 +1274,7 @@ $('#exq').oninput = () => ($('#exqout').textContent = $('#exq').value);
 // phones and tablets: default to a size that fits in their memory
 if (matchMedia('(pointer: coarse)').matches) $('#exsize').value = '4096';
 // export settings are remembered
-for (const [id, k] of [['#exsize', 'exsize'], ['#excustom', 'excustom'], ['#exformat', 'exformat'], ['#exsharp', 'exsharp'], ['#exname', 'exname'], ['#exq', 'exq']]) {
+for (const [id, k] of [['#exsize', 'exsize'], ['#excustom', 'excustom'], ['#exformat', 'exformat'], ['#exsharp', 'exsharp'], ['#exname', 'exname'], ['#exq', 'exq'], ['#exwm', 'exwm'], ['#exwmpos', 'exwmpos'], ['#exwmsize', 'exwmsize'], ['#exwmop', 'exwmop']]) {
   const v = keep(k, null);
   if (v != null) $(id).value = v;
   $(id).addEventListener('change', () => { store(k, $(id).value); exportUi(); });
@@ -1086,6 +1330,7 @@ $('#exgo').onclick = async (e) => {
       quality: parseInt($('#exq').value, 10) / 100,
       format: $('#exformat').value,
       sharpen: parseInt($('#exsharp').value, 10) || 0,
+      watermark: $('#exwm').value.trim() ? { text: $('#exwm').value.trim(), pos: $('#exwmpos').value, size: parseFloat($('#exwmsize').value), opacity: parseFloat($('#exwmop').value) } : null,
       pattern: $('#exname').value.trim() || DEFAULT_PATTERN,
       progress: (f, text) => { prog.value = f; $('#exnote').textContent = text; },
       ensurePreview,
@@ -1330,23 +1575,29 @@ function syncTone() {
 $('#tonereset').onclick = () => set({ tone: null });
 
 // ------------------------------------------------------------------ white balance picker
-let picking = false;
-$('#pickwb').onclick = () => {
+let picking = false;          // false, 'wb' (white balance) or 'neg' (film base)
+function startPick(kind, btn, text) {
   if (!cur) return;
-  picking = !picking;
-  $('#pickwb').classList.toggle('on', picking);
+  picking = picking === kind ? false : kind;
+  $('#pickwb').classList.toggle('on', picking === 'wb');
+  $('#negpick').classList.toggle('on', picking === 'neg');
   canvas.style.cursor = picking ? 'crosshair' : '';
-  if (picking) toast('Tap something in the photo that should be white or grey.');
-};
-function pickWhite(x, y) {
+  if (picking) toast(text);
+}
+function endPick() {
   picking = false;
-  $('#pickwb').classList.remove('on');
+  $('#pickwb').classList.remove('on'); $('#negpick').classList.remove('on');
   canvas.style.cursor = '';
+}
+$('#pickwb').onclick = () => startPick('wb', '#pickwb', 'Tap something in the photo that should be white or grey.');
+$('#negpick').onclick = () => startPick('neg', '#negpick', 'Tap the clear film between or beside the frames (the film base).');
+$('#negon').onchange = (e) => { if (cur) set({ negative: e.target.checked ? estimateNegative(cur.img) : null }); };
+// average of a small patch of the photo as decoded (before white balance), at a point on screen
+function patchAt(x, y) {
   const img = cur.img, g = geometry(st(), img.width, img.height);
   const [cx, cy] = uvToC(...toUv(x, y));
   const u = cx / (2 * g.srcHalf[0]) + 0.5, v = cy / (2 * g.srcHalf[1]) + 0.5;
-  if (u < 0 || u > 1 || v < 0 || v > 1) return;
-  // average a small patch of the photo as decoded (before white balance)
+  if (u < 0 || u > 1 || v < 0 || v > 1) return null;
   const h2f = halfTable(), px = Math.round(u * (img.width - 1)), py = Math.round(v * (img.height - 1));
   const r = Math.max(2, Math.round(Math.min(img.width, img.height) / 300));
   let R0 = 0, G0 = 0, B0 = 0, n = 0, hot = 0;
@@ -1356,6 +1607,21 @@ function pickWhite(x, y) {
     if (Math.max(a, b, c) >= 0.98) { hot++; continue; }
     R0 += a; G0 += b; B0 += c; n++;
   }
+  return { R0, G0, B0, n, hot };
+}
+function pickBase(x, y) {
+  endPick();
+  const p = patchAt(x, y);
+  if (!p || p.n < 3) { toast('That spot is blown out. Lower the scan exposure, or pick a part of the film base that is not pure white.'); return; }
+  set({ negative: estimateNegative(cur.img, [p.R0 / p.n, p.G0 / p.n, p.B0 / p.n]) });
+  toast('Film base set. Fine-tune with white balance and Exposure.');
+}
+function pickWhite(x, y) {
+  endPick();
+  const p = patchAt(x, y);
+  if (!p) return;
+  if (st().negative) { toast('On a negative, use Auto white balance or the sliders.'); return; }
+  const { R0, G0, B0, n, hot } = p;
   if (n < 3 || hot > n) { toast('That spot is blown out. Pick something light, but not pure white.'); return; }
   if (Math.min(R0, G0, B0) / n < 1e-4) { toast('That spot is too dark. Pick something light grey or white.'); return; }
   const lr = Math.log2(R0), lg = Math.log2(G0), lb = Math.log2(B0);
@@ -1512,7 +1778,7 @@ const PREFS = ['favs', 'presets', 'exdest'];
 $('#backup').onclick = async () => {
   try {
     const data = { app: 'filmlab', version: 1, saved: new Date().toISOString(), ...(await dumpAll()), prefs: Object.fromEntries(PREFS.map((k) => [k, keep(k, null)])) };
-    const n = data.edits.filter(([k]) => !/^(rating|copies)\|/.test(k)).length;
+    const n = data.edits.filter(([k]) => !/^(rating|copies|snaps)\|/.test(k)).length;
     download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `filmlab-backup-${data.saved.slice(0, 10)}.json`);
     toast(`Backed up ${n} edited photo${n === 1 ? '' : 's'}, ${data.luts.length} LUT${data.luts.length === 1 ? '' : 's'}, presets and favorites.`);
   } catch (e) { toast('Backup failed: ' + e.message); }
@@ -1540,7 +1806,7 @@ $('#restore').onchange = async (e) => {
     }
     if (cur) after();
     applyFilter?.();
-    const n = r.edits - (data.edits || []).filter(([k]) => /^(rating|copies)\|/.test(String(k))).length;
+    const n = r.edits - (data.edits || []).filter(([k]) => /^(rating|copies|snaps)\|/.test(String(k))).length;
     toast(`Restored ${n} photo edit${n === 1 ? '' : 's'} and ${r.luts} LUT${r.luts === 1 ? '' : 's'}. Open the photos to see them.`, 6000);
   } catch (err) { toast('Could not restore: ' + err.message, 6000); }
 };

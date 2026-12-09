@@ -2,6 +2,7 @@
 import { VERT, LIGHT_FRAG, BLUR_FRAG, MAIN_FRAG } from './shaders.js';
 import { geometry, colMajor } from './geometry.js';
 import { NO_LENS, autoscale } from './lens.js';
+import { halfToFloat } from './decode.js';
 
 const LIGHT_LONG = 192;      // light map: long side in texels
 const REF_SHORT = 3456;      // M-Film's grain_size is in pixels of a ~3456 px short side
@@ -26,6 +27,9 @@ export const DEFAULTS = Object.freeze({
   border: null,   // a key of BORDERS (geometry.js)    // tone curve points [[x, y], ...] in 0..1, null = straight
   mix: null,      // colour mixer: { red: [hue, sat, lum], ... } each -1..1, null = off
   masks: [],      // graduated / radial filters: { type, a: [4], feather, invert, exposure, contrast, temp, saturation }
+  clarity: 0, dehaze: 0,
+  negative: null, // scanned film negative: { base: [r,g,b], lo: [3], hi: [3] } densities (see estimateNegative)
+  leak: 0, dust: 0, fxSeed: 1,   // light leak, dust and hairs; fxSeed picks where they fall
   auto: null,     // while Auto is on: { before, applied } so switching it off can undo it
 });
 
@@ -59,6 +63,55 @@ export function curveSamples(pts, n = 33) {
   }
   return out;
 }
+// up to n pixels of the decoded picture, evenly spread: Float32Array RGB
+function samplePixels(image, n = 60000) {
+  const h2f = halfToFloat(), { width: W, height: H, half } = image;
+  const step = Math.max(1, Math.floor(Math.sqrt((W * H) / n)));
+  const out = [];
+  for (let y = step >> 1; y < H; y += step) for (let x = step >> 1; x < W; x += step) {
+    const p = (y * W + x) * 4;
+    out.push(h2f[half[p]], h2f[half[p + 1]], h2f[half[p + 2]]);
+  }
+  return Float32Array.from(out);
+}
+const pctl = (arr, q) => { const a = Float32Array.from(arr).sort(); return a[Math.min(a.length - 1, Math.max(0, Math.round(q * (a.length - 1))))]; };
+// Film negative: the base (clearest film, e.g. the rebate) and the density range per layer.
+// base: given (picked), else the brightest 0.2 % of the scan.
+export function estimateNegative(image, base = null) {
+  const px = samplePixels(image);
+  const N = px.length / 3;
+  if (!base) {
+    const lum = Float32Array.from({ length: N }, (_, i) => px[i * 3] + px[i * 3 + 1] + px[i * 3 + 2]);
+    const thr = pctl(lum, 0.998);
+    base = [0, 0, 0]; let n = 0;
+    for (let i = 0; i < N; i++) if (lum[i] >= thr) { for (let c = 0; c < 3; c++) base[c] += px[i * 3 + c]; n++; }
+    base = base.map((v) => v / Math.max(n, 1));
+  }
+  base = base.map((v) => Math.max(v, 1e-4));
+  const lo = [], hi = [];
+  for (let c = 0; c < 3; c++) {
+    const d = Float32Array.from({ length: N }, (_, i) => Math.log10(base[c] / Math.max(px[i * 3 + c], 1e-5)));
+    lo.push(Math.max(0, pctl(d, 0.005)));
+    hi.push(Math.max(lo[c] + 0.05, pctl(d, 0.997)));
+  }
+  const r3 = (a) => a.map((v) => Math.round(v * 1e4) / 1e4);
+  return { base: r3(base), lo: r3(lo), hi: r3(hi) };
+}
+export const negInv = (neg, v, c) => {
+  const d = Math.log10(neg.base[c] / Math.max(v, 1e-5));
+  return 2 ** (((d - neg.lo[c]) / Math.max(neg.hi[c] - neg.lo[c], 1e-3)) * 7 - 7.2);
+};
+// haze colour for dehaze: the mean of the 0.1 % pixels with the brightest dark channel (He et al.)
+function atmosphere(image, neg) {
+  const px = samplePixels(image, 30000), N = px.length / 3;
+  if (neg) for (let i = 0; i < px.length; i++) px[i] = negInv(neg, px[i], i % 3);
+  const dark = Float32Array.from({ length: N }, (_, i) => Math.min(px[i * 3], px[i * 3 + 1], px[i * 3 + 2]));
+  const thr = pctl(dark, 0.999);
+  const A = [0, 0, 0]; let n = 0;
+  for (let i = 0; i < N; i++) if (dark[i] >= thr) { for (let c = 0; c < 3; c++) A[c] += px[i * 3 + c]; n++; }
+  return A.map((v) => Math.max(v / Math.max(n, 1), 0.02));
+}
+
 const curveIsStraight = (c) => !c || c.length < 2 || c.every(([x, y]) => Math.abs(x - y) < 1e-4);
 
 function wbGains(temp, tint) {
@@ -91,6 +144,84 @@ export class Renderer {
     this.films = [];
     this.lut = null;
     this.src = null;
+    this.brush = this.makeBrushArray(1, 1);
+    this.brushSig = [];
+    this.maskImgs = new Map();     // detected-mask PNG (data URL) -> Image
+    this.onNeedsRedraw = null;
+  }
+
+  makeBrushArray(w, h) {
+    const gl = this.gl, t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RG8, w, h, 6, 0, gl.RG, gl.UNSIGNED_BYTE, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
+    t.w = w; t.h = h;
+    return t;
+  }
+
+  // Painted (and detected) parts of the filters, drawn into the layers of a texture array
+  // laid over the source picture. Strokes are in corrected coords, like the filters.
+  syncBrushes(masks, srcHalf) {
+    const gl = this.gl, img = this.image;
+    const long = 1024, W = img.width >= img.height ? long : Math.round(long * img.width / img.height);
+    const H = img.width >= img.height ? Math.round(long * img.height / img.width) : long;
+    if (this.brush.w !== W || this.brush.h !== H) { gl.deleteTexture(this.brush); this.brush = this.makeBrushArray(W, H); this.brushSig = []; }
+    const has = [];
+    masks.forEach((m, i) => {
+      const strokes = m.strokes || [];
+      const on = !!(m.base || strokes.length);
+      has.push(on);
+      if (!on) return;
+      let ck = 0;
+      for (const s of strokes) { ck = (ck * 31 + s.r * 1e4 + (s.erase ? 7 : 3) + s.pts.length) % 1e9; for (let k = 0; k < s.pts.length; k += 7) ck = (ck * 17 + s.pts[k] * 1e5) % 1e9; }
+      let bimg = null;
+      if (m.base) {
+        bimg = this.maskImgs.get(m.base);
+        if (!bimg) {
+          bimg = new Image(); bimg.src = m.base; this.maskImgs.set(m.base, bimg);
+          bimg.onload = () => { this.brushSig = []; this.onNeedsRedraw?.(); };
+        }
+        if (!bimg.complete) bimg = null;
+      }
+      const sig = `${W}x${H}|${m.base ? m.base.length : 0}|${bimg ? 1 : 0}|${strokes.length}|${ck}|${srcHalf.join(',')}`;
+      if (this.brushSig[i] === sig) return;
+      this.brushSig[i] = sig;
+      const layer = (erase) => {
+        const cv = new OffscreenCanvas(W, H), ctx = cv.getContext('2d');
+        if (!erase && bimg) ctx.drawImage(bimg, 0, 0, W, H);
+        const sx = W / (2 * srcHalf[0]), sy = H / (2 * srcHalf[1]);
+        for (const s of strokes) {
+          if (!!s.erase !== erase) continue;
+          const r = s.r * sx, soft = s.soft ?? 0.5, flow = s.flow ?? 1;
+          const dab = (x, y) => {
+            const X = (x + srcHalf[0]) * sx, Y = (y + srcHalf[1]) * sy;
+            const g = ctx.createRadialGradient(X, Y, r * (1 - soft), X, Y, r);
+            g.addColorStop(0, `rgba(255,255,255,${flow})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, r, 0, 7); ctx.fill();
+          };
+          const p = s.pts;
+          dab(p[0], p[1]);
+          for (let k = 2; k < p.length; k += 2) {
+            const dx = (p[k] - p[k - 2]) * sx, dy = (p[k + 1] - p[k - 1]) * sy, L = Math.hypot(dx, dy);
+            const n = Math.max(1, Math.ceil(L / Math.max(r * 0.25, 0.5)));
+            for (let t = 1; t <= n; t++) dab(p[k - 2] + (p[k] - p[k - 2]) * t / n, p[k - 1] + (p[k + 1] - p[k - 1]) * t / n);
+          }
+        }
+        return ctx.getImageData(0, 0, W, H).data;
+      };
+      const add = layer(false), er = layer(true), rg = new Uint8Array(W * H * 2);
+      for (let k = 0; k < W * H; k++) { rg[k * 2] = add[k * 4 + 3] * add[k * 4] / 255; rg[k * 2 + 1] = er[k * 4 + 3]; }
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.brush);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, W, H, 1, gl.RG, gl.UNSIGNED_BYTE, rg);
+    });
+    return has;
+  }
+
+  atmFor(neg) {
+    const k = JSON.stringify(neg);
+    if (this.atmKey !== k) { this.atm = atmosphere(this.image, neg); this.atmKey = k; }
+    return this.atm;
   }
 
   program(frag) {
@@ -209,6 +340,8 @@ export class Renderer {
     if (this.src) gl.deleteTexture(this.src);
     this.src = this.tex(image.width, image.height, { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, data: image.half });
     this.image = image;
+    this.atmKey = null;
+    this.brushSig = [];
     this.setFull(null);
   }
 
@@ -291,6 +424,10 @@ export class Renderer {
     gl.uniform1f(loc.uManVig, (st.vignette || 0) * 0.8);
     gl.uniform3fv(loc.uWB, wbGains(st.temp || 0, st.tint || 0));
     gl.uniform1f(loc.uExpo, Math.pow(2, (st.exposure || 0) + (img.baseEV || 0)));
+    const neg = st.negative;
+    gl.uniform1i(loc.uNegOn, neg ? 1 : 0);
+    if (neg) { gl.uniform3fv(loc.uNegBase, neg.base); gl.uniform3fv(loc.uNegLo, neg.lo); gl.uniform3fv(loc.uNegHi, neg.hi); }
+    gl.uniform3fv(loc.uAtm, st.dehaze ? this.atmFor(neg || null) : [1, 1, 1]);
     return g;
   }
 
@@ -308,7 +445,7 @@ export class Renderer {
     const lw = aspect >= 1 ? LIGHT_LONG : Math.max(8, Math.round(LIGHT_LONG * aspect));
     const lh = aspect >= 1 ? Math.max(8, Math.round(LIGHT_LONG / aspect)) : LIGHT_LONG;
     const L = this.target('light', lw, lh), A = this.target('blurA', lw, lh);
-    const tone = this.target('tone', lw, lh), glow = this.target('glow', lw, lh);
+    const tone = this.target('tone', lw, lh), glow = this.target('glow', lw, lh), mid = this.target('mid', lw, lh);
     this.draw(this.progs.light, L.fb, lw, lh, (loc) => {
       this.common(loc, st, lens);
       gl.uniform2f(loc.uTexel, 1 / lw, 1 / lh);
@@ -328,6 +465,7 @@ export class Renderer {
     };
     blur(L, tone, LIGHT_LONG * 0.03);
     blur(L, glow, LIGHT_LONG / 180);
+    if (st.clarity) blur(L, mid, LIGHT_LONG * 0.012);
 
     // 3. the picture
     const outW = virt ? virt[0] : w ?? this.canvas.width, outH = virt ? virt[1] : h ?? this.canvas.height;
@@ -337,6 +475,7 @@ export class Renderer {
     const clump = film ? Math.max(0.3, film.grain_size * fullShort / REF_SHORT) : 1;
     const grain = film ? film.grain * (st.grain ?? 1) * Math.min(1, clump / k) : 0;
     const masks = (st.masks || []).slice(0, 6);
+    const painted = masks.length ? this.syncBrushes(masks, g.srcHalf) : [];
     const setMain = (loc) => {
       this.common(loc, st, lens, hires && this.full ? this.full : this.src);
       gl.uniform1i(loc.uOutside, view ? outside : 0);
@@ -349,15 +488,22 @@ export class Renderer {
       gl.uniform1i(loc.uMaskN, masks.length);
       if (masks.length) {
         const pad = (f) => { const a = new Float32Array(24); masks.forEach((m, i) => a.set(f(m), i * 4)); return a; };
-        gl.uniform1iv(loc.uMaskType, Int32Array.from({ length: 6 }, (_, i) => (masks[i]?.type === 'radial' ? 1 : 0)));
+        gl.uniform1iv(loc.uMaskType, Int32Array.from({ length: 6 }, (_, i) => ({ radial: 1, brush: 2 })[masks[i]?.type] ?? 0));
         gl.uniform4fv(loc.uMaskA, pad((m) => m.a));
-        gl.uniform4fv(loc.uMaskB, pad((m) => [m.feather ?? 0.5, m.invert ? 1 : 0, 0, 0]));
+        gl.uniform4fv(loc.uMaskB, pad((m) => [m.feather ?? 0.5, m.invert ? 1 : 0, painted[masks.indexOf(m)] ? 1 : 0, 0]));
         gl.uniform4fv(loc.uMaskAdj, pad((m) => [m.exposure || 0, m.contrast || 0, m.temp || 0, m.saturation || 0]));
       }
       this.bindTex(1, tone.tex, loc.uTone);
       this.bindTex(2, glow.tex, loc.uGlow);
       this.bindTex(3, this.lut, loc.uLut);
       this.bindTex(4, this.noise, loc.uNoise);
+      this.bindTex(5, mid.tex, loc.uMid);
+      gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.brush); gl.uniform1i(loc.uBrush, 6);
+      gl.uniform1f(loc.uClarity, st.clarity || 0);
+      gl.uniform1f(loc.uDehaze, st.dehaze || 0);
+      gl.uniform1f(loc.uLeak, st.leak || 0);
+      gl.uniform1f(loc.uDust, st.dust || 0);
+      gl.uniform1f(loc.uSeed, st.fxSeed ?? 1);
       gl.uniform1f(loc.uShadows, st.shadows || 0);
       gl.uniform1f(loc.uHighlights, st.highlights || 0);
       gl.uniform1f(loc.uContrast, st.contrast || 0);

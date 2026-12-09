@@ -14,7 +14,12 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Zoom:** Fit / 100% buttons, double-click, mouse wheel or pinch; drag to pan. At 100% the full-resolution picture is used.
 - **Detail:** luminance and color noise reduction, and sharpening. Auto sets them from the ISO for RAWs. Best judged at 100%.
 - **Highlight recovery** (Light tab): rebuilds clipped highlights from the channels that are not clipped (LibRaw's highlight mode 5). Auto turns it on when a photo has clipped areas.
-- **Area filters** (Areas tab): up to 6 graduated and radial filters, each with its own exposure, contrast, temperature, saturation, shadows and highlights. Drag the handles on the photo.
+- **Area filters** (Areas tab): up to 6 brush, sky, subject, graduated and radial filters, each with its own exposure, contrast, temperature and saturation. Drag the handles on the photo; **Paint** / **Erase** adds to or takes away from any filter. **Sky** and **Subject** (people, animals) are found by a small AI model (SegFormer-B0) that runs on the device; it downloads once.
+- **Clarity** and **Dehaze** (Light tab).
+- **Film negatives** (Color tab): a photo of a colour or black-and-white negative becomes a positive without the orange mask; pick the film base for the best colour.
+- **Light leaks** and **dust and hairs** (Film tab), with a shuffle button.
+- **Snapshots**: named versions of one photo's edit to go back to.
+- **Auto straighten** (Crop tab), **watermark** on export, and **Paste** that asks which edits to use.
 - **Histogram** with clipping warning: the triangles light up when shadows or highlights clip; click the button (or press `J`) to paint clipped areas red and blue on the photo.
 - **Favourites and presets:** star a film look to put it under ★ Favorites. **+ Save as preset** keeps the current sliders as a one-click preset (right-click or long-press a preset to delete it).
 - **Ratings and filter:** 1–5 stars or reject (✕) per photo, filter the library by rating. Keys: `0`–`5`, `X`, `←`/`→` for the next photo, `Z` zoom.
@@ -65,6 +70,9 @@ Very little here is new; the work is in putting existing open pieces together:
 | RAW decoding | [LibRaw](https://www.libraw.org) via [LibRaw-Wasm](https://github.com/ybouane/LibRaw-Wasm) (`vendor/libraw`) | LibRaw: LGPL-2.1 / CDDL-1.0; wrapper: ISC |
 | Lens profiles | [Lensfun](https://github.com/lensfun/lensfun) database (`data/lensfun.json`) | CC BY-SA 3.0 |
 | Zip files | [fflate](https://github.com/101arrowz/fflate) (`vendor/fflate`) | MIT |
+| Sky and Subject masks | [SegFormer-B0](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512) (ADE20K), [ONNX weights by Xenova](https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512), run by [Transformers.js](https://github.com/huggingface/transformers.js). Loaded from Hugging Face and jsDelivr on first use, not stored in this repository | Model: NVIDIA Source Code License (non-commercial); Transformers.js: Apache-2.0 |
+| Film negative inversion | After darktable's [negadoctor](https://github.com/darktable-org/darktable/blob/master/src/iop/negadoctor.c) (density from the film base, per-layer range) | (method) |
+| Dehaze | Dark channel prior, He, Sun and Tang (CVPR 2009) | (method) |
 | TIFF decoding | [UTIF2](https://github.com/photopea/UTIF.js) 4.1.0 with [pako](https://github.com/nodeca/pako) inflate (`vendor/utif`) | MIT |
 
 The film looks are *in the style of* each film, made by eye. They are not measurements of real film. Film names are descriptive only; this project is not affiliated with Kodak, Fujifilm, Ilford, Agfa, CineStill or others.

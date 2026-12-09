@@ -33,6 +33,17 @@ uniform float uKv;
 uniform float uManVig;
 uniform vec3 uWB;
 uniform float uExpo;        // linear multiplier
+uniform int uNegOn;         // scanned film negative: invert (after darktable's negadoctor)
+uniform vec3 uNegBase;      // film base (unexposed) transmittance
+uniform vec3 uNegLo, uNegHi;  // density range per layer that becomes the picture
+uniform vec3 uAtm;          // haze colour (atmospheric light) in the source, for dehaze
+
+// transmittance -> density above the base -> positive light, per layer
+vec3 negInv(vec3 t) {
+  vec3 d = log(uNegBase / max(t, vec3(1e-5))) * 0.4342944819;
+  vec3 n = (d - uNegLo) / max(uNegHi - uNegLo, vec3(1e-3));
+  return exp2(n * 7.0 - 7.2);
+}
 
 float distF(float r) {      // source radius / corrected radius
   float f = 1.0;
@@ -93,6 +104,7 @@ vec3 sceneC(vec2 cc) {
   float v = 1.0 + uVigK.x * r2 + uVigK.y * r2 * r2 + uVigK.z * r2 * r2 * r2;
   col /= max(v, 0.05);
   col *= max(1.0 + uManVig * rd * rd, 0.0);
+  if (uNegOn == 1) col = negInv(col);
   return max(col * uWB * uExpo, 0.0);
 }
 vec3 sceneAt(vec2 uv) { return sceneC(corrAt(uv)); }
@@ -110,17 +122,21 @@ uniform float uHalThr;
 in vec2 vUv;
 out vec4 oColor;
 void main() {
-  float sumLog = 0.0, sumGlow = 0.0;
+  float sumLog = 0.0, sumGlow = 0.0, dark = 1.0;
+  vec3 A = max(uAtm * uWB * uExpo, vec3(1e-4));
   const int N = 6;
   for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) {
     vec2 o = (vec2(float(i), float(j)) + 0.5) / float(N) - 0.5;
-    float l = luma(sceneAt(vUv + o * uTexel));
+    vec3 sc = sceneAt(vUv + o * uTexel);
+    float l = luma(sc);
+    vec3 q = sc / A;
+    dark = min(dark, min(q.r, min(q.g, q.b)));
     sumLog += log2(max(l, 1.0 / 4096.0));
     sumGlow += max(min(l, 16.0) - uHalThr, 0.0);
   }
   float lg = sumLog / float(N * N);
   float gl = sumGlow / float(N * N);
-  oColor = vec4((lg + 12.0) / 16.0, sqrt(min(gl, 4.0) / 4.0), 0.0, 1.0);
+  oColor = vec4((lg + 12.0) / 16.0, sqrt(min(gl, 4.0) / 4.0), clamp(dark, 0.0, 1.0), 1.0);
 }`;
 
 export const BLUR_FRAG = `#version 300 es
@@ -149,6 +165,10 @@ uniform sampler2D uTone;   // blurred light map (r: log lum)
 uniform sampler2D uGlow;   // lightly blurred light map (g: glow)
 uniform sampler2D uLut;    // films atlas
 uniform sampler2D uNoise;
+uniform sampler2D uMid;    // light map, medium blur (r: log lum) for clarity
+uniform mediump sampler2DArray uBrush;   // painted / detected masks, one layer per filter (r add, g erase)
+uniform float uClarity, uDehaze;
+uniform float uLeak, uDust, uSeed;   // light leak, dust and hairs; seed picks where
 uniform float uShadows, uHighlights, uContrast, uWhites, uBlacks, uSat, uVib;
 uniform int uFilm;         // -1: none
 uniform int uLutCols;      // films per atlas row
@@ -182,9 +202,9 @@ uniform int uClipWarn;     // 1: show clipped highlights red, crushed shadows bl
 uniform float uNRL, uNRC, uSharp;   // noise reduction (luminance, colour), sharpening
 uniform vec2 uPx;          // one full-resolution pixel in source uv
 uniform int uMaskN;        // local adjustments (graduated / radial filters)
-uniform int uMaskType[6];  // 0 graduated, 1 radial
+uniform int uMaskType[6];  // 0 graduated, 1 radial, 2 brush only
 uniform vec4 uMaskA[6];    // graduated: full-effect point, no-effect point; radial: centre, radii
-uniform vec4 uMaskB[6];    // x feather (radial), y invert
+uniform vec4 uMaskB[6];    // x feather (radial), y invert, z has a painted layer
 uniform vec4 uMaskAdj[6];  // exposure, contrast, temperature, saturation
 in vec2 vUv;
 out vec4 oColor;
@@ -234,8 +254,9 @@ float cineon(float x) { return (685.0 + 300.0 * log10(max(0.9892 * x + 0.0108, 1
 
 float maskWeight(int i, vec2 p) {
   vec4 a = uMaskA[i];
-  float w;
-  if (uMaskType[i] == 0) {
+  float w = 0.0;
+  if (uMaskType[i] == 2) w = 0.0;
+  else if (uMaskType[i] == 0) {
     vec2 d = a.zw - a.xy;
     float t = dot(p - a.xy, d) / max(dot(d, d), 1e-8);
     w = 1.0 - smoothstep(0.0, 1.0, t);
@@ -244,6 +265,10 @@ float maskWeight(int i, vec2 p) {
     float f = clamp(uMaskB[i].x, 0.01, 1.0);
     w = 1.0 - smoothstep(1.0 - f, 1.0, r);
   }
+  if (uMaskB[i].z > 0.5) {
+    vec2 m = texture(uBrush, vec3(toSrcUv(p), float(i))).rg;
+    w = max(w, m.r) * (1.0 - m.g);
+  }
   return uMaskB[i].y > 0.5 ? 1.0 - w : w;
 }
 
@@ -251,13 +276,19 @@ float maskWeight(int i, vec2 p) {
 // an edge-aware (bilateral) average for luminance, a wider plain one for colour,
 // and an unsharp mask on luminance. On a downsized preview the spacing is below one
 // texel, so the effect shows (correctly) only when zoomed in and in the export.
+vec3 srcPx(vec2 g, vec3 gain) {
+  vec3 t = texture(uSrc, g).rgb;
+  if (uNegOn == 0) return t * gain;
+  vec3 we = uWB * uExpo;
+  return negInv(t * gain / we) * we;
+}
 vec3 detail(vec3 c, vec2 g, vec3 gain) {
   float L0 = max(luma(c), 1e-6);
   float q0 = sqrt(L0);
   float sig = 0.004 + 0.035 * uNRL;            // noise in sqrt(luminance): ~photon noise
   float sL = 0.0, wL = 0.0, b = 0.0, wb = 0.0;
   for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
-    vec3 n = texture(uSrc, g + vec2(float(i), float(j)) * uPx).rgb * gain;
+    vec3 n = srcPx(g + vec2(float(i), float(j)) * uPx, gain);
     float Ln = max(luma(n), 0.0);
     float ds = float(i * i + j * j);
     float d = (sqrt(Ln) - q0) / sig;
@@ -270,7 +301,7 @@ vec3 detail(vec3 c, vec2 g, vec3 gain) {
   if (uNRC > 0.0) {
     vec3 sc = vec3(0.0); float wc = 0.0;
     for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
-      vec3 n = texture(uSrc, g + vec2(float(i), float(j)) * uPx * 2.5).rgb * gain;
+      vec3 n = srcPx(g + vec2(float(i), float(j)) * uPx * 2.5, gain);
       float Ln = max(luma(n), 1e-6);
       float d = (sqrt(Ln) - q0) / (sig * 3.0);
       float w = exp(-0.5 * d * d - float(i * i + j * j) / 6.0);
@@ -372,6 +403,66 @@ float curve(float v) {
   return mix(uCurve[i], uCurve[i + 1], x - float(i));
 }
 
+vec4 hash4(vec2 p) {
+  vec4 q = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099) + uSeed * 0.6180339);
+  q += dot(q, q.wzxy + 33.33);
+  return fract((q.xxyz + q.yzzw) * q.zywx);
+}
+// light leak: warm light from one or two edges of the frame (screen blend)
+vec3 leak(vec3 c, vec2 q, float asp) {
+  vec3 acc = vec3(0.0);
+  for (int k = 0; k < 2; k++) {
+    vec4 h = hash4(vec2(float(k) * 7.1 + 1.3, 4.7));
+    int side = int(h.x * 4.0);
+    vec2 e = side == 0 ? vec2(0.0, h.y) : side == 1 ? vec2(1.0, h.y) : side == 2 ? vec2(h.y, 0.0) : vec2(h.y, 1.0);
+    vec2 d = (q - e) * vec2(asp, 1.0);
+    vec2 along = side < 2 ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
+    float a = dot(d, along), b = length(d - a * along);
+    float s = 0.18 + 0.25 * h.z;
+    float I = exp(-b * b / (2.0 * s * s * 0.35)) * exp(-a * a / (2.0 * s * s * 2.5));
+    vec3 col = mix(vec3(1.0, 0.45, 0.1), vec3(1.0, 0.2, 0.25), h.w);
+    col = mix(col, vec3(1.0, 0.85, 0.6), I * I * 0.6);          // hot centre goes yellow-white
+    acc += col * I * (k == 0 ? 0.85 : 0.45);
+  }
+  vec3 l = clamp(acc * uLeak * 1.3, 0.0, 1.0);
+  return 1.0 - (1.0 - c) * (1.0 - l);
+}
+float segDist(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
+// dust specks and a few hairs, as on a scanned negative: white on the picture
+vec3 dust(vec3 c, vec2 q, float asp, float px) {
+  vec2 p = q * vec2(asp, 1.0);           // short side = 1 (landscape) units
+  float cell = 1.0 / 26.0, a = 0.0;
+  vec2 g = floor(p / cell);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 id = g + vec2(float(i), float(j));
+    vec4 h = hash4(id);
+    if (h.x > uDust * 0.45) continue;
+    vec2 ctr = (id + h.yz) * cell;
+    float r = 0.0004 + 0.0022 * h.w * h.w * h.w;
+    float dd = length(p - ctr);
+    a = max(a, (1.0 - smoothstep(r - px, r + px, dd)) * (0.55 + 0.45 * h.y));
+  }
+  int hairs = int(uDust * 3.0 + 0.3);
+  for (int k = 0; k < 3; k++) {
+    if (k >= hairs) break;
+    vec4 h = hash4(vec2(19.7 + float(k) * 3.3, 2.9));
+    vec4 h2 = hash4(vec2(5.1, 11.3 + float(k) * 1.7));
+    vec2 o = vec2(h.x * asp, h.y), dir = normalize(h2.xy - 0.5 + 1e-3);
+    float len = 0.04 + 0.08 * h.z, bend = (h.w - 0.5) * 0.6, w = 0.0005;
+    vec2 prev = o; float m = 1e9;
+    for (int s = 1; s <= 8; s++) {
+      float t = float(s) / 8.0;
+      float ang = bend * t * 3.0;
+      vec2 dr = vec2(dir.x * cos(ang) - dir.y * sin(ang), dir.x * sin(ang) + dir.y * cos(ang));
+      vec2 nx = prev + dr * len / 8.0;
+      m = min(m, segDist(p, prev, nx));
+      prev = nx;
+    }
+    a = max(a, (1.0 - smoothstep(w - px, w + px, m)) * 0.8);
+  }
+  return mix(c, vec3(0.97, 0.96, 0.93), clamp(a * min(1.0, uDust * 1.5 + 0.3), 0.0, 1.0));
+}
+
 void main() {
   bool outside = any(lessThan(vUv, vec2(0.0))) || any(greaterThan(vUv, vec2(1.0)));
   if (outside && uOutside == 1) { oColor = vec4(uBg, 1.0); return; }
@@ -379,6 +470,7 @@ void main() {
     oColor = vec4(uBorderCol, 1.0); return;
   }
   vec3 c = sceneAt(vUv);
+  vec4 dust_q = vec4(0.0);
   if (uNeutral == 1 || gl_FragCoord.x < uSplitX) { oColor = vec4(baseCurve(c) * (outside ? 0.35 : 1.0), 1.0); return; }
   if (uNRL > 0.0 || uNRC > 0.0 || uSharp > 0.0) {
     vec3 gain;
@@ -386,6 +478,15 @@ void main() {
     c = detail(c, g, gain);
   }
   if (uSpotN > 0) c = spots(c, corrAt(vUv));
+  if (uDehaze != 0.0) {
+    vec3 A = uAtm * uWB * uExpo;
+    if (uDehaze > 0.0) {
+      float dk = texture(uGlow, vec2(vUv.x, 1.0 - vUv.y)).b;
+      float t = max(1.0 - 0.6 * uDehaze * dk, 0.3);
+      vec3 d = max((c - A) / t + A, 0.0);
+      c = d * mix(1.0, 1.0 / mix(1.0, t, 0.6), 0.5);    // keep some of the brightness the haze gave
+    } else c = mix(c, A * 0.9, -uDehaze * 0.3);
+  }
 
   // local adjustments
   vec4 loc = vec4(0.0);
@@ -402,6 +503,12 @@ void main() {
   float d = uShadows * 1.6 * (1.0 - smoothstep(-6.0, -0.5, sb))
           + uHighlights * 1.6 * smoothstep(-1.0, 2.5, sb);
   float s2 = s + d;
+  if (uClarity != 0.0) {
+    float lm = texture(uMid, vec2(vUv.x, 1.0 - vUv.y)).r * 16.0 - 12.0;
+    float det = clamp(log2(L) - lm, -2.5, 2.5);
+    float mid = smoothstep(-8.0, -4.0, s) * (1.0 - smoothstep(1.0, 3.5, s));
+    s2 += uClarity * 0.55 * det * mid;
+  }
   s2 = s2 + (uContrast + loc.y) * 1.8 * tanh(s2 / 3.0);
   s2 += uWhites * 1.0 * smoothstep(-0.5, 3.0, s2);
   s2 += uBlacks * 1.5 * (1.0 - smoothstep(-7.5, -2.5, s2));
@@ -430,6 +537,12 @@ void main() {
     outc = mix(base, film, uStrength);
   }
 
+  if (uLeak > 0.0 || uDust > 0.0) {
+    vec2 q = uBorderOn == 1 ? (vUv - uBorderRect.xy) / uBorderRect.zw : vUv;
+    float asp = (uOutSize.x * (uBorderOn == 1 ? uBorderRect.z : 1.0)) / (uOutSize.y * (uBorderOn == 1 ? uBorderRect.w : 1.0));
+    if (uLeak > 0.0) outc = leak(outc, q, asp);
+    if (uDust > 0.0) dust_q = vec4(q, asp, 1.0);
+  }
   if (uCurveOn == 1) outc = vec3(curve(outc.r), curve(outc.g), curve(outc.b));
   if (uSplitTone.y > 0.0 || uSplitTone.w > 0.0) outc = splitTone(outc);
 
@@ -439,6 +552,11 @@ void main() {
     n = mix(n, n.rrr, uMonoGrain);
     vec3 w = 3.97 * outc * (1.0 - outc);
     outc += n * uGrain * w;
+  }
+  if (dust_q.w > 0.0) {
+    float asp = dust_q.z, shortPx = asp >= 1.0 ? uOutSize.y : uOutSize.x;
+    vec2 qq = asp >= 1.0 ? dust_q.xy : dust_q.yx;          // dust lives on the frame's long side
+    outc = dust(outc, qq, max(asp, 1.0 / asp), 1.0 / max(shortPx * (uBorderOn == 1 ? min(uBorderRect.z, uBorderRect.w) : 1.0), 1.0));
   }
   // tiny dither against banding
   float dn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
