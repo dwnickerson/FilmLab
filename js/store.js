@@ -33,3 +33,7 @@ export const forgetAll = () => tx('readwrite', (s) => s.clear());
 export const loadLuts = async () => (await tx('readonly', (s) => s.getAll(), LUTS)) || [];
 export const saveLut = (lut) => tx('readwrite', (s) => s.put(lut, lut.key), LUTS);
 export const deleteLut = (key) => tx('readwrite', (s) => s.delete(key), LUTS);
+
+// ratings and reject flags: { rating 0-5, rejected }, next to the edits
+export const loadRating = async (key) => (await tx('readonly', (s) => s.get('rating|' + key))) || { rating: 0, rejected: false };
+export const saveRating = (key, r) => tx('readwrite', (s) => s.put(r, 'rating|' + key));

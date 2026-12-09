@@ -3,7 +3,7 @@ import { decode, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
 import { lensProfile, NO_LENS } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
 import { geometry, outputSize, ASPECTS } from './geometry.js';
-import { loadEdit, saveEdit, fileKey, loadLuts, saveLut, deleteLut } from './store.js';
+import { loadEdit, saveEdit, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating } from './store.js';
 import { readLutFile } from './customlut.js';
 import { exportItems } from './export.js';
 
@@ -71,7 +71,7 @@ for (const [group, list] of Object.entries(SLIDERS)) {
   }
 }
 
-const KINDS = [['all', 'All'], ['fuji', 'Fujifilm camera'], ['neg', 'Color negative'], ['slide', 'Slide'], ['bw', 'Black & white'], ['instant', 'Instant'], ['xpro', 'Cross-process'], ['cine', 'Cinema'], ['mine', 'Mine']];
+const KINDS = [['all', 'All'], ['fav', '★ Favorites'], ['fuji', 'Fujifilm camera'], ['neg', 'Color negative'], ['slide', 'Slide'], ['bw', 'Black & white'], ['instant', 'Instant'], ['xpro', 'Cross-process'], ['cine', 'Cinema'], ['mine', 'Mine']];
 let filmKind = 'all';
 const filmTiles = new Map();     // key (or '' for none) -> { btn, canvas }
 
@@ -96,6 +96,13 @@ function buildFilms(films) {
     const span = document.createElement('span'); span.textContent = f.name.replace(/^(Kodak|Fujifilm|Fujicolor|Ilford|Agfa|Lomography|Rollei) /, ''); btn.append(span);
     btn.dataset.kind = f.kind;
     btn.onclick = () => { set({ film: f.key || null }); };
+    if (f.key) {
+      const star = document.createElement('i');
+      star.className = 'star'; star.title = 'Favorite';
+      star.onclick = (e) => { e.stopPropagation(); toggleFav(f.key); };
+      btn.append(star);
+      btn.classList.toggle('fav', favs.has(f.key));
+    }
     grid.append(btn);
     filmTiles.set(f.key, { btn, canvas: c });
   }
@@ -105,8 +112,48 @@ function buildFilms(films) {
   queueFilmThumbs();
 }
 function showKinds() {
-  for (const [key, t] of filmTiles) t.btn.hidden = !(filmKind === 'all' || key === '' || t.btn.dataset.kind === filmKind);
+  for (const [key, t] of filmTiles) t.btn.hidden = !(filmKind === 'all' || key === '' || t.btn.dataset.kind === filmKind || (filmKind === 'fav' && favs.has(key)));
 }
+
+// favorite looks and your own presets: small lists kept in this browser (localStorage)
+const keep = (name, fallback) => { try { return JSON.parse(localStorage.getItem('filmlab.' + name)) ?? fallback; } catch { return fallback; } };
+const store = (name, v) => { try { localStorage.setItem('filmlab.' + name, JSON.stringify(v)); } catch { /* private mode */ } };
+const favs = new Set(keep('favs', []));
+function toggleFav(key) {
+  favs.has(key) ? favs.delete(key) : favs.add(key);
+  store('favs', [...favs]);
+  filmTiles.get(key)?.btn.classList.toggle('fav', favs.has(key));
+  showKinds();
+}
+let presets = keep('presets', []);
+const PRESET_SKIP = new Set(['auto', 'masks', 'rotate', 'flip', 'straighten', 'aspect', 'cropX', 'cropY']);
+function buildPresets() {
+  const box = $('#presets');
+  box.textContent = '';
+  presets.forEach((p, i) => {
+    const b = document.createElement('button');
+    b.textContent = p.name; b.title = 'Apply this preset (right-click or long-press to delete)';
+    b.onclick = () => set({ ...p.settings, auto: null });
+    const del = () => { if (confirm(`Delete the preset "${p.name}"?`)) { presets.splice(i, 1); store('presets', presets); buildPresets(); } };
+    b.oncontextmenu = (e) => { e.preventDefault(); del(); };
+    let t; b.onpointerdown = (e) => { if (e.pointerType !== 'mouse') t = setTimeout(del, 700); };
+    b.onpointerup = b.onpointerleave = () => clearTimeout(t);
+    box.append(b);
+  });
+  const add = document.createElement('button');
+  add.textContent = '+ Save as preset'; add.className = 'add';
+  add.onclick = () => {
+    if (!cur) return;
+    const name = prompt('Name this preset (film look, grain, light, color and detail; not crop or filters):', st().film ? filmTiles.get(st().film)?.btn.title.split(' · ')[0] : 'My look');
+    if (!name) return;
+    const settings = Object.fromEntries(Object.entries(st()).filter(([k]) => !PRESET_SKIP.has(k)));
+    presets = [...presets.filter((p) => p.name !== name), { name, settings }];
+    store('presets', presets); buildPresets();
+    toast(`Saved "${name}". Click it to apply to any photo.`);
+  };
+  box.append(add);
+}
+buildPresets();
 
 for (const [name] of Object.entries(ASPECTS)) {
   const b = document.createElement('button');
@@ -643,6 +690,7 @@ async function openFiles(list) {
     const item = { id: nextId++, file, key, settings: { ...DEFAULTS }, history: [], future: [], selected: false };
     const saved = await loadEdit(key);
     if (saved) item.settings = { ...DEFAULTS, ...saved };
+    item.rate = await loadRating(key);
     item.history.push({ ...item.settings });
     addThumb(item);
     items.push(item);
@@ -663,7 +711,7 @@ async function openFiles(list) {
 function addThumb(item) {
   const el = document.createElement('div');
   el.className = 'thumb';
-  el.innerHTML = `<canvas width="114" height="76"></canvas><input type="checkbox" title="Select"><span class="edited" hidden></span><span class="name"></span>`;
+  el.innerHTML = `<canvas width="114" height="76"></canvas><input type="checkbox" title="Select"><span class="edited" hidden></span><span class="stars"></span><span class="name"></span>`;
   el.querySelector('.name').textContent = item.file.name;
   el.querySelector('.edited').hidden = !isEdited(item.settings);
   const box = el.querySelector('input');
@@ -671,12 +719,63 @@ function addThumb(item) {
   el.onclick = () => select(item);
   item.el = el;
   $('#strip').append(el);
+  showRating(item);
 }
 
+// ------------------------------------------------------------------ ratings and filter
+function showRating(item) {
+  const r = item.rate || { rating: 0, rejected: false };
+  item.el.querySelector('.stars').textContent = r.rejected ? '✕' : '★'.repeat(r.rating);
+  item.el.classList.toggle('rejected', r.rejected);
+  if (item === cur) {
+    $('#rating').querySelectorAll('button[data-r]').forEach((b) => b.classList.toggle('on', +b.dataset.r <= r.rating && !r.rejected));
+    $('#reject').classList.toggle('on', r.rejected);
+  }
+  applyFilter();
+}
+function rate(item, patch) {
+  if (!item) return;
+  item.rate = { ...(item.rate || { rating: 0, rejected: false }), ...patch };
+  saveRating(item.key, item.rate);
+  showRating(item);
+}
+for (let r = 1; r <= 5; r++) {
+  const b = document.createElement('button');
+  b.dataset.r = r; b.textContent = '★'; b.title = `${r} star${r > 1 ? 's' : ''} (${r})`;
+  b.onclick = () => rate(cur, { rating: cur?.rate?.rating === r ? 0 : r, rejected: false });
+  $('#rating').insertBefore(b, $('#reject'));
+}
+$('#reject').onclick = () => rate(cur, { rejected: !cur?.rate?.rejected });
+const passes = (i) => {
+  const f = $('#libfilter').value, r = i.rate || { rating: 0, rejected: false };
+  if (f === 'all') return true;
+  if (f === 'rejected') return r.rejected;
+  if (f === 'unrejected') return !r.rejected;
+  return !r.rejected && r.rating >= +f;
+};
+function applyFilter() {
+  for (const i of items) {
+    const ok = passes(i);
+    i.el.hidden = !ok;
+    if (!ok && i.selected) { i.selected = false; i.el.querySelector('input').checked = false; }
+  }
+  updateSelection();
+}
+$('#libfilter').onchange = applyFilter;
+onKey = (e) => {
+  if (!cur) return;
+  if (/^[0-5]$/.test(e.key)) rate(cur, { rating: +e.key, rejected: false });
+  else if (e.key === 'x' || e.key === 'X') rate(cur, { rejected: !cur.rate?.rejected });
+  else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    const vis = items.filter((i) => !i.el.hidden), k = vis.indexOf(cur) + (e.key === 'ArrowRight' ? 1 : -1);
+    if (vis[k]) { e.preventDefault(); select(vis[k]); }
+  }
+};
+
 function updateSelection() {
-  const n = items.filter((i) => i.selected).length;
-  $('#selcount').textContent = `${items.length} photo${items.length === 1 ? '' : 's'}${n ? `, ${n} selected` : ''}`;
-  $('#selall').checked = n > 0 && n === items.length;
+  const n = items.filter((i) => i.selected).length, shownN = items.filter((i) => !i.el.hidden).length;
+  $('#selcount').textContent = `${shownN < items.length ? `${shownN} of ` : ''}${items.length} photo${items.length === 1 ? '' : 's'}${n ? `, ${n} selected` : ''}`;
+  $('#selall').checked = n > 0 && n === shownN;
   for (const b of ['#autosel', '#pastesel', '#exportsel', '#removesel']) $(b).disabled = !n || (b === '#pastesel' && !clip);
 }
 
@@ -713,6 +812,7 @@ async function select(item) {
   $('#panel').classList.remove('disabled');
   for (const b of ['#before', '#export']) $(b).disabled = false;
   showInfo();
+  showRating(item);
   if (item.img.fallback && !item.warned) { item.warned = true; toast(item.img.fallback, 9000); }
   syncUi();
   updateUndo();
@@ -786,7 +886,7 @@ $('#pastesel').onclick = () => {
   }
   toast('Pasted onto the selected photos.');
 };
-$('#selall').onchange = (e) => { items.forEach((i) => { i.selected = e.target.checked; i.el.querySelector('input').checked = i.selected; }); updateSelection(); };
+$('#selall').onchange = (e) => { items.filter((i) => !i.el.hidden).forEach((i) => { i.selected = e.target.checked; i.el.querySelector('input').checked = i.selected; }); updateSelection(); };
 $('#autosel').onclick = async () => {
   const list = items.filter((i) => i.selected);
   for (const [n, i] of list.entries()) {

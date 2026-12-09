@@ -50,6 +50,7 @@
       <button class="btn small" id="clipwarn" title="Show clipped highlights (red) and shadows (blue) on the picture (J)">Clipping</button>
     </div>
     <button id="auto" class="btn auto">Auto</button>
+    <div class="chips" id="presets" title="Your presets"></div>
     <nav class="tabs">
       <button data-tab="film" class="on">Film</button>
       <button data-tab="light">Light</button>
@@ -131,6 +132,12 @@
   <div class="libbar">
     <label class="toggle"><input type="checkbox" id="selall"> All</label>
     <span id="selcount"></span>
+    <span id="rating" title="Rate this photo (keys 0–5, X to reject, ← → to move)"><button id="reject" title="Reject (X)">✕</button></span>
+    <select id="libfilter" title="Show only some photos">
+      <option value="all">Show all</option>
+      <option value="1">★ 1+</option><option value="2">★ 2+</option><option value="3">★ 3+</option><option value="4">★ 4+</option><option value="5">★ 5</option>
+      <option value="unrejected">Not rejected</option><option value="rejected">Rejected</option>
+    </select>
     <button class="btn small" id="autosel">Auto selected</button>
     <button class="btn small" id="pastesel" disabled>Paste to selected</button>
     <button class="btn small" id="exportsel">Export selected</button>
