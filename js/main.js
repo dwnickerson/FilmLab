@@ -78,7 +78,7 @@ for (const [group, list] of Object.entries(SLIDERS)) {
   }
 }
 
-const KINDS = [['all', 'All'], ['fav', '★ Favorites'], ['neg', 'Color negative'], ['slide', 'Slide'], ['bw', 'Black & white'], ['instant', 'Instant'], ['xpro', 'Cross-process'], ['cine', 'Cinema'], ['mine', 'Mine']];
+const KINDS = [['all', 'All'], ['fav', '★ Favorites'], ['neg', 'Color negative'], ['slide', 'Slide'], ['bw', 'Black & white'], ['instant', 'Instant'], ['xpro', 'Cross-process'], ['cine', 'Cinema'], ['ir', 'Infrared'], ['mine', 'Mine']];
 let filmKind = 'all';
 const filmTiles = new Map();     // key (or '' for none) -> { btn, canvas }
 
@@ -101,7 +101,7 @@ function buildFilms(films) {
     const c = document.createElement('canvas'); c.width = 3; c.height = 2;
     btn.append(c);
     const span = document.createElement('span'); span.textContent = f.name.replace(/^(Kodak|Fujifilm|Fujicolor|Ilford|Agfa|Lomography|Rollei) /, ''); btn.append(span);
-    btn.dataset.kind = f.kind;
+    btn.dataset.kind = f.kind + (/infrared|aerochrome/i.test(f.name) ? ' ir' : '');   // infrared films also show under Infrared
     btn.onclick = () => { set({ film: f.key || null }); };
     if (f.key) {
       const star = document.createElement('i');
@@ -119,7 +119,7 @@ function buildFilms(films) {
   queueFilmThumbs();
 }
 function showKinds() {
-  for (const [key, t] of filmTiles) t.btn.hidden = !(filmKind === 'all' || key === '' || t.btn.dataset.kind === filmKind || (filmKind === 'fav' && favs.has(key)));
+  for (const [key, t] of filmTiles) t.btn.hidden = !(filmKind === 'all' || key === '' || t.btn.dataset.kind.split(' ').includes(filmKind) || (filmKind === 'fav' && favs.has(key)));
 }
 
 // favorite looks and your own presets: small lists kept in this browser (localStorage)

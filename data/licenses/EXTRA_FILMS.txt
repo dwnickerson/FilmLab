@@ -1,0 +1,25 @@
+Films added by tools/build_extra_films.py
+
+Kodak Vision3 50D, 250D, 200T and 500T, each printed on Kodak 2383 and on Kodak 2393
+(8 looks, source "spektrafilm" in data/films.json)
+
+  Derived from spektrafilm by Andrea Volpato, https://github.com/andreavolpato/spektrafilm,
+  whose film and print profiles are licensed CC BY-SA 4.0 (SPEKTRAFILM_LICENSE.txt in this
+  folder, unchanged). These tables are licensed the same:
+  https://creativecommons.org/licenses/by-sa/4.0/
+  Credit: "film modeling powered by spektrafilm", Andrea Volpato.
+
+  What was done: spektrafilm 0.3.4's own pipeline was run in its LUT mode (no grain,
+  halation or blur), from linear sRGB in to sRGB out, on a 33x33x33 grid of Cineon-coded
+  values, and the result stored as 8-bit tables tiled into data/films.png. Filmlab adds
+  its own grain and glow on top.
+
+Kodak Aerochrome III (PictureFX) and CineStill 800T v2 (PictureFX)
+(source "picturefx")
+
+  From PictureFX, https://marcrphoto.wordpress.com/picturefx-pro-2024/ and
+  https://picturefx.itch.io, a set its maker gives away free to use. The .cube files
+  were baked into the same 33x33x33 tables by js/customlut.js, the code that bakes a
+  .cube file you add in the app.
+
+Film names are descriptive only. Filmlab is not affiliated with Kodak, CineStill or PictureFX.

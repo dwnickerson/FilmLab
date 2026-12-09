@@ -2547,6 +2547,196 @@
    "grain": 0.0375,
    "grain_size": 1.47,
    "index": 133
+  },
+  {
+   "key": "spk-kodak_vision3_50d-kodak_2383",
+   "name": "Kodak Vision3 50D \u2192 2383 print",
+   "iso": 50,
+   "kind": "cine",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.15,
+   "grain": 0.009,
+   "grain_size": 0.8,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 134
+  },
+  {
+   "key": "spk-kodak_vision3_50d-kodak_2393",
+   "name": "Kodak Vision3 50D \u2192 2393 print",
+   "iso": 50,
+   "kind": "cine",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.15,
+   "grain": 0.009,
+   "grain_size": 0.8,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 135
+  },
+  {
+   "key": "spk-kodak_vision3_250d-kodak_2383",
+   "name": "Kodak Vision3 250D \u2192 2383 print",
+   "iso": 250,
+   "kind": "cine",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.15,
+   "grain": 0.016,
+   "grain_size": 1.05,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 136
+  },
+  {
+   "key": "spk-kodak_vision3_250d-kodak_2393",
+   "name": "Kodak Vision3 250D \u2192 2393 print",
+   "iso": 250,
+   "kind": "cine",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.15,
+   "grain": 0.016,
+   "grain_size": 1.05,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 137
+  },
+  {
+   "key": "spk-kodak_vision3_200t-kodak_2383",
+   "name": "Kodak Vision3 200T \u2192 2383 print",
+   "iso": 200,
+   "kind": "cine",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.15,
+   "grain": 0.015,
+   "grain_size": 1.0,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 138
+  },
+  {
+   "key": "spk-kodak_vision3_200t-kodak_2393",
+   "name": "Kodak Vision3 200T \u2192 2393 print",
+   "iso": 200,
+   "kind": "cine",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.15,
+   "grain": 0.015,
+   "grain_size": 1.0,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 139
+  },
+  {
+   "key": "spk-kodak_vision3_500t-kodak_2383",
+   "name": "Kodak Vision3 500T \u2192 2383 print",
+   "iso": 500,
+   "kind": "cine",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.15,
+   "grain": 0.022,
+   "grain_size": 1.25,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 140
+  },
+  {
+   "key": "spk-kodak_vision3_500t-kodak_2393",
+   "name": "Kodak Vision3 500T \u2192 2393 print",
+   "iso": 500,
+   "kind": "cine",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.15,
+   "grain": 0.022,
+   "grain_size": 1.25,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 141
+  },
+  {
+   "key": "pfx-aerochrome",
+   "name": "Kodak Aerochrome III (PictureFX)",
+   "iso": 400,
+   "kind": "slide",
+   "source": "picturefx",
+   "ev": 0.0,
+   "halation": 0.15,
+   "grain": 0.02,
+   "grain_size": 1.1,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 142
+  },
+  {
+   "key": "pfx-cinestill800t-v2",
+   "name": "CineStill 800T v2 (PictureFX)",
+   "iso": 800,
+   "kind": "cine",
+   "source": "picturefx",
+   "ev": 0.0,
+   "halation": 0.4,
+   "grain": 0.026,
+   "grain_size": 1.4,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 143
   }
  ]
 }

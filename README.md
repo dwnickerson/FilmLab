@@ -1,6 +1,6 @@
 # Filmlab
 
-A simple photo editor that runs in your web browser. It edits RAW and JPEG files and comes with 134 film looks, including Fujifilm's in-camera simulations, plus any `.cube` or HaldCLUT look you add yourself.
+A simple photo editor that runs in your web browser. It edits RAW and JPEG files and comes with 144 film looks, including Kodak's Vision3 cinema films and Aerochrome, including Fujifilm's in-camera simulations, plus any `.cube` or HaldCLUT look you add yourself.
 
 - **Private:** photos are decoded and developed on your own device. Nothing is uploaded.
 - **Non-destructive:** your originals are only ever read. Edits are slider values, remembered in this browser (IndexedDB) and re-applied when you open the same file again. Export writes a new JPEG.
@@ -8,7 +8,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Auto:** one switch sets exposure, highlights, shadows, contrast, whites, blacks, vibrance and lens correction; click it again to undo just those (sliders you moved since keep your change). There is a separate **Auto white balance** button.
 - **Lens correction:** automatic, from the Lensfun database (distortion, vignetting, color fringing) for about 1,500 lenses, plus manual sliders.
 - **Batch:** open many photos, copy one photo's edits and paste them onto the selected ones, run Auto on all of them, and export them together as a .zip.
-- **Film looks:** 134 built in, in 6 groups: color negative, slide, black & white, instant (Polaroid, Fuji FP-100C/3000B), cross-process and cinema. Fujifilm's in-camera simulations (Classic Chrome, Pro Neg Hi/Std, Provia, Velvia, Astia, Acros and Monochrome with filters, Sepia) are sorted into these by look. Each has strength, grain and glow sliders.
+- **Film looks:** 144 built in, in 7 groups: color negative, slide, black & white, instant (Polaroid, Fuji FP-100C/3000B), cross-process, cinema (Kodak Vision3 50D, 250D, 200T and 500T, each printed on Kodak 2383 or 2393 print film, and CineStill) and infrared (Kodak Aerochrome, HIE, Rollei Infrared). Fujifilm's in-camera simulations (Classic Chrome, Pro Neg Hi/Std, Provia, Velvia, Astia, Acros and Monochrome with filters, Sepia) are sorted into these by look. Each has strength, grain and glow sliders.
 - **Your own looks:** **+ Add your own LUT** takes `.cube` files and HaldCLUT `.png` images, for example from [G'MIC's color presets](https://gmic.eu/color_presets/) or RawTherapee's Film Simulation Collection. They are converted in the browser into the same kind of table as the built-in looks and kept in this browser only.
 - **Crop** by dragging the frame's edges and corners, freely or at a ratio (3:2, 4:3, 1:1, 4:5, 16:9…, tap again to turn it); rotate, flip, straighten. The whole picture shows dimmed around the frame.
 - **Zoom:** Fit / 100% buttons, double-click, mouse wheel or pinch; drag to pan. At 100% the full-resolution picture is used.
@@ -70,6 +70,8 @@ Very little here is new; the work is in putting existing open pieces together:
 |---|---|---|
 | 68 film color tables (M-Film's own set) + per-film grain/halation settings | [M-Film](https://github.com/HNGSeries/mfilm-canon-film-simulation), built with its own `make out/tables/TABLES.txt` | 53 adapted from Pat David's film emulation tables ([patdavid.net](https://patdavid.net)), 9 derived from [spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato: **CC BY-SA 4.0**. 6 from M-Film's own model: GPL-2.0 |
 | 66 more film looks: Fujifilm X-Trans III simulations, instant films, other versions of stocks | [G'MIC](https://gmic.eu/)'s [film color presets](https://gmic.eu/color_presets/), baked with M-Film's own `lut.py`. (The build reads them from a plain export of G'MIC's tables, [Film-Luts](https://github.com/YahiaAngelo/Film-Luts) at commit af957b6, because G'MIC stores them compressed inside the program.) | Distributed with G'MIC, open-source software under the [CeCILL](http://cecill.info/) licenses. G'MIC's presets page credits the makers of each pack |
+| 8 Kodak cinema looks: Vision3 50D, 250D, 200T and 500T, each on Kodak 2383 and 2393 print film | Rendered by [spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato (its film and print profiles, run through its own pipeline in its LUT mode), with `tools/build_extra_films.py` | **CC BY-SA 4.0** ([SPEKTRAFILM_LICENSE.txt](data/licenses/SPEKTRAFILM_LICENSE.txt)); changes: [EXTRA_FILMS.txt](data/licenses/EXTRA_FILMS.txt) |
+| Kodak Aerochrome III and CineStill 800T v2 | [PictureFX](https://marcrphoto.wordpress.com/picturefx-pro-2024/) ([picturefx.itch.io](https://picturefx.itch.io)), baked like a `.cube` you add yourself | Free to use, as its maker states; G'MIC ships other looks from the same set |
 | Film pipeline (halation, Cineon, LUT, grain, photo curve) | M-Film's `DEVELOPING.md` and `lut.py` | GPL-2.0 |
 | RAW decoding | [LibRaw](https://www.libraw.org) via [LibRaw-Wasm](https://github.com/ybouane/LibRaw-Wasm) (`vendor/libraw`) | LibRaw: LGPL-2.1 / CDDL-1.0; wrapper: ISC |
 | Lens profiles | [Lensfun](https://github.com/lensfun/lensfun) database (`data/lensfun.json`) | CC BY-SA 3.0 |
@@ -79,7 +81,7 @@ Very little here is new; the work is in putting existing open pieces together:
 | Dehaze | Dark channel prior, He, Sun and Tang (CVPR 2009) | (method) |
 | TIFF decoding | [UTIF2](https://github.com/photopea/UTIF.js) 4.1.0 with [pako](https://github.com/nodeca/pako) inflate (`vendor/utif`) | MIT |
 
-The film looks are *in the style of* each film, made by eye. They are not measurements of real film. Film names are descriptive only; this project is not affiliated with Kodak, Fujifilm, Ilford, Agfa, CineStill or others.
+The film looks are *in the style of* each film, mostly made by eye; the spektrafilm ones are modelled from the makers' data sheets. None is a measurement of real film. Film names are descriptive only; this project is not affiliated with Kodak, Fujifilm, Ilford, Agfa, CineStill or others.
 
 Filmlab's own code is GPL-2.0-or-later, the same as M-Film, whose pipeline it follows. The film tables and lens data keep their CC BY-SA licenses: if you share changed versions of them, credit the authors above and share under the same license.
 
@@ -91,6 +93,10 @@ git clone https://github.com/YahiaAngelo/Film-Luts    # G'MIC's tables as plain 
 (cd mfilm-canon-film-simulation/ml-dev/films && python3 getluts.py --from ../../../Film-Luts)
 make -C mfilm-canon-film-simulation/ml-dev/filmos/sim out/tables/TABLES.txt
 python3 tools/build_films.py mfilm-canon-film-simulation Film-Luts
+
+# then the cinema films (needs spektrafilm installed) and the PictureFX .cube files from picturefx.itch.io
+pip install -e spektrafilm       # git clone https://github.com/andreavolpato/spektrafilm
+python3 tools/build_extra_films.py PICTUREFX_FOLDER
 
 git clone --depth 1 https://github.com/lensfun/lensfun
 python3 tools/build_lensfun.py lensfun
