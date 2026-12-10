@@ -22,7 +22,7 @@ let ortP = null, gpu = false, why = '';
 // or where the browser only offers that). Why it is not used is kept, to tell the user.
 async function gpuAdapter() {
   if (!navigator.gpu) {
-    why = /Firefox/.test(navigator.userAgent) ? 'this version of Firefox has no WebGPU (Firefox 141+ on Windows has it; on Mac and Linux it is still coming)'
+    why = /Firefox/.test(navigator.userAgent) ? 'Firefox has WebGPU only on Windows so far. For AI on the graphics card use Chrome or Edge, or try Firefox’s experimental switch: about:config, dom.webgpu.enabled = true, then reload'
       : /Safari/.test(navigator.userAgent) && !/Chrome|Chromium|Edg/.test(navigator.userAgent) ? 'this Safari has no WebGPU (it comes with Safari 26: macOS 26 / iOS 26)'
       : 'this browser has no WebGPU (Chrome or Edge 113+ have it; on Linux, Chrome 144+ or chrome://flags/#enable-unsafe-webgpu)';
     return null;

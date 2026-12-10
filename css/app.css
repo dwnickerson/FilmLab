@@ -361,3 +361,5 @@ body:has(#reopenbar:not([hidden])) { grid-template-rows: auto auto 1fr auto; }
 #histlist li:hover button.histdel, #histlist button.histdel:focus-visible { opacity: 1; }
 #histlist button.histdel:hover { color: var(--accent); }
 @media (pointer: coarse) { #histlist button.histdel { opacity: 0.8; } }
+/* a message never covers the progress line (and its Cancel) */
+body:has(#busy:not([hidden])) #toast { bottom: 190px; }

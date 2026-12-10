@@ -1835,7 +1835,7 @@ function previewProgress(item) {
     if (fixJob) $('#busycancel').hidden = false;
     if (text) { busy(text); return; }
     const left = total - done, slow = !ai.onGpu();
-    if (slow && !previewProgress.told && ai.gpuWhy()) { previewProgress.told = true; toast(`AI runs on the processor here, which is slow: ${ai.gpuWhy()}.`, 12000); }
+    if (slow && !previewProgress.told && ai.gpuWhy()) { previewProgress.told = true; toast(`AI runs on the processor here, which is slow. ${ai.gpuWhy()[0].toUpperCase() + ai.gpuWhy().slice(1)}.`, 15000); }
     busy(`AI denoise, ${item.file.name}: ${done} of ${total}${slow && left ? ` (on the processor: about ${Math.ceil(left * 20 / 60)} min left)` : ''}…`);
   };
 }
