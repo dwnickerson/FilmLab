@@ -49,6 +49,8 @@ export function exifSegment(f, w, h) {
   if (f.aperture > 0) add(exif, 33437, 5, f.aperture);
   if (f.iso > 0) add(exif, 34855, 3, Math.min(65535, Math.round(f.iso)));
   add(exif, 36867, 2, f.time);
+  // User Comment: the film look and the edit, in plain words (exiftool, file managers, Lightroom show it)
+  if (f.comment) add(exif, 37510, 7, f.comment);
   if (f.focal > 0) add(exif, 37386, 5, f.focal);
   add(exif, 40961, 3, 1);                     // colour space: sRGB
   add(exif, 40962, 4, w);
@@ -67,6 +69,13 @@ export function exifSegment(f, w, h) {
   const enc = new TextEncoder();
   const bytes = (e) => {
     if (e.type === 2) return enc.encode(e.value + '\0');      // UTF-8, as most readers take it
+    if (e.type === 7) {                         // User Comment: 8-byte character code, then the text
+      const ascii = /^[\x20-\x7e]*$/.test(e.value);
+      const body = ascii ? enc.encode(e.value) : new Uint8Array(new Uint16Array([...e.value].flatMap((c) => { const n = c.codePointAt(0); return n > 0xffff ? [0xd800 + ((n - 0x10000) >> 10), 0xdc00 + ((n - 0x10000) & 0x3ff)] : [n]; })).buffer);
+      const a = new Uint8Array(8 + body.length);
+      a.set(enc.encode(ascii ? 'ASCII\0\0\0' : 'UNICODE\0')); a.set(body, 8);
+      return a;
+    }
     if (e.type === 5) {                         // unsigned rational
       let n = e.value, d = 1;
       if (n < 1 && n > 0) { d = Math.round(1 / n); n = 1; if (Math.abs(1 / d - e.value) > e.value * 0.01) { d = 1000000; n = Math.round(e.value * d); } }
@@ -88,7 +97,7 @@ export function exifSegment(f, w, h) {
       v.setUint16(p, e.tag, true); v.setUint16(p + 2, e.type, true);
       const raw = bytes(e);
       if (raw) {
-        v.setUint32(p + 4, e.type === 2 ? raw.length : 1, true);
+        v.setUint32(p + 4, e.type === 2 || e.type === 7 ? raw.length : 1, true);
         if (raw.length <= 4) out.set(raw, p + 8);
         else { v.setUint32(p + 8, dataAt, true); data.push([dataAt, raw]); dataAt += raw.length + (raw.length & 1); }
       } else {
@@ -111,10 +120,14 @@ export function exifSegment(f, w, h) {
 // Keywords and caption as XMP (dc:subject, dc:description), which Lightroom, Bridge,
 // Photos and the file managers read. null when there are none.
 const xmlEsc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-export function xmpPacket({ keywords = [], caption = '' } = {}) {
-  if (!keywords.length && !caption) return null;
+// The film look and the edit go in as filmlab:Film and filmlab:Edits, with xmp:CreatorTool.
+export function xmpPacket({ keywords = [], caption = '', film = '', edits = [] } = {}) {
+  if (!keywords.length && !caption && !film && !edits.length) return null;
   return `<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">`
-    + `<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">`
+    + `<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:filmlab="https://dwnickerson.github.io/FilmLab/ns/1.0/">`
+    + `<xmp:CreatorTool>Filmlab</xmp:CreatorTool>`
+    + (film ? `<filmlab:Film>${xmlEsc(film)}</filmlab:Film>` : '')
+    + (edits.length ? `<filmlab:Edits><rdf:Seq>${edits.map((e) => `<rdf:li>${xmlEsc(e)}</rdf:li>`).join('')}</rdf:Seq></filmlab:Edits>` : '')
     + (keywords.length ? `<dc:subject><rdf:Bag>${keywords.map((k) => `<rdf:li>${xmlEsc(k)}</rdf:li>`).join('')}</rdf:Bag></dc:subject>` : '')
     + (caption ? `<dc:description><rdf:Alt><rdf:li xml:lang="x-default">${xmlEsc(caption)}</rdf:li></rdf:Alt></dc:description>` : '')
     + `</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;

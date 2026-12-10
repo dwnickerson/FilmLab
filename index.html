@@ -46,7 +46,7 @@ window.filmlabTheme();
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.8.6</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.8.7</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     <span class="long">Open photos</span><span class="short">Open</span>
@@ -348,7 +348,7 @@ window.filmlabTheme();
       <p>Under Auto, three buttons open small boxes: <b>Snapshots</b> (versions of this photo to come back to; the number says how many), <b>History</b> and <b>Keywords</b>. <b>History</b> lists the changes to this photo (the last 50 are kept, also after a reload), newest at the top. Tap a step to go back to it; the later steps stay below, greyed, so you can tap them to go forward again, until you change something. Undo and Redo walk the same list. The <b>×</b> beside a step deletes just that change; what you did after it stays.</p>
 
       <h3>Keywords and caption</h3>
-      <p>Type keywords (separated by commas) and a caption for the photo; they are kept in this browser with the edits and written into exported JPEGs (as XMP, which Lightroom, Bridge, Photos and file managers read; the caption also as the EXIF description). Keywords already in a file show until you change them. <b>Add keywords to selected</b> adds them to every selected photo.</p>
+      <p>Type keywords (separated by commas) and a caption for the photo; they are kept in this browser with the edits and written into exported JPEGs (as XMP, which Lightroom, Bridge, Photos and file managers read; the caption also as the EXIF description). Every exported JPEG also notes its film look and edits in the EXIF User Comment, which exiftool, file managers and Lightroom show. Keywords already in a file show until you change them. <b>Add keywords to selected</b> adds them to every selected photo.</p>
 
       <h3>Snapshots</h3>
       <p>Open <b>Snapshots</b> (under Auto); <b>+ Snapshot</b> keeps this photo's edit as it is now, e.g. before you try something bold. Tap a snapshot to go back to it (Undo still works); double-click to rename it, × to delete it. Snapshots belong to that one photo.</p>

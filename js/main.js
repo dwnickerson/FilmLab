@@ -1459,6 +1459,14 @@ async function readInfo(item) {
   return item.info;
 }
 const tagsOf = (i) => i.tags || { keywords: i.info?.fileKeywords || [], caption: i.info?.fileCaption || '' };
+// what goes into an exported photo: keywords and caption, plus the film look and the edit
+// (EXIF User Comment and XMP), so a viewer shows which film it was
+function exportTags(i) {
+  const film = i.settings.film ? R.filmByKey?.[i.settings.film]?.name || i.settings.film : '';
+  const edits = changeList(DEFAULTS, i.settings).filter((c) => !c.startsWith(SETTING_NAMES.film + ':') && !c.startsWith(SETTING_NAMES.fxSeed)).map((c) => c.replace(/^(.*?): .* → (.*)$/, '$1 $2'));
+  const comment = [`Filmlab${film ? ': ' + film : ''}`, ...edits].join('; ');
+  return { ...tagsOf(i), film, edits, comment: comment.length > 2000 ? comment.slice(0, 1997) + '...' : comment };
+}
 async function loadLibInfo(list) {
   for (const i of list) { i.tags = (await loadTags(i.key)) || null; await readInfo(i); }
   libWords();
@@ -2627,7 +2635,7 @@ $('#exgo').onclick = async (e) => {
       pattern: $('#exname').value.trim() || DEFAULT_PATTERN,
       progress: (f, text) => { prog.value = f; $('#exnote').textContent = text; },
       ensurePreview,
-      tags: tagsOf,
+      tags: exportTags,
       fix: (item, img) => withFixes(item, img, (done, total, text) => { $('#exnote').textContent = text || `${item.file.name}: AI denoise ${done} of ${total}…`; }),
       share,
     });

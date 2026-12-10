@@ -106,3 +106,28 @@ test('a photo opened with earlier edits starts History from the original', async
   await expect(page.locator('#aspects button.on')).toHaveText('Free');
   expect(errors).toEqual([]);
 });
+
+test('an exported JPEG says which film look and edits it has (EXIF User Comment and XMP)', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  const film = await page.evaluate(() => { const f = [...document.querySelectorAll('#films .film')][3]; f.click(); return f.textContent.trim(); });
+  await page.click('.tabs button[data-tab=light]');
+  await slide(page, '#s-exposure', 0.5);
+  await page.click('#export');
+  await page.selectOption('#exformat', 'jpeg');
+  const dl = page.waitForEvent('download');
+  await page.click('#exgo');
+  const file = await (await dl).path();
+  const exifr = (await import(path.resolve(__dirname, '../vendor/exifr/full.esm.mjs'))).default;
+  const t = await exifr.parse(file, { xmp: true, userComment: true, mergeOutput: false });
+  const uc = t.userComment ?? t.exif?.UserComment;
+  const comment = typeof uc === 'string' ? uc : new TextDecoder().decode(Uint8Array.from(Object.values(uc || {})).slice(8));
+  console.log('userComment:', JSON.stringify(uc).slice(0, 300));
+  expect(comment).toMatch(/^Filmlab: /);
+  expect(comment).toContain('Exposure +0.50 EV');
+  const xmp = fs.readFileSync(file).toString('utf8');
+  expect(xmp).toContain('<filmlab:Film>');
+  expect(xmp).toContain('<xmp:CreatorTool>Filmlab</xmp:CreatorTool>');
+  console.log('film tile:', film, '| comment:', comment);
+  expect(errors).toEqual([]);
+});

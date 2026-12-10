@@ -2,7 +2,7 @@
 // new version shows up whenever the server is reachable; the cache when it isn't.
 // Photos are never cached: they are read from your disk, not fetched. The AI models are kept
 // apart, in 'filmlab-models' (ai.js), so a new version does not download them again.
-const CACHE = 'filmlab-1.8.6';
+const CACHE = 'filmlab-1.8.7';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/themes.css',
   'js/ai.js', 'js/auto.js', 'js/blurworker.js', 'js/contact.js', 'js/customlut.js', 'js/decode.js', 'js/exif.js', 'js/export.js', 'js/geometry.js', 'js/half.js', 'js/kelvin.js', 'js/lens.js', 'js/lensblur.js', 'js/lensblurgl.js', 'js/lrpreset.js',

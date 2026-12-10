@@ -197,7 +197,7 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
   if (format === 'webp') return (await encodeJpeg(px, w, h, quality, 'image/webp')) || encodeWasm(px, w, h, quality, 'webp');
   let jpeg = await encodeJpeg(px, w, h, quality);
   // (the HDR JPEG's XMP is the gain map's: a JPEG holds one XMP packet, so keywords stay out of it)
-  try { jpeg = await withExif(jpeg, exifSegment({ ...(await exifFields(item.file, item.img)), caption: tags?.caption }, w, h), format === 'hdr' ? null : xmpSegment(tags)); }
+  try { jpeg = await withExif(jpeg, exifSegment({ ...(await exifFields(item.file, item.img)), caption: tags?.caption, comment: tags?.comment }, w, h), format === 'hdr' ? null : xmpSegment(tags)); }
   catch { /* camera details are nice to have, not worth failing for */ }
   if (format === 'hdr') return (await hdrJpeg(R, item, jpeg, w, h, quality)) || jpeg;
   return jpeg;
