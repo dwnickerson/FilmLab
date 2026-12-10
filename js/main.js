@@ -397,7 +397,7 @@ const HIST_KEEP = 50;
 function saveHistory(item) {
   let n = HIST_KEEP, v;
   do {
-    v = { history: item.history.slice(-n), future: item.future.slice(-n) };
+    v = { history: item.history.slice(-n), future: item.future.slice(-n), earlier: !!item.earlier };
     n = Math.floor(n / 2);
   } while (n >= 2 && JSON.stringify(v).length > 4e6);
   saveCached('hist', item.key, v);
@@ -405,9 +405,14 @@ function saveHistory(item) {
 async function loadHistory(item) {
   const v = (await loadCached('hist', item.key))?.value;
   const full = (e) => ({ ...DEFAULTS, ...e });
-  if (!v?.history?.length || JSON.stringify(full(v.history[v.history.length - 1])) !== JSON.stringify(item.settings)) return;
-  item.history = v.history.map(full);
-  item.future = (v.future || []).map(full);
+  if (v?.history?.length && JSON.stringify(full(v.history[v.history.length - 1])) === JSON.stringify(item.settings)) {
+    item.history = v.history.map(full);
+    item.future = (v.future || []).map(full);
+    item.earlier = !!v.earlier;
+  }
+  // History always starts from the untouched photo: edits kept from before come in as a step of
+  // their own ("Earlier edits"), so Undo, or deleting that step, takes them away.
+  if (isEdited(item.history[0])) { item.history.unshift({ ...DEFAULTS }); item.earlier = true; }
 }
 const isEdited = (s) => Object.keys(DEFAULTS).some((k) => k !== 'lensAuto' && k !== 'auto' && JSON.stringify(s[k] ?? DEFAULTS[k]) !== JSON.stringify(DEFAULTS[k]));
 
@@ -480,14 +485,14 @@ function syncHistory() {
   const box = $('#histlist');
   if (!cur || box.hidden) return;
   const all = [...cur.history, ...[...cur.future].reverse()], at = cur.history.length - 1;
-  const sig = cur.key + '|' + all.length + '|' + at;
+  const sig = cur.id + '|' + all.length + '|' + at;
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   box.textContent = '';
   for (let n = all.length - 1; n >= 0; n--) {
     const li = document.createElement('li'), b = document.createElement('button');
     b.type = 'button';
-    b.textContent = stepName(all[n - 1], all[n]);
+    b.textContent = n === 0 && cur.earlier ? 'Original' : n === 1 && cur.earlier && !isEdited(all[0]) ? 'Earlier edits' : stepName(all[n - 1], all[n]);
     if (n > 0) b.title = changeList(all[n - 1], all[n]).join('\n');
     li.className = n === at ? 'on' : n > at ? 'undone' : '';
     if (n === at) b.setAttribute('aria-current', 'step');
@@ -1630,7 +1635,7 @@ async function select(item) {
   else if (item.savedEdits && !item.toldSaved) {
     item.toldSaved = true;
     const ch = changeList(DEFAULTS, item.settings);
-    toast(`Opened with your earlier edits (${ch.length}): ${ch.slice(0, 4).map((c) => c.replace(/^(.*?): .* → /, '$1 ')).join('; ')}${ch.length > 4 ? '; …' : ''}. Reset all edits starts over.`, 9000);
+    toast(`Opened with your earlier edits (${ch.length}): ${ch.slice(0, 4).map((c) => c.replace(/^(.*?): .* → /, '$1 ')).join('; ')}${ch.length > 4 ? '; …' : ''}. Reset all edits, or deleting “Earlier edits” in History, starts over.`, 9000);
   }
   if (needsFix(item)) refix(item);
   syncUi();

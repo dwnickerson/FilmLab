@@ -86,3 +86,23 @@ test('Cancel stops AI denoise and turns it off', async ({ page }) => {
   await expect(page.locator('#busy')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('a photo opened with earlier edits starts History from the original', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  await page.click('.tabs button[data-tab=crop]');
+  await page.click('button[data-aspect="3:2"]');
+  await page.waitForTimeout(1200);
+  // forget the history (as for edits saved before v1.8), then open the photo again
+  await page.click('#selall'); await page.click('#removesel');
+  await page.evaluate(() => new Promise((r) => { const q = indexedDB.open('filmlab', 4); q.onsuccess = () => { const t = q.result.transaction('cache', 'readwrite'); t.objectStore('cache').clear(); t.oncomplete = r; }; }));
+  await openPhoto(page);
+  await expect(page.locator('#toast')).toContainText('Opened with your earlier edits');
+  await expect(page.locator('.tabs button[data-tab=crop]')).toHaveClass(/edited/);
+  await page.click('.drawerbtn[data-drawer=histlist]');
+  await expect(page.locator('#histlist li > button:first-child')).toHaveText(['Earlier edits', 'Original']);
+  await page.click('#histlist li:nth-child(1) .histdel');
+  await expect(page.locator('.tabs button[data-tab=crop]')).not.toHaveClass(/edited/);
+  await expect(page.locator('#aspects button.on')).toHaveText('Free');
+  expect(errors).toEqual([]);
+});
