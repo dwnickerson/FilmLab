@@ -451,8 +451,36 @@ function syncHistory() {
     if (n === at) b.setAttribute('aria-current', 'step');
     b.onclick = () => jumpTo(n);
     li.append(b);
+    if (n > 0) {
+      const x = document.createElement('button');
+      x.type = 'button'; x.className = 'histdel'; x.textContent = '×';
+      x.title = `Delete this step (${b.textContent}); later changes stay`; x.setAttribute('aria-label', x.title);
+      x.onclick = () => deleteStep(n);
+      li.append(x);
+    }
     box.append(li);
   }
+}
+// Delete one step: take out just that change, and replay the steps after it on top, so
+// what you did later stays (a later step that set the same slider still wins).
+function deleteStep(n) {
+  if (!cur || n < 1) return;
+  const all = [...cur.history, ...[...cur.future].reverse()], at = cur.history.length - 1;
+  if (n >= all.length) return;
+  const out = all.slice(0, n);
+  for (let k = n + 1; k < all.length; k++) {
+    const next = { ...out[out.length - 1] }, a = all[k - 1], b = all[k];
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (JSON.stringify(a[key]) === JSON.stringify(b[key])) continue;
+      if (key in b) next[key] = b[key]; else delete next[key];
+    }
+    out.push(next);
+  }
+  const at2 = n <= at ? at - 1 : at;
+  cur.history = out.slice(0, at2 + 1);
+  cur.future = out.slice(at2 + 1).reverse();
+  cur.settings = { ...cur.history[cur.history.length - 1] };
+  after();
 }
 function jumpTo(n) {
   if (!cur) return;
@@ -845,14 +873,30 @@ function hoverCursor(e) {
 }
 
 // highlight recovery changes how the RAW is decoded: decode the preview again
+// Only the latest request counts (Auto, undo or the box clicked quickly in a row), and the other
+// decode is kept, so turning recovery back off (or on again) is instant.
 async function redecode(item) {
-  busy(cur.settings.recover ? 'Rebuilding blown highlights…' : 'Decoding…');
-  try {
-    const img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex), recover: !!item.settings.recover });
-    img.baseEV = item.img.baseEV;
-    item.img = await withFixes(item, img, previewProgress(item)); item.full = null;
+  const want = !!item.settings.recover, tok = item.decodeTok = (item.decodeTok || 0) + 1;
+  const old = item.img;
+  if (!!old.recover === want) { busy(null); return; }     // a click undone before the decode came back
+  if (item.alt && !!item.alt.recover === want) {
+    const img = item.alt;
+    item.alt = old; item.img = img; item.full = null;
+    if (needsFix(item)) refix(item);
     if (item === cur) { restoreCur(); queueFilmThumbs(); refreshStripThumb(item); }
-  } catch (e) { toast(e.message); } finally { busy(null); }
+    return;
+  }
+  busy(want ? 'Rebuilding blown highlights…' : 'Decoding…');
+  try {
+    const img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex), recover: want });
+    if (item.decodeTok !== tok) return;
+    img.baseEV = old.baseEV;
+    const fixed = await withFixes(item, img, previewProgress(item));
+    if (item.decodeTok !== tok) return;
+    if (!!old.recover !== want) item.alt = old;
+    item.img = fixed; item.full = null;
+    if (item === cur) { restoreCur(); queueFilmThumbs(); refreshStripThumb(item); }
+  } catch (e) { toast(e.message); } finally { if (item.decodeTok === tok) busy(null); }
 }
 
 function restoreCur() {
@@ -918,11 +962,12 @@ async function addFound(kind) {
   if (!cur?.img) return;
   if ((st().masks || []).length >= 6) { toast('Up to 6 masks per photo.'); return; }
   const item = cur;
-  busy(kind === 'sky' ? 'Finding the sky…' : 'Finding people and animals…');
+  const finding = kind === 'sky' ? 'Finding the sky…' : 'Finding people and animals…';
+  busy(finding);
   try {
     const { findMask } = await import('./segment.js');
     const base = await findMask(item.img, kind, item.settings.negative,
-      (f) => busy(`Downloading the AI model (first time only)… ${Math.round(f * 100)}%`));
+      (f) => busy(f < 1 ? `Loading the AI model (it downloads the first time only)… ${Math.round(f * 100)}%` : finding));
     if (item !== cur) return;
     if (!base) { toast(kind === 'sky' ? 'No sky found in this photo.' : 'No person or animal found in this photo.'); return; }
     addMask('brush', kind === 'sky'
@@ -1475,13 +1520,15 @@ async function ensurePreview(item) {
     const t = twin.img;
     item.img = t.fixSig === fixSig(item.settings) ? t : { ...t, half: t.base || t.half, base: null, fixSig: '' };
     item.lens = twin.lens;
-    return withFixes(item, item.img, previewProgress(item));
+    return slowFixes(item.settings) ? item.img : withFixes(item, item.img, previewProgress(item));
   }
   const img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex), recover: !!item.settings.recover });
   item.lens = img.raw ? await lensProfile(img.meta).catch(() => NO_LENS) : NO_LENS;
-  item.img = await withFixes(item, img, previewProgress(item));
+  // Lens blur and AI denoise can take a while (and download a model): the photo shows first,
+  // select() then runs them (refix) with their progress over the photo
+  item.img = slowFixes(item.settings) ? img : await withFixes(item, img, previewProgress(item));
   cache.push(item);
-  while (cache.length > 4) { const old = cache.shift(); if (old !== cur) old.img = null; }
+  while (cache.length > 4) { const old = cache.shift(); if (old !== cur) old.img = old.alt = null; }
   return item.img;
 }
 
@@ -1514,6 +1561,7 @@ async function select(item) {
   showRating(item);
   syncTags();
   if (item.img.fallback && !item.warned) { item.warned = true; toast(item.img.fallback, 9000); }
+  if (needsFix(item)) refix(item);
   syncUi();
   updateUndo();
   requestRender();
@@ -1525,6 +1573,7 @@ async function select(item) {
 // They change the decoded picture itself (img.half; the decode stays in img.base), for the
 // preview, the full size and the export alike.
 const fixSig = (s) => `${s.aiDenoise || 0}|${!!s.recover}|${(s.removals || []).map((q) => q.r.join(',') + q.png.length).join(';')}|${s.lensBlur?.amount ? JSON.stringify(s.lensBlur) : ''}`;
+const slowFixes = (s) => s.lensBlur?.amount > 0 || s.aiDenoise > 0;
 const needsFix = (item) => item?.img && item.img.fixSig !== fixSig(item.settings);
 let fixTok = 0;
 async function withFixes(item, img, progress) {
@@ -1587,7 +1636,7 @@ function depthFor(item, img, progress) {
   const k = `${item.key}|${!!item.settings.recover}`;
   if (!depths.has(k)) {
     const p = import('./segment.js').then(({ depthOf }) => depthOf({ ...img, half: img.base || img.half }, item.settings.negative,
-      (f) => progress?.(0, 0, `Downloading the depth model (first time only)… ${Math.round(f * 100)}%`)));
+      (f) => progress?.(0, 0, f < 1 ? `Loading the depth model (it downloads the first time only)… ${Math.round(f * 100)}%` : 'Finding what is near and far…')));
     p.catch(() => depths.delete(k));
     depths.set(k, p);
     while (depths.size > 8) depths.delete(depths.keys().next().value);
@@ -1671,7 +1720,7 @@ $('#showfocus').onclick = () => setFocusView(!focusOn);
 $('#addobject').onclick = () => startPick('object', '#addobject', 'Tap the thing to select.');
 $('#objadd').onclick = () => startPick('objadd', '#objadd', 'Tap a part of it that was missed.');
 $('#objsub').onclick = () => startPick('objsub', '#objsub', 'Tap a part that should not be in it.');
-const samProgress = (f) => busy(`Downloading the AI model (first time only)… ${Math.round(f * 100)}%`);
+const samProgress = (f) => busy(f < 1 ? `Loading the AI model (it downloads the first time only)… ${Math.round(f * 100)}%` : 'Finding it…');
 async function pickObject(x, y, kind) {
   endPick();
   if (!cur?.img) return;

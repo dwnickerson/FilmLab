@@ -51,12 +51,12 @@ test('history: lists the steps, a tap goes back and forward', async ({ page }) =
     await page.$eval('#s-exposure', (e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
   }
   await page.click('.drawerbtn[data-drawer=histlist]');
-  const steps = () => page.$$eval('#histlist li', (l) => l.map((x) => `${x.className}:${x.textContent}`));
+  const steps = () => page.$$eval('#histlist li', (l) => l.map((x) => `${x.className}:${x.firstChild.textContent}`));
   expect(await steps()).toEqual(['on:Exposure +1.00 EV', ':Exposure +0.50 EV', ':Opened']);
   await page.click('#histlist li:last-child button');
   expect(await page.inputValue('#s-exposure')).toBe('0');
   expect(await steps()).toEqual(['undone:Exposure +1.00 EV', 'undone:Exposure +0.50 EV', 'on:Opened']);
-  await page.click('#histlist li:nth-child(2) button');
+  await page.click('#histlist li:nth-child(2) button:first-child');
   expect(await page.inputValue('#s-exposure')).toBe('0.5');
   expect(errors).toEqual([]);
 });

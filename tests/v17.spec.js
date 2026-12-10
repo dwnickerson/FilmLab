@@ -35,7 +35,7 @@ test('UX: resets, Retouch switch, history names, selection buttons', async ({ pa
   await page.click('#addgrad');
   await slide(page, '#m-exposure', -1.2);
   await page.click('.drawerbtn[data-drawer=histlist]');
-  const steps = await page.$$eval('#histlist button', (b) => b.map((x) => x.textContent));
+  const steps = await page.$$eval('#histlist li > button:first-child', (b) => b.map((x) => x.textContent));
   expect(steps.slice(0, 2)).toEqual(['Linear gradient 1: Exposure -1.20 EV', 'Add Linear gradient 1']);
 
   const checked = () => page.$$eval('.seg button', (b) => b.map((x) => x.getAttribute('aria-checked')));
@@ -46,5 +46,31 @@ test('UX: resets, Retouch switch, history names, selection buttons', async ({ pa
   await page.click('#retouchoff');
   expect(await checked()).toEqual(['true', 'false', 'false']);
   await expect(page.locator('#spotedit')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('History: delete one step, later changes stay', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  await page.click('.tabs button[data-tab=light]');
+  await slide(page, '#s-exposure', 0.7);
+  await slide(page, '#s-contrast', 0.3);
+  await slide(page, '#s-shadows', 0.2);
+  await page.click('.drawerbtn[data-drawer=histlist]');
+  const steps = () => page.$$eval('#histlist li > button:first-child', (b) => b.map((x) => x.textContent));
+  expect(await steps()).toEqual(['Shadows +20', 'Contrast +30', 'Exposure +0.70 EV', 'Opened']);
+  await expect(page.locator('#histlist li').last().locator('.histdel')).toHaveCount(0);   // Opened stays
+  await page.locator('#histlist li').nth(1).locator('.histdel').click();                // take out Contrast
+  expect(await steps()).toEqual(['Shadows +20', 'Exposure +0.70 EV', 'Opened']);
+  await expect(page.locator('#s-contrast')).toHaveValue('0');
+  await expect(page.locator('#s-exposure')).toHaveValue('0.7');
+  await expect(page.locator('#s-shadows')).toHaveValue('0.2');
+  // an undone step can go too; Undo still walks what is left
+  await page.click('#undo');
+  await page.locator('#histlist li').first().locator('.histdel').click();
+  expect(await steps()).toEqual(['Exposure +0.70 EV', 'Opened']);
+  await expect(page.locator('#redo')).toBeDisabled();
+  await page.click('#undo');
+  await expect(page.locator('#s-exposure')).toHaveValue('0');
   expect(errors).toEqual([]);
 });
