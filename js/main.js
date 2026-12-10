@@ -1347,7 +1347,6 @@ async function openFiles(list, { folder = false, restore = null } = {}) {
     session.track(key, file);
     const saved = await loadEdit(key);
     if (saved) item.settings = { ...DEFAULTS, ...saved };
-    item.savedEdits = !!saved && isEdited(item.settings);
     item.rate = await loadRating(key);
     item.history.push({ ...item.settings });
     await loadHistory(item);
@@ -1639,12 +1638,6 @@ async function select(item) {
   showRating(item);
   syncTags();
   if (item.img.fallback && !item.warned) { item.warned = true; toast(item.img.fallback, 9000); }
-  // edits are kept per file in this browser: say so when a photo comes back with them
-  else if (item.savedEdits && !item.toldSaved) {
-    item.toldSaved = true;
-    const ch = changeList(DEFAULTS, item.settings);
-    toast(`Opened with your earlier edits (${ch.length}): ${ch.slice(0, 4).map((c) => c.replace(/^(.*?): .* → /, '$1 ')).join('; ')}${ch.length > 4 ? '; …' : ''}. Reset all edits, or deleting “Earlier edits” in History, starts over.`, 9000);
-  }
   if (needsFix(item)) refix(item);
   syncUi();
   updateUndo();
@@ -2268,9 +2261,7 @@ $('#autostraight').onclick = () => {
 };
 $('#reset').onclick = () => {
   if (!cur) return;
-  const ch = changeList(st(), DEFAULTS);
   set({ ...DEFAULTS });
-  toast(ch.length ? `Reset ${ch.length} setting${ch.length === 1 ? '' : 's'}: ${ch.slice(0, 6).join('; ')}${ch.length > 6 ? '; …' : ''}. Undo brings them back.` : 'Nothing to reset: this photo has no edits.', 9000);
 };
 $('#undo').onclick = undo;
 $('#redo').onclick = redo;
@@ -2395,7 +2386,6 @@ $('#removesel').onclick = () => {
   }
   updateSelection();
   rememberLibrary();
-  toast('Removed from the library. Their edits stay in this browser and come back if you open the photos again (Reset all edits clears them).', 8000);
   if (!cur && items.length) select(items[0]);
   if (!items.length) { $('#library').hidden = true; $('#empty').hidden = false; $('#panel').classList.add('disabled'); canvas.width = canvas.height = 1; $('#info').textContent = ''; drawOverlays(); }
 };

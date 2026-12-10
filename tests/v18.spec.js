@@ -97,7 +97,6 @@ test('a photo opened with earlier edits starts History from the original', async
   await page.click('#selall'); await page.click('#removesel');
   await page.evaluate(() => new Promise((r) => { const q = indexedDB.open('filmlab', 4); q.onsuccess = () => { const t = q.result.transaction('cache', 'readwrite'); t.objectStore('cache').clear(); t.oncomplete = r; }; }));
   await openPhoto(page);
-  await expect(page.locator('#toast')).toContainText('Opened with your earlier edits');
   await expect(page.locator('.tabs button[data-tab=crop]')).toHaveClass(/edited/);
   await page.click('.drawerbtn[data-drawer=histlist]');
   await expect(page.locator('#histlist li > button:first-child')).toHaveText(['Earlier edits', 'Original']);
