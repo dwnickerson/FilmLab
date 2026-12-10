@@ -363,3 +363,5 @@ body:has(#reopenbar:not([hidden])) { grid-template-rows: auto auto 1fr auto; }
 @media (pointer: coarse) { #histlist button.histdel { opacity: 0.8; } }
 /* a message never covers the progress line (and its Cancel) */
 body:has(#busy:not([hidden])) #toast { bottom: 190px; }
+/* a tab that holds an edit */
+.tabs button.edited::after { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); margin-left: 3px; vertical-align: super; }

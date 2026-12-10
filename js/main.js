@@ -433,6 +433,7 @@ function changeList(a, b) {
     if (typeof v === 'boolean') return v ? 'on' : 'off';
     if (k === 'film') return R.filmByKey?.[v]?.name || v;
     if (k === 'rotate') return `${v * 90}°`;
+    if (k === 'crop') return 'cropped';
     const d = Object.values(SLIDERS).flat().find((x) => x.key === k);
     if (d && typeof v === 'number') return d.fmt(v);
     if (typeof v === 'number' || typeof v === 'string') return String(v);
@@ -561,6 +562,24 @@ function after() {
   syncUi(); requestRender(); persist(cur); queueFilmThumbs(); updateUndo();
 }
 
+// a dot on each tab that holds an edit, so a crop or straighten made earlier is not a surprise
+const TAB_KEYS = {
+  film: ['film', 'strength', 'grain', 'halation', 'leak', 'dust', 'border', 'vigAmount', 'vigMid', 'vigRound', 'vigFeather'],
+  light: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'texture', 'clarity', 'dehaze', 'curve', 'recover'],
+  color: ['temp', 'tint', 'vibrance', 'saturation', 'bw', 'mix', 'tone', 'grade', 'negative'],
+  detail: ['aiDenoise', 'nrLuma', 'nrColor', 'sharpen', 'lensBlur'],
+  local: ['masks', 'spots', 'removals'],
+  lens: ['lensAuto', 'distortion', 'vignette', 'fringe'],
+  crop: ['rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'vertical', 'horizontal'],
+};
+function syncTabDots(s) {
+  for (const [tab, keys] of Object.entries(TAB_KEYS)) {
+    const b = $(`.tabs button[data-tab=${tab}]`), ch = changeList(Object.fromEntries(keys.map((k) => [k, DEFAULTS[k]])), Object.fromEntries(keys.map((k) => [k, s[k]])));
+    b.classList.toggle('edited', ch.length > 0);
+    b.dataset.changes = ch.join('\n');
+    b.title = (b.dataset.tip ??= b.title || '') + (ch.length ? `${b.dataset.tip ? '\n\n' : ''}Changed here:\n${ch.join('\n')}` : '');
+  }
+}
 function syncKelvin(s) {
   const { el, out } = sliderEls.temp, k = el.querySelector('.kelvin'), wb = cur.img?.meta?.wb;
   const on = !!wb && !s.negative;
@@ -581,6 +600,7 @@ function syncUi() {
   }
   for (const { b, keys } of Object.values(groupResets)) b.hidden = !keys.some((k) => (s[k] ?? DEFAULTS[k]) !== DEFAULTS[k]);
   syncKelvin(s);
+  syncTabDots(s);
   $('#fullpic').hidden = !s.crop && !(s.aspect && s.aspect !== 'original');
   sliderEls.cropX.el.hidden = sliderEls.cropY.el.hidden = true;   // older edits only: the frame is dragged now
   for (const [key, t] of filmTiles) t.btn.classList.toggle('on', (s.film || '') === key);
@@ -1322,6 +1342,7 @@ async function openFiles(list, { folder = false, restore = null } = {}) {
     session.track(key, file);
     const saved = await loadEdit(key);
     if (saved) item.settings = { ...DEFAULTS, ...saved };
+    item.savedEdits = !!saved && isEdited(item.settings);
     item.rate = await loadRating(key);
     item.history.push({ ...item.settings });
     await loadHistory(item);
@@ -1605,6 +1626,12 @@ async function select(item) {
   showRating(item);
   syncTags();
   if (item.img.fallback && !item.warned) { item.warned = true; toast(item.img.fallback, 9000); }
+  // edits are kept per file in this browser: say so when a photo comes back with them
+  else if (item.savedEdits && !item.toldSaved) {
+    item.toldSaved = true;
+    const ch = changeList(DEFAULTS, item.settings);
+    toast(`Opened with your earlier edits (${ch.length}): ${ch.slice(0, 4).map((c) => c.replace(/^(.*?): .* → /, '$1 ')).join('; ')}${ch.length > 4 ? '; …' : ''}. Reset all edits starts over.`, 9000);
+  }
   if (needsFix(item)) refix(item);
   syncUi();
   updateUndo();
@@ -2355,6 +2382,7 @@ $('#removesel').onclick = () => {
   }
   updateSelection();
   rememberLibrary();
+  toast('Removed from the library. Their edits stay in this browser and come back if you open the photos again (Reset all edits clears them).', 8000);
   if (!cur && items.length) select(items[0]);
   if (!items.length) { $('#library').hidden = true; $('#empty').hidden = false; $('#panel').classList.add('disabled'); canvas.width = canvas.height = 1; $('#info').textContent = ''; drawOverlays(); }
 };
