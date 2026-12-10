@@ -230,7 +230,7 @@ function buildPresets() {
   add.textContent = '+ Save as preset'; add.className = 'add';
   add.onclick = () => {
     if (!cur) return;
-    const name = prompt('Name this preset (film look, grain, light, color and detail; not crop or filters):', st().film ? filmTiles.get(st().film)?.btn.title.split(' · ')[0] : 'My look');
+    const name = prompt('Name this preset (film look, grain, light, color and detail; not crop or masks):', st().film ? filmTiles.get(st().film)?.btn.title.split(' · ')[0] : 'My look');
     if (!name) return;
     const settings = Object.fromEntries(Object.entries(st()).filter(([k]) => !PRESET_SKIP.has(k)));
     presets = [...presets.filter((p) => p.name !== name), { name, settings }];
@@ -372,7 +372,7 @@ function updateUndo() {
 // (or forward) to it. Steps after it stay below, greyed, until the next change.
 const STEP_NAMES = {
   film: 'Film look', auto: 'Auto', curve: 'Tone curve', tone: 'Split toning', grade: 'Color grading', bw: 'Black & white',
-  mix: 'Color mixer', masks: 'Areas', spots: 'Spots', removals: 'Remove objects', lensBlur: 'Lens blur', crop: 'Crop',
+  mix: 'Color mixer', masks: 'Masks', spots: 'Spots', removals: 'Remove objects', lensBlur: 'Lens blur', crop: 'Crop',
   aspect: 'Aspect ratio', rotate: 'Rotate', flip: 'Flip', border: 'Border', negative: 'Film negative', recover: 'Recover highlights',
   lensAuto: 'Lens profile', fxSeed: 'Leaks and dust', kelvin: 'White balance',
 };
@@ -393,7 +393,7 @@ function stepName(a, b) {
 }
 function syncHistory() {
   const box = $('#histlist');
-  if (!cur || box.classList.contains('folded')) return;
+  if (!cur || box.hidden) return;
   const all = [...cur.history, ...[...cur.future].reverse()], at = cur.history.length - 1;
   const sig = cur.key + '|' + all.length + '|' + at;
   if (box.dataset.sig === sig) return;
@@ -417,7 +417,18 @@ function jumpTo(n) {
   cur.settings = { ...cur.history[cur.history.length - 1] };
   after();
 }
-$('[data-fold=hist2]').addEventListener('click', () => { $('#histlist').dataset.sig = ''; syncHistory(); });
+// Snapshots, History, Keywords: three small buttons under Auto, each opening its box (one at a
+// time), so they take one line above the tabs; all closed at first
+function openDrawer(id, on) {
+  document.querySelectorAll('.drawerbtn').forEach((b) => {
+    const open = b.dataset.drawer === id ? on : false;
+    b.classList.toggle('on', open);
+    b.setAttribute('aria-expanded', String(open));
+    $('#' + b.dataset.drawer).hidden = !open;
+  });
+  if (id === 'histlist' && on) { $('#histlist').dataset.sig = ''; syncHistory(); }
+}
+document.querySelectorAll('.drawerbtn').forEach((b) => { b.onclick = () => openDrawer(b.dataset.drawer, b.getAttribute('aria-expanded') !== 'true'); });
 function undo() {
   if (!cur || cur.history.length < 2) return;
   cur.future.push(cur.history.pop());
@@ -844,7 +855,7 @@ const cToUv = (x, y) => apply(invert(M()), x, y);
 const cToScreen = (x, y) => fromUv(...cToUv(x, y));
 const screenToC = (x, y) => uvToC(...toUv(x, y));
 function addMask(type, extra = {}) {
-  if ((st().masks || []).length >= 6) { toast('Up to 6 filters per photo.'); return; }
+  if ((st().masks || []).length >= 6) { toast('Up to 6 masks per photo.'); return; }
   const m = type === 'brush'
     ? { type, a: [0, 0, 0, 0], strokes: [], exposure: 0.5, contrast: 0, temp: 0, saturation: 0, invert: false, ...extra }
     : type === 'grad'
@@ -859,7 +870,7 @@ $('#addbrush').onclick = () => addMask('brush');
 // Sky / Subject: a filter whose area an AI model finds (js/segment.js), then Paint / Erase to fix it
 async function addFound(kind) {
   if (!cur?.img) return;
-  if ((st().masks || []).length >= 6) { toast('Up to 6 filters per photo.'); return; }
+  if ((st().masks || []).length >= 6) { toast('Up to 6 masks per photo.'); return; }
   const item = cur;
   busy(kind === 'sky' ? 'Finding the sky…' : 'Finding people and animals…');
   try {
@@ -931,13 +942,14 @@ function syncMasks() {
   list.textContent = '';
   masks.forEach((m, i) => {
     const b = document.createElement('button');
-    b.textContent = `${m.label || { grad: 'Graduated', radial: 'Radial', brush: 'Brush' }[m.type]} ${i + 1}`;
+    b.textContent = `${m.label || { grad: 'Linear gradient', radial: 'Radial gradient', brush: 'Brush' }[m.type]} ${i + 1}`;
     b.className = i === activeMask ? 'on' : '';
     b.onclick = () => { activeMask = i; syncUi(); requestRender(); };
     list.append(b);
   });
   const m = masks[activeMask];
   $('#maskedit').hidden = !m;
+  $('#masksnone').hidden = masks.length > 0;
   if (!m) { brushMode = null; return; }
   $('#brushpaint').classList.toggle('on', brushMode === 'paint');
   $('#brusherase').classList.toggle('on', brushMode === 'erase');
@@ -961,7 +973,7 @@ function syncMasks() {
   if (hasHue) $('#rangeswatch').style.background = `oklch(0.7 0.15 ${m.hue})`;
   $('#rangepick').textContent = hasHue ? 'Pick another color' : 'Pick a color';
 }
-$('#rangepick').onclick = () => startPick('range', '#rangepick', 'Tap the color this filter should change (e.g. the blue of the sky).');
+$('#rangepick').onclick = () => startPick('range', '#rangepick', 'Tap the color this mask should change (e.g. the blue of the sky).');
 $('#rangeany').onclick = () => setMask({ hue: -1 });
 // OKLab hue (degrees) of a linear RGB colour, as the shader's rangeW sees it
 function oklabHue(r, g, b) {
@@ -1618,7 +1630,7 @@ async function pickObject(x, y, kind) {
   const item = cur, [px, py] = screenToPic(x, y), u = px / item.img.width, v = py / item.img.height;
   if (u < 0 || u > 1 || v < 0 || v > 1) return;
   const m = st().masks?.[activeMask];
-  if (kind === 'object' && (st().masks || []).length >= 6) { toast('Up to 6 filters per photo.'); return; }
+  if (kind === 'object' && (st().masks || []).length >= 6) { toast('Up to 6 masks per photo.'); return; }
   const pts = kind === 'object' || !m?.pts ? [[u, v, 1]] : [...m.pts, [u, v, kind === 'objsub' ? 0 : 1]];
   busy('Finding it…');
   try {
@@ -2003,7 +2015,7 @@ const PASTE_GROUPS = [
   ['negative', 'Film negative', ['negative']],
   ['detail', 'Detail (AI denoise, noise reduction, sharpening)', ['aiDenoise', 'nrLuma', 'nrColor', 'sharpen']],
   ['lens', 'Lens corrections', ['lensAuto', 'distortion', 'vignette', 'fringe']],
-  ['areas', 'Area filters', ['masks']],
+  ['areas', 'Masks (Local tab)', ['masks']],
   ['spots', 'Removed spots', ['spots']],
   ['removals', 'Removed objects', ['removals']],
   ['lensblur', 'Lens blur', ['lensBlur']],
@@ -2063,6 +2075,7 @@ function syncSnaps(force = false) {
   if (sig === snapSig && !force) return;
   snapSig = sig;
   box.textContent = '';
+  $('#snapn').textContent = cur.snaps.length ? ` ${cur.snaps.length}` : '';
   if (!cur.snaps.length) { box.innerHTML = '<span class="note">None yet. + Snapshot keeps this version to come back to.</span>'; return; }
   cur.snaps.forEach((sn, i) => {
     const b = document.createElement('button');
@@ -2087,7 +2100,7 @@ $('#snapadd').onclick = async () => {
   const t = new Date();
   list.push({ name: `${list.length + 1} · ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`, settings: structuredClone(st()) });
   await saveEdit('snaps|' + cur.key, list);
-  if ($('[data-fold=snaps]').classList.contains('folded')) $('[data-fold=snaps]').click();
+  openDrawer('snapbox', true);
   syncSnaps(true);
   toast('Snapshot kept. Tap it to come back to this version.');
 };
@@ -2317,7 +2330,7 @@ function openExport(list) {
 $('#export').onclick = () => cur && openExport([cur]);
 // the edit's colour as a .cube LUT (video editors), sRGB / Rec.709 in and out
 function cubeText(table, title, N = 33) {
-  const lines = [`TITLE "${title.replace(/"/g, "'")}"`, '# Made with Filmlab: the colour of one edit (no crop, filters, grain, glow or vignettes).',
+  const lines = [`TITLE "${title.replace(/"/g, "'")}"`, '# Made with Filmlab: the colour of one edit (no crop, masks, grain, glow or vignettes).',
     '# Input and output: sRGB / Rec.709 coded values.', `LUT_3D_SIZE ${N}`, 'DOMAIN_MIN 0 0 0', 'DOMAIN_MAX 1 1 1'];
   for (let i = 0; i < N * N * N; i++) lines.push(`${table[i * 3].toFixed(6)} ${table[i * 3 + 1].toFixed(6)} ${table[i * 3 + 2].toFixed(6)}`);
   return lines.join('\n') + '\n';

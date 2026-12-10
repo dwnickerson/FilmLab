@@ -10,9 +10,9 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Themes** (⚙ Settings): Contact sheet (white proof paper, red grease pencil, the looks as negative frames), Viewing booth (neutral grey with the photo on an 18% grey surround), Safelight, Orange mask and Classic. Auto follows the device's light or dark mode.
 - **Your photos come back:** reload or reopen Filmlab and the library is as you left it, on the same photo. A folder opened in Chrome or Edge is remembered as the folder (the browser asks once more to read it); other photos, and all of them in Firefox and Safari, are copied into the browser's private storage (OPFS) on the device. ⚙ Settings turns it off.
 - **AI denoise** (Detail tab): NAFNet, the model darktable uses, run on the device with darktable's preparation (768 px tiles); a slider mixes it with the original. WebGPU when the browser has it, otherwise the processor. Results are kept, so each photo runs once.
-- **Remove objects** (Areas tab): paint over something and MI-GAN fills it in, on the device. Works at any export size.
+- **Remove objects** (Local tab): paint over something and MI-GAN fills it in, on the device. Works at any export size.
 - **Lens blur** (Detail tab): background (and foreground) blur by distance from an AI depth map (Depth Anything V2 Small), focus found by itself, tapped or set with a slider; **Show focus** marks the sharp zone in green with focus-peaking outlines and follows the sliders live; done in linear light in depth layers so edges stay clean.
-- **+ Object** (Areas tab): tap a thing and SlimSAM (Segment Anything) selects it as a filter; **Tap a thing to remove it** does the same for Remove objects.
+- **+ Object** (Local tab): tap a thing and SlimSAM (Segment Anything) selects it as a mask; **Tap a thing to remove it** does the same for Remove objects.
 - **AI upscale** (Export): 2× or 4× with Real-ESRGAN (realesr-general-x4v3), on the device, up to 36 MP.
 - **Open a folder:** on a computer, **Open folder** (or drop a folder on the window) opens every photo in it and in the folders inside, in folder order.
 - **Grid view:** **Grid** (or `G`) shows the library as large pictures to sort a folder: pick, rate, reject, arrow keys; double-click or Enter to edit.
@@ -26,7 +26,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Zoom:** Fit / 100% buttons, double-click, mouse wheel or pinch; drag to pan. At 100% the full-resolution picture is used.
 - **Detail:** luminance and color noise reduction, and sharpening. Auto sets them from the ISO for RAWs. Best judged at 100%.
 - **Highlight recovery** (Light tab): rebuilds clipped highlights from the channels that are not clipped (LibRaw's highlight mode 5). Auto turns it on when a photo has clipped areas.
-- **Area filters** (Areas tab): up to 6 brush, sky, subject, graduated and radial filters, each with its own exposure, contrast, temperature and saturation. Drag the handles on the photo; **Paint** / **Erase** adds to or takes away from any filter. **Sky** and **Subject** (people, animals) are found by a small AI model (SegFormer-B0) that runs on the device; it downloads once.
+- **Masks** (Local tab): up to 6 brush, sky, subject, object, linear gradient and radial gradient masks, each with its own exposure, contrast, temperature and saturation. Drag the handles on the photo; **Paint** / **Erase** adds to or takes away from any filter. **Sky** and **Subject** (people, animals) are found by a small AI model (SegFormer-B0) that runs on the device; it downloads once.
 - **Clarity** and **Dehaze** (Light tab).
 - **Film negatives** (Color tab): a photo of a colour or black-and-white negative becomes a positive without the orange mask; pick the film base for the best colour. **Find picture** (Crop tab) crops off the film edge round it.
 - **Light leaks** and **dust and hairs** (Film tab), with a shuffle button.
@@ -46,7 +46,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Share on phones:** Export → *Share…* sends the photos straight to Photos, Messages or any app (Web Share API).
 - **Back up / Restore** (in Help): all edits, ratings, presets, favorites and your LUTs in one file, to move between computer and phone.
 - **Color grading** wheels for shadows, midtones, highlights and the whole picture, with blending and balance (older split toning shows on them). **Black & white** with the colour mixer as the B&W mix. **Vignette** after crop (amount, midpoint, roundness, feather).
-- **Range masks:** limit any area filter to a brightness range or to one colour picked from the photo.
+- **Range masks:** limit any mask to a brightness range or to one colour picked from the photo.
 - **Export the look as a .cube LUT** for video editors (DaVinci Resolve, Premiere, Final Cut): the colour of the edit, without crop, filters, grain or vignettes.
 - **Split toning** (older edits), **perspective correction** (vertical / horizontal), **spot removal** (tap a spot; a matching nearby patch covers it, brightness-matched), **borders** (Film tab: thin/wide white, black, instant, square).
 - **Compare**: a split view, original left and edit right, with a draggable line.

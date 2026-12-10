@@ -23,7 +23,7 @@ test('library: sort by name, search by name and keywords, keywords go into the e
   await expect.poll(names).toEqual(['c-green.jpg']);
   await page.fill('#libsearch', '');
   // keywords on the photo being edited (b-red, opened first)
-  await page.click('[data-fold=tags]');
+  await page.click('.drawerbtn[data-drawer=tagbox]');
   await page.fill('#kw', 'holiday, sea');
   await page.press('#kw', 'Tab');
   await page.fill('#caption', 'A red one');
@@ -50,7 +50,7 @@ test('history: lists the steps, a tap goes back and forward', async ({ page }) =
   for (const v of ['0.5', '1']) {
     await page.$eval('#s-exposure', (e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
   }
-  await page.click('[data-fold=hist2]');
+  await page.click('.drawerbtn[data-drawer=histlist]');
   const steps = () => page.$$eval('#histlist li', (l) => l.map((x) => `${x.className}:${x.textContent}`));
   expect(await steps()).toEqual(['on:Exposure +1.00 EV', ':Exposure +0.50 EV', ':Opened']);
   await page.click('#histlist li:last-child button');

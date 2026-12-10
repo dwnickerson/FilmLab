@@ -309,7 +309,7 @@ body:has(#reopenbar:not([hidden])) { grid-template-rows: auto auto 1fr auto; }
 
 /* history list, keywords, library search */
 #histlist { flex-shrink: 0; list-style: none; margin: 0 0 6px; padding: 0; max-height: 180px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
-#histlist.folded, #tagbox.folded { display: none; }
+#histlist[hidden], #tagbox[hidden] { display: none; }
 #histlist button { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-size: 12px; padding: 4px 8px; cursor: pointer; }
 #histlist button:hover { background: var(--btn); }
 #histlist li.on button { background: var(--btn); box-shadow: inset 3px 0 var(--accent); }
@@ -318,3 +318,16 @@ body:has(#reopenbar:not([hidden])) { grid-template-rows: auto auto 1fr auto; }
 #tagbox input, #tagbox textarea, #libsearch { background: var(--btn); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 12px; padding: 4px 6px; resize: vertical; }
 #libsearch { width: 11em; }
 .slider input.kelvin { grid-column: auto; height: auto; accent-color: auto; width: 5.5em; justify-self: end; background: var(--btn); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; padding: 1px 4px; text-align: right; }
+
+/* Snapshots / History / Keywords: one row of small buttons, each opens its box */
+.drawers { display: flex; gap: 4px; flex-shrink: 0; margin: 2px 0 4px; }
+.drawerbtn { flex: 1; background: none; border: 1px solid var(--line); color: var(--dim); border-radius: 6px; font: inherit; font-size: 12px; padding: 4px 6px; cursor: pointer; }
+.drawerbtn:hover { color: var(--text); }
+.drawerbtn.on { color: var(--text); border-color: var(--accent); background: var(--btn); }
+.drawerbtn span { margin-left: 4px; font-variant-numeric: tabular-nums; opacity: 0.8; }
+.drawer { flex-shrink: 0; margin-bottom: 6px; }
+.drawer[hidden] { display: none !important; }
+/* section headings inside a tab (Local: Masks, Retouch) */
+.tab h3.sect { font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+.tab h3.sect:first-child { margin-top: 2px; }
+.tab h3.sect .dim { font-weight: 400; color: var(--dim); margin-left: 4px; }

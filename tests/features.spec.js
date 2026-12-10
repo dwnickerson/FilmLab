@@ -32,6 +32,7 @@ test('vignette darkens the edges of the crop, not the middle', async ({ page }) 
   const errors = await fresh(page);
   await openPhoto(page);
   const [mid0, corner0] = await photoAt(page, [MID, CORNER]);
+  await page.click('[data-fold=vig2]');
   await slide(page, '#s-vigAmount', -0.8);
   const [mid1, corner1] = await photoAt(page, [MID, CORNER]);
   expect(diff(mid0, mid1)).toBeLessThan(4);
