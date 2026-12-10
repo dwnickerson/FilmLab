@@ -425,6 +425,23 @@ const STEP_NAMES = {
   aspect: 'Aspect ratio', rotate: 'Rotate', flip: 'Flip', border: 'Border', negative: 'Film negative', recover: 'Recover highlights',
   lensAuto: 'Lens profile', fxSeed: 'Leaks and dust', kelvin: 'White balance',
 };
+// every setting a step changed, "name: before → after", for the History tooltip and Reset's message
+const SETTING_NAMES = { lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', film: 'Film look', bw: 'Black & white', fxSeed: 'Leaks and dust pattern' };
+function changeList(a, b) {
+  const show = (k, v) => {
+    if (v == null || (Array.isArray(v) && !v.length)) return 'none';
+    if (typeof v === 'boolean') return v ? 'on' : 'off';
+    if (k === 'film') return R.filmByKey?.[v]?.name || v;
+    if (k === 'rotate') return `${v * 90}°`;
+    const d = Object.values(SLIDERS).flat().find((x) => x.key === k);
+    if (d && typeof v === 'number') return d.fmt(v);
+    if (typeof v === 'number' || typeof v === 'string') return String(v);
+    return Array.isArray(v) ? `${v.length}` : 'set';
+  };
+  const label = (k) => SETTING_NAMES[k] || Object.values(SLIDERS).flat().find((x) => x.key === k)?.label.replace(/ \(.*\)$/, '') || k;
+  return Object.keys({ ...DEFAULTS, ...a, ...b }).filter((k) => k !== 'auto' && JSON.stringify(a[k] ?? DEFAULTS[k]) !== JSON.stringify(b[k] ?? DEFAULTS[k]))
+    .map((k) => `${label(k)}: ${show(k, a[k] ?? DEFAULTS[k])} → ${show(k, b[k] ?? DEFAULTS[k])}`);
+}
 function stepName(a, b) {
   if (!a) return 'Opened';
   const keys = Object.keys({ ...a, ...b }).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
@@ -470,6 +487,7 @@ function syncHistory() {
     const li = document.createElement('li'), b = document.createElement('button');
     b.type = 'button';
     b.textContent = stepName(all[n - 1], all[n]);
+    if (n > 0) b.title = changeList(all[n - 1], all[n]).join('\n');
     li.className = n === at ? 'on' : n > at ? 'undone' : '';
     if (n === at) b.setAttribute('aria-current', 'step');
     b.onclick = () => jumpTo(n);
@@ -2208,7 +2226,12 @@ $('#autostraight').onclick = () => {
   set({ straighten: Math.max(-45, Math.min(45, Math.round(a * 10) / 10)) });
   toast(`Straightened by ${a.toFixed(1)}°. Fine-tune with the Straighten slider.`);
 };
-$('#reset').onclick = () => { if (!cur) return; set({ ...DEFAULTS }); toast('All edits on this photo reset. Undo brings them back.'); };
+$('#reset').onclick = () => {
+  if (!cur) return;
+  const ch = changeList(st(), DEFAULTS);
+  set({ ...DEFAULTS });
+  toast(ch.length ? `Reset ${ch.length} setting${ch.length === 1 ? '' : 's'}: ${ch.slice(0, 6).join('; ')}${ch.length > 6 ? '; …' : ''}. Undo brings them back.` : 'Nothing to reset: this photo has no edits.', 9000);
+};
 $('#undo').onclick = undo;
 $('#redo').onclick = redo;
 
