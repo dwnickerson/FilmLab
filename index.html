@@ -46,7 +46,7 @@ window.filmlabTheme();
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.8.0</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.8.1</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     <span class="long">Open photos</span><span class="short">Open</span>
@@ -281,7 +281,7 @@ window.filmlabTheme();
     <div class="row foot">
       <button class="btn small" id="copy" title="Copy this photo's edits">Copy edits</button>
       <button class="btn small" id="paste" title="Paste edits onto the selected photos" disabled>Paste</button>
-      <button class="btn small" id="reset">Reset</button>
+      <button class="btn small" id="reset" title="Put every setting of this photo back as it came from the camera: film look, sliders, masks, crop, AI steps. Undo brings them back.">Reset all edits</button>
     </div>
   </aside>
 </main>
@@ -375,7 +375,7 @@ window.filmlabTheme();
       <h3>Many photos at once</h3>
       <ul>
         <li>Tick photos in the library (or <b>All</b>) to select them; the buttons for several photos (Auto, Paste, Export, Remove selected) then show.</li>
-        <li><b>Copy edits</b> (under the sliders) copies the current photo’s edits; <b>Paste</b> asks which edits to use (film, light, colour, negative, crop, masks…; it remembers your choice) and puts them on this photo, <b>Paste to selected</b> on the selected ones. <b>Reset</b> clears a photo’s edits.</li>
+        <li><b>Copy edits</b> (under the sliders) copies the current photo’s edits; <b>Paste</b> asks which edits to use (film, light, colour, negative, crop, masks…; it remembers your choice) and puts them on this photo, <b>Paste to selected</b> on the selected ones. <b>Reset all edits</b> puts every setting of the photo back as it came from the camera (Undo brings them back).</li>
         <li><b>Auto selected</b> runs Auto on every selected photo.</li>
         <li><b>AI upscale</b> (in Export): 2× or 4× as big, with fine detail added back by an AI model (Real-ESRGAN) on this device; for small photos, crops and old scans. Up to 36 megapixels; slow on the processor (about a minute per megapixel of the original). Only used when the export is meant to be bigger than the photo.</li>
         <li><b>Export</b> with several selected saves them all as one .zip. On a phone you can choose <b>Share…</b> instead, to send the photos straight to Photos, Messages or another app.</li>

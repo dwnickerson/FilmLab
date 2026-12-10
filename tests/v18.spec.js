@@ -54,6 +54,11 @@ test('history comes back after a reload; Auto says what it set', async ({ page }
   expect(steps).toEqual(['Contrast +30', 'Auto', 'Opened']);
   await page.click('#undo');
   await expect(page.locator('#s-contrast')).not.toHaveValue('0.3');
+  // Reset all edits: named as such in History (not after the first thing it changed)
+  await page.evaluate(() => [...document.querySelectorAll('#films .film')][3].click());
+  await page.click('#reset');
+  await expect(page.locator('#histlist li > button:first-child').first()).toHaveText('Reset all edits');
+  await expect(page.locator('#autonote')).toBeHidden();
   expect(errors).toEqual([]);
 });
 

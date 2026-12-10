@@ -360,6 +360,7 @@ function set(patch, record = true) {
   if (!cur) return;
   if ('kelvin' in patch) patch = kelvinPatch(patch);
   cur.settings = { ...cur.settings, ...patch };
+  dropStaleJob();
   if ('recover' in patch && cur.img?.raw && !!cur.img.recover !== !!cur.settings.recover) redecode(cur);
   else if (needsFix(cur)) refix(cur);
   syncUi();
@@ -428,8 +429,10 @@ function stepName(a, b) {
   if (!a) return 'Opened';
   const keys = Object.keys({ ...a, ...b }).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
   if (!keys.length) return 'No change';
+  if (Object.keys(DEFAULTS).every((k) => JSON.stringify(b[k] ?? DEFAULTS[k]) === JSON.stringify(DEFAULTS[k]))) return 'Reset all edits';
   if (keys.includes('auto')) return b.auto ? 'Auto' : 'Auto off';
-  if (keys.includes('film')) return b.film ? `Film: ${R.filmByKey?.[b.film]?.name || b.film}` : 'No film';
+  const more = keys.length > 1 ? ` and ${keys.length - 1} more` : '';
+  if (keys.includes('film')) return (b.film ? `Film: ${R.filmByKey?.[b.film]?.name || b.film}` : 'No film') + more;
   if (keys.length === 1 && keys[0] === 'masks') return maskStep(a.masks || [], b.masks || []);
   const named = (k) => {
     for (const list of Object.values(SLIDERS)) {
@@ -534,6 +537,7 @@ function redo() {
   after();
 }
 function after() {
+  dropStaleJob();
   if (cur.img?.raw && !!cur.img.recover !== !!cur.settings.recover) redecode(cur);
   else if (needsFix(cur)) refix(cur);
   syncUi(); requestRender(); persist(cur); queueFilmThumbs(); updateUndo();
@@ -1814,15 +1818,24 @@ async function removeObject(x, y) {
 }
 
 // the preview's progress: in the busy box, with a guess at the time on the processor
-// Cancel (in the busy box) stops it: the denoise between two tiles; Lens blur's result is dropped.
-let fixJob = null;          // { item, cancelled }
+// A run checks the photo's settings as it goes: once AI denoise is no longer wanted (turned off,
+// Reset, Cancel) it stops between two tiles; a Lens blur no longer wanted just stays quiet (its
+// result is dropped). Cancel (in the busy box) turns the step off.
+let fixJob = null;
+// the slow step showing progress is no longer wanted (turned off, Reset, Undo): its message goes now
+function dropStaleJob() {
+  if (fixJob && fixJob.item === cur && !slowFixes(cur.settings)) { fixJob = null; busy(null); }
+}          // { item, t0, what }: the run whose progress shows
+const stopped = () => Object.assign(new Error('Stopped'), { cancelled: true });
 function previewProgress(item) {
-  const job = fixJob?.item === item ? fixJob : null;
   return (done, total, text) => {
-    if (job?.cancelled) throw Object.assign(new Error('Stopped'), { cancelled: true });
-    if (job) $('#busycancel').hidden = false;
+    if (!text && !(item.settings.aiDenoise > 0)) throw stopped();
+    if (text && !slowFixes(item.settings)) return;
+    if (item !== cur || (fixJob && fixJob.item !== item)) return;
+    if (fixJob) $('#busycancel').hidden = false;
     if (text) { busy(text); return; }
     const left = total - done, slow = !ai.onGpu();
+    if (slow && !previewProgress.told && ai.gpuWhy()) { previewProgress.told = true; toast(`AI runs on the processor here, which is slow: ${ai.gpuWhy()}.`, 12000); }
     busy(`AI denoise, ${item.file.name}: ${done} of ${total}${slow && left ? ` (on the processor: about ${Math.ceil(left * 20 / 60)} min left)` : ''}…`);
   };
 }
@@ -1830,7 +1843,7 @@ $('#busycancel').onclick = () => {
   const job = fixJob;
   busy(null);
   if (!job) return;
-  job.cancelled = true; fixJob = null;
+  fixJob = null;
   const item = job.item, s = item.settings;
   const what = s.aiDenoise > 0 && !item.img?.den ? 'aiDenoise' : s.lensBlur?.amount > 0 ? 'lensBlur' : null;
   if (what && item === cur) {
@@ -1857,13 +1870,13 @@ function refix(item) {
     if (!img) return;
     const slow = item.settings.aiDenoise > 0 && !img.den;
     if (slow) busy('Starting AI denoise…');
-    const job = fixJob = { item, cancelled: false, t0: Date.now(), what: slow ? 'AI denoise' : item.settings.lensBlur?.amount > 0 ? 'Lens blur' : '' };
+    const job = fixJob = { item, t0: Date.now(), what: slow ? 'AI denoise' : item.settings.lensBlur?.amount > 0 ? 'Lens blur' : '' };
     try {
       await withFixes(item, img, previewProgress(item));
       // the full size: fixed again when it is needed (zooming in), as a denoise there can be slow
       if (item.full && item.full.fixSig !== fixSig(item.settings)) item.full = null;
       if (item === cur && item.img === img) { restoreCur(); queueFilmThumbs(); refreshStripThumb(item); }
-      if (!job.cancelled && job.what && Date.now() - job.t0 > 15000) doneNotice(`${job.what} done: ${item.file.name}`);
+      if (fixJob === job && job.what && Date.now() - job.t0 > 15000) doneNotice(`${job.what} done: ${item.file.name}`);
     } catch (e) {
       if (!e.cancelled) toast('AI: ' + e.message, 8000);
     } finally { if (fixJob === job) { fixJob = null; busy(null); } }
@@ -2195,7 +2208,7 @@ $('#autostraight').onclick = () => {
   set({ straighten: Math.max(-45, Math.min(45, Math.round(a * 10) / 10)) });
   toast(`Straightened by ${a.toFixed(1)}°. Fine-tune with the Straighten slider.`);
 };
-$('#reset').onclick = () => set({ ...DEFAULTS });
+$('#reset').onclick = () => { if (!cur) return; set({ ...DEFAULTS }); toast('All edits on this photo reset. Undo brings them back.'); };
 $('#undo').onclick = undo;
 $('#redo').onclick = redo;
 

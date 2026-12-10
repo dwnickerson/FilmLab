@@ -17,11 +17,30 @@ const MODELS = {
   upscale: { url: new URL('../vendor/realesrgan/realesr-general-x4v3.onnx', import.meta.url).href, mb: 5 },
 };
 
-let ortP = null, gpu = false;
+let ortP = null, gpu = false, why = '';
+// The graphics card, through WebGPU: the usual adapter, else a "compatibility" one (older cards,
+// or where the browser only offers that). Why it is not used is kept, to tell the user.
+async function gpuAdapter() {
+  if (!navigator.gpu) {
+    why = /Firefox/.test(navigator.userAgent) ? 'this version of Firefox has no WebGPU (Firefox 141+ on Windows has it; on Mac and Linux it is still coming)'
+      : /Safari/.test(navigator.userAgent) && !/Chrome|Chromium|Edg/.test(navigator.userAgent) ? 'this Safari has no WebGPU (it comes with Safari 26: macOS 26 / iOS 26)'
+      : 'this browser has no WebGPU (Chrome or Edge 113+ have it; on Linux, Chrome 144+ or chrome://flags/#enable-unsafe-webgpu)';
+    return null;
+  }
+  for (const opts of [{ powerPreference: 'high-performance' }, {}, { featureLevel: 'compatibility' }]) {
+    const a = await navigator.gpu.requestAdapter(opts).catch(() => null);
+    if (a) return a;
+  }
+  why = 'the browser offers WebGPU but no graphics card for it: hardware acceleration may be off (Settings > System), or the card is on its blocklist (see chrome://gpu)';
+  return null;
+}
+export const gpuWhy = () => why;
 function runtime() {
   ortP ??= (async () => {
-    gpu = !!(await navigator.gpu?.requestAdapter().catch(() => null));
+    const adapter = await gpuAdapter();
+    gpu = !!adapter;
     const ort = await import(ORT + 'ort.all.min.mjs');
+    if (adapter) ort.env.webgpu.adapter = adapter;
     ort.env.wasm.wasmPaths = ORT;
     ort.env.wasm.numThreads = globalThis.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
     if (!gpu) ort.env.wasm.proxy = true;            // on the processor: in a worker, so the page stays usable
@@ -67,7 +86,14 @@ function session(name, progress) {
     const [ort, bytes] = await Promise.all([runtime(), modelBytes(name, progress)]);
     progress?.('Starting the model…');
     let s;
-    if (gpu) s = await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu', 'wasm'] }).catch(() => null);
+    if (gpu) {
+      s = await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu', 'wasm'] }).catch((e) => {
+        console.warn(`The ${name} model could not start on the graphics card:`, e);
+        why = `the model could not start on the graphics card (${String(e?.message || e).slice(0, 120)})`;
+        return null;
+      });
+      if (!s && name === 'denoise') gpu = false;
+    }
     s ??= await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] });
     return { ort, s };
   })();
