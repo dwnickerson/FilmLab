@@ -8,7 +8,7 @@
 // WebGPU, otherwise on the processor in a worker. The models download the first time (about 28
 // and 54 MB) and the browser keeps them. The photo itself never leaves the device.
 import { halfToFloat, toHalf } from './half.js';
-export { lensBlur, depthAt, autoFocus, blurRadius } from './lensblur.js';
+export { lensBlur, depthAt, autoFocus, blurRadius, focusView } from './lensblur.js';
 
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const MODELS = {

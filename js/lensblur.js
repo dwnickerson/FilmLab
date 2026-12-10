@@ -20,6 +20,39 @@ export function autoFocus(depth) {
   v.sort((a, b) => a - b);
   return v[Math.floor(v.length * 0.85)] ?? 0.5;
 }
+// how blurred a depth gets, 0 (inside the sharp zone) .. 1 (the most, at the far or near end)
+export function blurShare(lb, d) {
+  const hr = (lb.range ?? 0.15) / 2, f = lb.focus ?? 0.5;
+  const e = Math.abs(d - f) - hr;
+  if (e <= 0) return 0;
+  return Math.min(1, e / Math.max(0.05, (d < f ? f : 1 - f) - hr));
+}
+
+// "Show focus": the picture greyed and darkened, with what stays sharp washed green and its
+// edges (where a camera's focus peaking would light up) bright green. src: the unblurred picture.
+export function focusView(src, W, H, depth, lb) {
+  const h2f = halfToFloat(), out = new Uint16Array(W * H * 4);
+  const lum = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) lum[i] = Math.sqrt(Math.max(0, 0.2126 * h2f[src[i * 4]] + 0.7152 * h2f[src[i * 4 + 1]] + 0.0722 * h2f[src[i * 4 + 2]]));
+  const one = toHalf(1), green = [toHalf(0.05), toHalf(0.9), toHalf(0.1)];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, p = i * 4;
+    const sharp = 1 - blurShare(lb, depthAt(depth, (x + 0.5) / W, (y + 0.5) / H));
+    const l = lum[i] * lum[i];
+    const gx = lum[y * W + Math.min(W - 1, x + 1)] - lum[y * W + Math.max(0, x - 1)];
+    const gy = lum[Math.min(H - 1, y + 1) * W + x] - lum[Math.max(0, y - 1) * W + x];
+    const edge = sharp > 0.95 && Math.hypot(gx, gy) > 0.14;
+    if (edge) { out[p] = green[0]; out[p + 1] = green[1]; out[p + 2] = green[2]; }
+    else {
+      // grey, darker the more it is blurred; the sharp zone tinted green (a tint, not added light)
+      const g = l * (0.25 + 0.55 * sharp), t = 0.45 * sharp;
+      out[p] = toHalf(g * (1 - t)); out[p + 1] = toHalf(g * (1 + 0.6 * t)); out[p + 2] = toHalf(g * (1 - t));
+    }
+    out[p + 3] = one;
+  }
+  return out;
+}
+
 function boxes(sigma) {             // widths of 3 boxes that add up to a Gaussian (Kovesi)
   const wl = Math.floor(Math.sqrt(4 * sigma * sigma + 1)) | 1, wu = wl + 2;
   const m = Math.round((12 * sigma * sigma - 3 * wl * wl - 12 * wl - 9) / (-4 * wl - 4));
@@ -65,14 +98,7 @@ export function lensBlur(half, W, H, depth, lb) {
       D[y * W + x] = a * (1 - ty) + b * ty;
     }
   }
-  const hr = (lb.range ?? 0.15) / 2, f = lb.focus ?? 0.5;
-  // blur radius for a depth: none inside the sharp zone, growing to maxR at the far (or near) end
-  const coc = (d) => {
-    const e = Math.abs(d - f) - hr;
-    if (e <= 0) return 0;
-    const span = Math.max(0.05, (d < f ? f : 1 - f) - hr);
-    return maxR * Math.min(1, e / span);
-  };
+  const coc = (d) => maxR * blurShare(lb, d);
   const R = new Float32Array(N), G = new Float32Array(N), B = new Float32Array(N);
   for (let i = 0; i < N; i++) { R[i] = h2f[half[i * 4]]; G[i] = h2f[half[i * 4 + 1]]; B[i] = h2f[half[i * 4 + 2]]; }
   const oR = new Float32Array(N), oG = new Float32Array(N), oB = new Float32Array(N), cov = new Float32Array(N);

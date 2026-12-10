@@ -1440,6 +1440,7 @@ async function select(item) {
   if (token !== selecting) return;
   busy(null);
   if (cur && cur !== item) cur.full = null;
+  if (cur !== item && focusOn) { focusOn = false; $('#showfocus').classList.remove('on'); $('#showfocus').setAttribute('aria-pressed', 'false'); }
   cur = item;
   rememberLibrary();          // again, now that this is the photo to come back to
   R.setImage(item.img);
@@ -1538,7 +1539,8 @@ function depthFor(item, img, progress) {
 // ---- Lens blur (Detail tab)
 const LENS_SLIDERS = [
   { key: 'amount', label: 'Blur amount', min: 0.05, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
-  { key: 'range', label: 'Focus range (how deep the sharp part is)', min: 0, max: 0.6, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
+  { key: 'focus', label: 'Focus distance (far – near)', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
+  { key: 'range', label: 'Sharp zone depth (how much stays sharp)', min: 0, max: 0.6, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
 ];
 const lensEls = LENS_SLIDERS.map((d) => {
   const el = document.createElement('div');
@@ -1546,7 +1548,10 @@ const lensEls = LENS_SLIDERS.map((d) => {
   el.innerHTML = `<label for="lb-${d.key}">${d.label}</label><output></output><input type="range" id="lb-${d.key}" min="${d.min}" max="${d.max}" step="${d.step}">`;
   const input = el.querySelector('input');
   // the blur runs on the processor: only when the slider is let go
-  input.addEventListener('input', () => { el.querySelector('output').textContent = d.fmt(parseFloat(input.value)); });
+  input.addEventListener('input', () => {
+    el.querySelector('output').textContent = d.fmt(parseFloat(input.value));
+    if (focusOn) showFocus({ ...st().lensBlur, [d.key]: parseFloat(input.value) });    // the sharp zone follows the slider live
+  });
   input.addEventListener('change', () => set({ lensBlur: { ...st().lensBlur, [d.key]: parseFloat(input.value) } }));
   $('#lensSliders').append(el);
   return { d, el, input, out: el.querySelector('output') };
@@ -1555,6 +1560,9 @@ function syncLens() {
   const lb = st()?.lensBlur;
   $('#lensblur').checked = !!lb?.amount;
   $('#lensedit').hidden = !lb?.amount;
+  $('#lensintro').hidden = !!lb?.amount;
+  if (!lb?.amount && focusOn) setFocusView(false);
+  else if (focusOn) showFocus(lb);
   for (const { d, input, out } of lensEls) {
     const v = lb?.[d.key] ?? (d.key === 'range' ? 0.15 : 0.5);
     if (document.activeElement !== input) input.value = v;
@@ -1578,23 +1586,26 @@ async function pickFocus(x, y) {
   const depth = await depthFor(item, item.img);
   if (item === cur) set({ lensBlur: { ...st().lensBlur, focus: ai.depthAt(depth, px / item.img.width, py / item.img.height) } });
 }
-// hold Show depth: the depth map in place of the photo
-{
-  const b = $('#showdepth');
-  const show = async (on) => {
-    if (!cur?.img) return;
-    if (!on) { restoreCur(); return; }
-    const d = await depthFor(cur, cur.img), img = cur.img, half = new Uint16Array(img.width * img.height * 4);
-    for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
-      const v = toHalf(Math.pow(ai.depthAt(d, (x + 0.5) / img.width, (y + 0.5) / img.height), 2.2) * 0.6), p = (y * img.width + x) * 4;
-      half[p] = half[p + 1] = half[p + 2] = v; half[p + 3] = toHalf(1);
-    }
-    R.setImage({ ...img, half, baseEV: 0 }); R.fullOf = null;
-    requestRender();
-  };
-  b.addEventListener('pointerdown', () => show(true));
-  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => show(false));
+// Show focus: in place of the photo, what stays sharp (focusView in lensblur.js). Stays on until
+// tapped again, another photo is picked or lens blur is turned off; follows the sliders live.
+let focusOn = false, focusJob = 0;
+async function showFocus(lb) {
+  const item = cur, job = ++focusJob;
+  if (!item?.img || !lb?.amount) return;
+  const d = await depthFor(item, item.img);
+  if (job !== focusJob || !focusOn || item !== cur) return;
+  const img = item.img, src = img.base || img.half;
+  R.setImage({ ...img, half: ai.focusView(src, img.width, img.height, d, lb), baseEV: 0, raw: false }); R.fullOf = null;
+  requestRender();
 }
+function setFocusView(on) {
+  focusOn = on;
+  $('#showfocus').classList.toggle('on', on);
+  $('#showfocus').setAttribute('aria-pressed', String(on));
+  if (on) showFocus(st().lensBlur);
+  else { focusJob++; if (cur?.img) restoreCur(); }
+}
+$('#showfocus').onclick = () => setFocusView(!focusOn);
 
 // ---- + Object: tap a thing, SAM finds it (segment.js)
 $('#addobject').onclick = () => startPick('object', '#addobject', 'Tap the thing to select.');
@@ -2466,7 +2477,9 @@ async function forgetCopy(item) {
 
 // ------------------------------------------------------------------ viewer: crop without border, compare
 // while cropping, the border is left off so the whole picture shows round the frame
-const viewSt = () => (cropMode() ? { ...st(), noBorder: true } : st());   // borders hide while cropping
+const viewSt = () => (focusOn ? FOCUS_ST() : cropMode() ? { ...st(), noBorder: true } : st());
+// Show focus is drawn without the edit's colour and light, only its geometry (crop, turn)
+const FOCUS_ST = () => { const s = st(); return { ...DEFAULTS, rotate: s.rotate, flip: s.flip, straighten: s.straighten, aspect: s.aspect, crop: s.crop, cropX: s.cropX, cropY: s.cropY, vertical: s.vertical, horizontal: s.horizontal, lensAuto: s.lensAuto, distortion: s.distortion }; };   // borders hide while cropping
 
 let compare = false, splitAt = 0.5;
 const splitEl = $('#splitline');

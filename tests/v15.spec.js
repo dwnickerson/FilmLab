@@ -5,7 +5,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
-const { fresh, openPhoto } = require('./helpers');
+const { fresh, openPhoto, canvasFingerprint, diff } = require('./helpers');
 
 test('lens blur: far things blur, the focus stays sharp, nothing smears across its edge', async ({ page }) => {
   await page.goto('index.html');
@@ -114,6 +114,16 @@ test.describe('models from the internet', () => {
     await idle(page);
     await expect(page.locator('#lensedit')).toBeVisible();
     await expect(page.locator('#lensblur')).toBeChecked();
+    // Show focus: the view changes (green for the sharp zone) and follows the focus slider live
+    const before = await canvasFingerprint(page);
+    await page.click('#showfocus');
+    await expect(page.locator('#showfocus')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => diff(before, await canvasFingerprint(page))).toBeGreaterThan(5);
+    const shown = await canvasFingerprint(page);
+    await page.$eval('#lb-focus', (e) => { e.value = e.value > 0.5 ? '0.05' : '0.95'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+    await expect.poll(async () => diff(shown, await canvasFingerprint(page))).toBeGreaterThan(1);
+    await page.click('#showfocus');
+    await expect.poll(async () => diff(before, await canvasFingerprint(page))).toBeLessThan(2);
     expect(errors).toEqual([]);
   });
 });
