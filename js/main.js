@@ -98,9 +98,25 @@ for (const [group, list] of Object.entries(SLIDERS)) {
     const reset = () => { set({ [d.key]: DEFAULTS[d.key] }); };
     input.addEventListener('dblclick', reset);
     el.querySelector('label').addEventListener('dblclick', reset);
+    const rb = document.createElement('button');
+    rb.type = 'button'; rb.className = 'sreset'; rb.textContent = '↺';
+    rb.title = `Reset ${d.label.replace(/ \(.*\)$/, '')}`; rb.setAttribute('aria-label', rb.title);
+    rb.onclick = reset;
+    out.before(rb);
     box.append(el);
-    sliderEls[d.key] = { el, input, out, d };
+    sliderEls[d.key] = { el, input, out, d, group };
   }
+}
+// a Reset for each group of sliders, shown once one of them is changed
+const GROUP_NAMES = { film: 'film sliders', light: 'Light', color: 'Color', detail: 'Detail', lens: 'Lens', vignette: 'Vignette', crop: 'perspective' };
+const groupResets = {};
+for (const group of Object.keys(SLIDERS)) {
+  const keys = SLIDERS[group].map((d) => d.key).filter((k) => !['cropX', 'cropY'].includes(k));
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn small groupreset'; b.textContent = `Reset ${GROUP_NAMES[group]}`; b.hidden = true;
+  b.onclick = () => set(Object.fromEntries(keys.map((k) => [k, DEFAULTS[k]])));
+  document.querySelector(`.sliders[data-group="${group}"]`).append(b);
+  groupResets[group] = { b, keys };
 }
 
 const KINDS = [['all', 'All'], ['fav', '★ Favorites'], ['neg', 'Color negative'], ['slide', 'Slide'], ['bw', 'Black & white'], ['instant', 'Instant'], ['xpro', 'Cross-process'], ['cine', 'Cinema'], ['print', 'Darkroom'], ['ir', 'Infrared'], ['mine', 'Mine']];
@@ -299,8 +315,20 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
   if (b.dataset.tab === 'film') queueFilmThumbs();
+  if (b.parentElement.scrollWidth > b.parentElement.clientWidth) b.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
   requestRender();
 });
+// phones: the tab row scrolls sideways; fade the side that has more
+{
+  const tabs = $('#panel > .tabs');
+  const edge = () => {
+    const over = tabs.scrollWidth - tabs.clientWidth;
+    tabs.classList.toggle('more-l', over > 1 && tabs.scrollLeft > 1);
+    tabs.classList.toggle('more-r', over > 1 && tabs.scrollLeft < over - 1);
+  };
+  tabs.addEventListener('scroll', edge, { passive: true });
+  new ResizeObserver(edge).observe(tabs);
+}
 
 // ------------------------------------------------------------------ state
 {
@@ -382,6 +410,7 @@ function stepName(a, b) {
   if (!keys.length) return 'No change';
   if (keys.includes('auto')) return b.auto ? 'Auto' : 'Auto off';
   if (keys.includes('film')) return b.film ? `Film: ${R.filmByKey?.[b.film]?.name || b.film}` : 'No film';
+  if (keys.length === 1 && keys[0] === 'masks') return maskStep(a.masks || [], b.masks || []);
   const named = (k) => {
     for (const list of Object.values(SLIDERS)) {
       const d = list.find((x) => x.key === k);
@@ -390,6 +419,21 @@ function stepName(a, b) {
     return STEP_NAMES[k] || k;
   };
   return keys.length > 2 ? `${named(keys[0])} and ${keys.length - 1} more` : keys.map(named).join(', ');
+}
+function maskStep(a, b) {
+  if (b.length > a.length) return `Add ${maskTitle(b[b.length - 1], b.length - 1)}`;
+  if (b.length < a.length) { const i = a.findIndex((m, j) => JSON.stringify(m) !== JSON.stringify(b[j])); return `Delete ${maskTitle(a[i], i)}`; }
+  const i = b.findIndex((m, j) => JSON.stringify(m) !== JSON.stringify(a[j]));
+  if (i < 0) return 'Masks';
+  const m0 = a[i], m1 = b[i];
+  const ch = Object.keys({ ...m0, ...m1 }).filter((k) => JSON.stringify(m0[k]) !== JSON.stringify(m1[k]));
+  const what = ch.map((k) => {
+    const d = MASK_SLIDERS.find((x) => x.key === k);
+    if (d) return `${d.label.replace(/ \(.*\)$/, '')} ${typeof m1[k] === 'number' ? d.fmt(m1[k]) : ''}`.trim();
+    return { invert: m1.invert ? 'inverted' : 'not inverted', strokes: 'painted', a: 'moved', hue: m1.hue >= 0 ? 'color picked' : 'any color' }[k] || k;
+  });
+  const uniq = [...new Set(what)];
+  return `${maskTitle(m1, i)}: ${uniq.length > 2 ? `${uniq[0]} and ${uniq.length - 1} more` : uniq.join(', ')}`;
 }
 function syncHistory() {
   const box = $('#histlist');
@@ -465,6 +509,7 @@ function syncUi() {
     out.textContent = d.fmt(v);
     el.classList.toggle('changed', v !== DEFAULTS[d.key]);
   }
+  for (const { b, keys } of Object.values(groupResets)) b.hidden = !keys.some((k) => (s[k] ?? DEFAULTS[k]) !== DEFAULTS[k]);
   syncKelvin(s);
   $('#fullpic').hidden = !s.crop && !(s.aspect && s.aspect !== 'original');
   sliderEls.cropX.el.hidden = sliderEls.cropY.el.hidden = true;   // older edits only: the frame is dragged now
@@ -822,6 +867,7 @@ function restoreCur() {
 // on the picture when you crop or rotate. a: graduated [x0, y0, x1, y1] (full effect at
 // the first point, none past the second); radial [cx, cy, rx, ry].
 let activeMask = -1;
+const maskTitle = (m, i) => `${m.label || { grad: 'Linear gradient', radial: 'Radial gradient', brush: 'Brush' }[m.type] || 'Mask'} ${i + 1}`;
 const MASK_SLIDERS = [
   { key: 'exposure', label: 'Exposure', min: -3, max: 3, step: 0.05, fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV` },
   { key: 'contrast', label: 'Contrast', min: -1, max: 1, step: 0.01, fmt: pct },
@@ -942,7 +988,7 @@ function syncMasks() {
   list.textContent = '';
   masks.forEach((m, i) => {
     const b = document.createElement('button');
-    b.textContent = `${m.label || { grad: 'Linear gradient', radial: 'Radial gradient', brush: 'Brush' }[m.type]} ${i + 1}`;
+    b.textContent = maskTitle(m, i);
     b.className = i === activeMask ? 'on' : '';
     b.onclick = () => { activeMask = i; syncUi(); requestRender(); };
     list.append(b);
@@ -1414,7 +1460,9 @@ function updateSelection() {
   const n = items.filter((i) => i.selected).length, shownN = items.filter((i) => !i.el.hidden).length;
   $('#selcount').textContent = `${shownN < items.length ? `${shownN} of ` : ''}${items.length} photo${items.length === 1 ? '' : 's'}${n ? `, ${n} selected` : ''}`;
   $('#selall').checked = n > 0 && n === shownN;
-  for (const b of ['#autosel', '#pastesel', '#exportsel', '#removesel']) $(b).disabled = !n || (b === '#pastesel' && !clip);
+  for (const b of ['#autosel', '#pastesel', '#exportsel', '#removesel']) $(b).hidden = !n;
+  $('#pastesel').disabled = !clip;
+  $('#selhint').hidden = n > 0 || items.length < 2;
   $('#kwsel').disabled = !items.some((i) => i.selected && i !== cur);
 }
 
@@ -1698,8 +1746,7 @@ let removeR = REMOVE_R;
 $('#removemode').onclick = () => {
   removeMode = !removeMode;
   if (removeMode && spotMode) $('#spotmode').click();
-  $('#removemode').classList.toggle('on', removeMode);
-  $('#removemode').textContent = removeMode ? 'Done removing' : 'Remove objects';
+  syncRetouch();
   if (removeMode) { activeMask = -1; syncMasks(); }
   syncRemove(); drawMaskOverlay(); requestRender();
 };
@@ -2524,12 +2571,18 @@ splitEl.addEventListener('pointerdown', (e) => {
 // Spots live in corrected-image coordinates, like the filters. Each one covers a
 // circle (x, y, r) with the same circle moved to (sx, sy), brightness matched.
 let spotMode = false, activeSpot = -1, spotDrag = null;
+// Retouch is one choice: Off, Spots or Objects
+function syncRetouch() {
+  for (const [id, on] of [['#retouchoff', !spotMode && !removeMode], ['#spotmode', spotMode], ['#removemode', removeMode]]) {
+    $(id).classList.toggle('on', on); $(id).setAttribute('aria-checked', String(on));
+  }
+}
+$('#retouchoff').onclick = () => { if (spotMode) $('#spotmode').click(); if (removeMode) $('#removemode').click(); };
 const SPOT_R = 0.02;
 $('#spotmode').onclick = () => {
   spotMode = !spotMode;
   if (spotMode && removeMode) $('#removemode').click();
-  $('#spotmode').classList.toggle('on', spotMode);
-  $('#spotmode').textContent = spotMode ? 'Done with spots' : 'Remove spots';
+  syncRetouch();
   if (spotMode) { activeMask = -1; syncMasks(); toast('Tap each spot to remove it.'); }
   syncSpots(); drawMaskOverlay(); requestRender();
 };
