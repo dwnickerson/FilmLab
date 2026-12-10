@@ -4,11 +4,12 @@ import { lensProfile, NO_LENS } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
 import { kelvinOf, setKelvin, slidersFor } from './kelvin.js';
 import { geometry, outputSize, ASPECTS, BORDERS, apply, invert } from './geometry.js';
-import { loadEdit, saveEdit, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, dumpAll, restoreAll } from './store.js';
+import { loadEdit, saveEdit, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, dumpAll, restoreAll, loadCached, saveCached } from './store.js';
 import { readLutFile } from './customlut.js';
 import { exportItems, download, DEFAULT_PATTERN } from './export.js';
 import * as session from './session.js';
 import * as ai from './ai.js';
+import { lensBlurGL, glAvailable, MAX_PX as GL_MAX_PX } from './lensblurgl.js';
 import { toHalf, halfToFloat } from './decode.js';
 
 const $ = (s) => document.querySelector(s);
@@ -384,9 +385,28 @@ function persist(item) {
   clearTimeout(saveTimers.get(item));
   saveTimers.set(item, setTimeout(() => {
     saveEdit(item.key, item.settings);
+    saveHistory(item);
     item.el.querySelector('.edited').hidden = !isEdited(item.settings);
     refreshStripThumb(item);
   }, 500));
+}
+// History is kept too (the last HIST_KEEP steps each way), so Undo and the History list carry
+// on after a reload. A very long list (big brush or remove-object strokes) keeps fewer steps.
+const HIST_KEEP = 50;
+function saveHistory(item) {
+  let n = HIST_KEEP, v;
+  do {
+    v = { history: item.history.slice(-n), future: item.future.slice(-n) };
+    n = Math.floor(n / 2);
+  } while (n >= 2 && JSON.stringify(v).length > 4e6);
+  saveCached('hist', item.key, v);
+}
+async function loadHistory(item) {
+  const v = (await loadCached('hist', item.key))?.value;
+  const full = (e) => ({ ...DEFAULTS, ...e });
+  if (!v?.history?.length || JSON.stringify(full(v.history[v.history.length - 1])) !== JSON.stringify(item.settings)) return;
+  item.history = v.history.map(full);
+  item.future = (v.future || []).map(full);
 }
 const isEdited = (s) => Object.keys(DEFAULTS).some((k) => k !== 'lensAuto' && k !== 'auto' && JSON.stringify(s[k] ?? DEFAULTS[k]) !== JSON.stringify(DEFAULTS[k]));
 
@@ -568,6 +588,7 @@ function syncUi() {
   $('#auto').classList.toggle('on', !!s.auto);
   $('#auto').setAttribute('aria-pressed', String(!!s.auto));
   $('#auto').textContent = s.auto ? 'Auto ✓' : 'Auto';
+  syncAutoNote(s);
   $('#paste').disabled = !clip;
   $('#pastesel').disabled = !clip;
   syncSnaps();
@@ -883,7 +904,7 @@ async function redecode(item) {
     const img = item.alt;
     item.alt = old; item.img = img; item.full = null;
     if (needsFix(item)) refix(item);
-    if (item === cur) { restoreCur(); queueFilmThumbs(); refreshStripThumb(item); }
+    if (item === cur) { restoreCur(); queueFilmThumbs(); refreshStripThumb(item); syncAutoNote(item.settings); }
     return;
   }
   busy(want ? 'Rebuilding blown highlights…' : 'Decoding…');
@@ -895,7 +916,7 @@ async function redecode(item) {
     if (item.decodeTok !== tok) return;
     if (!!old.recover !== want) item.alt = old;
     item.img = fixed; item.full = null;
-    if (item === cur) { restoreCur(); queueFilmThumbs(); refreshStripThumb(item); }
+    if (item === cur) { restoreCur(); queueFilmThumbs(); refreshStripThumb(item); syncAutoNote(item.settings); }
   } catch (e) { toast(e.message); } finally { if (item.decodeTok === tok) busy(null); }
 }
 
@@ -1238,7 +1259,7 @@ async function refreshStripThumb(item) {
 
 // ------------------------------------------------------------------ library
 let nextId = 1;
-const busy = (text) => { $('#busy').hidden = !text; $('#busytext').textContent = text || ''; };
+const busy = (text) => { $('#busy').hidden = !text; $('#busytext').textContent = text || ''; if (!text) $('#busycancel').hidden = true; };
 const toast = (text, ms = 3500) => { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); };
 
 // files from a folder: in folder order (IMG_2 before IMG_10), hidden files such as macOS's ._ copies left out
@@ -1281,6 +1302,7 @@ async function openFiles(list, { folder = false, restore = null } = {}) {
     if (saved) item.settings = { ...DEFAULTS, ...saved };
     item.rate = await loadRating(key);
     item.history.push({ ...item.settings });
+    await loadHistory(item);
     addThumb(item);
     items.push(item);
     fresh.push(item);
@@ -1603,9 +1625,10 @@ async function withFixes(item, img, progress) {
   if (s.lensBlur?.amount > 0) {
     const depth = await depthFor(item, img, progress);
     if (img.fixTok !== tok) return img;
+    img.preBlur = half; item.depth = depth;       // for the sliders' live preview
     progress?.(0, 0, 'Lens blur…');
     await new Promise((r) => setTimeout(r, 0));       // let the message show
-    half = await blurOffThread(half, img.width, img.height, depth, s.lensBlur);
+    half = lensBlurGL(half, img.width, img.height, depth, s.lensBlur) || await blurOffThread(half, img.width, img.height, depth, s.lensBlur);
   }
   if (img.fixTok !== tok) return img;        // a newer change took over
   img.half = half; img.fixSig = sig;
@@ -1635,14 +1658,25 @@ const depths = new Map();
 function depthFor(item, img, progress) {
   const k = `${item.key}|${!!item.settings.recover}`;
   if (!depths.has(k)) {
-    const p = import('./segment.js').then(({ depthOf }) => depthOf({ ...img, half: img.base || img.half }, item.settings.negative,
-      (f) => progress?.(0, 0, f < 1 ? `Loading the depth model (it downloads the first time only)… ${Math.round(f * 100)}%` : 'Finding what is near and far…')));
+    // kept in the browser too, so a photo opened again next time skips the model
+    const p = loadCached('depth', k).then((c) => {
+      const v = c?.value;
+      if (v?.q && v.q.length === v.w * v.h) return { w: v.w, h: v.h, data: Float32Array.from(v.q, (x) => x / 65535) };
+      return computeDepth(item, img, progress).then((d) => {
+        saveCached('depth', k, { w: d.w, h: d.h, q: Uint16Array.from(d.data, (x) => Math.round(Math.min(1, Math.max(0, x)) * 65535)) });
+        return d;
+      });
+    });
     p.catch(() => depths.delete(k));
     depths.set(k, p);
     while (depths.size > 8) depths.delete(depths.keys().next().value);
   }
   progress?.(0, 0, 'Finding what is near and far…');
   return depths.get(k);
+}
+function computeDepth(item, img, progress) {
+  return import('./segment.js').then(({ depthOf }) => depthOf({ ...img, half: img.base || img.half }, item.settings.negative,
+    (f) => progress?.(0, 0, f < 1 ? `Loading the depth model (it downloads the first time only)… ${Math.round(f * 100)}%` : 'Finding what is near and far…')));
 }
 
 // ---- Lens blur (Detail tab)
@@ -1659,12 +1693,31 @@ const lensEls = LENS_SLIDERS.map((d) => {
   // the blur runs on the processor: only when the slider is let go
   input.addEventListener('input', () => {
     el.querySelector('output').textContent = d.fmt(parseFloat(input.value));
-    if (focusOn) showFocus({ ...st().lensBlur, [d.key]: parseFloat(input.value) });    // the sharp zone follows the slider live
+    const lb = { ...st().lensBlur, [d.key]: parseFloat(input.value) };
+    if (focusOn) showFocus(lb);    // the sharp zone follows the slider live
+    else liveBlur(lb);             // with a graphics card, the blur too
   });
   input.addEventListener('change', () => set({ lensBlur: { ...st().lensBlur, [d.key]: parseFloat(input.value) } }));
   $('#lensSliders').append(el);
   return { d, el, input, out: el.querySelector('output') };
 });
+// the blur while a slider moves (graphics card only; on the processor it waits for the slider to be let go)
+let liveLb = null;
+function liveBlur(lb) {
+  const item = cur, img = item?.img;
+  if (!img?.preBlur || item.depth == null || !glAvailable() || img.width * img.height > GL_MAX_PX) return;
+  const first = !liveLb;
+  liveLb = lb;
+  if (!first) return;
+  requestAnimationFrame(() => {
+    const l = liveLb; liveLb = null;
+    if (item !== cur || item.img !== img || !img.preBlur) return;
+    const half = lensBlurGL(img.preBlur, img.width, img.height, item.depth, l);
+    if (!half) return;
+    R.setImage({ ...img, half }); R.fullOf = null;
+    requestRender();
+  });
+}
 function syncLens() {
   const lb = st()?.lensBlur;
   $('#lensblur').checked = !!lb?.amount;
@@ -1761,12 +1814,39 @@ async function removeObject(x, y) {
 }
 
 // the preview's progress: in the busy box, with a guess at the time on the processor
+// Cancel (in the busy box) stops it: the denoise between two tiles; Lens blur's result is dropped.
+let fixJob = null;          // { item, cancelled }
 function previewProgress(item) {
+  const job = fixJob?.item === item ? fixJob : null;
   return (done, total, text) => {
+    if (job?.cancelled) throw Object.assign(new Error('Stopped'), { cancelled: true });
+    if (job) $('#busycancel').hidden = false;
     if (text) { busy(text); return; }
     const left = total - done, slow = !ai.onGpu();
     busy(`AI denoise, ${item.file.name}: ${done} of ${total}${slow && left ? ` (on the processor: about ${Math.ceil(left * 20 / 60)} min left)` : ''}…`);
   };
+}
+$('#busycancel').onclick = () => {
+  const job = fixJob;
+  busy(null);
+  if (!job) return;
+  job.cancelled = true; fixJob = null;
+  const item = job.item, s = item.settings;
+  const what = s.aiDenoise > 0 && !item.img?.den ? 'aiDenoise' : s.lensBlur?.amount > 0 ? 'lensBlur' : null;
+  if (what && item === cur) {
+    set(what === 'aiDenoise' ? { aiDenoise: 0 } : { lensBlur: null });
+    toast(`Stopped. ${what === 'aiDenoise' ? 'AI denoise' : 'Lens blur'} is off for this photo (Undo turns it back on).`, 6000);
+  }
+};
+// a long job finished: say so, and if this tab is in the background, mark its title
+// (and show a system notification, if the browser already allows them; we never ask)
+function doneNotice(text) {
+  toast(text, 6000);
+  if (!document.hidden) return;
+  const title = document.title;
+  document.title = '✓ ' + title;
+  document.addEventListener('visibilitychange', () => { document.title = title; }, { once: true });
+  try { if (window.Notification?.permission === 'granted') new Notification('Filmlab', { body: text, icon: 'icons/icon-192.png' }); } catch { /* not here */ }
 }
 let refixT = 0;
 function refix(item) {
@@ -1777,14 +1857,16 @@ function refix(item) {
     if (!img) return;
     const slow = item.settings.aiDenoise > 0 && !img.den;
     if (slow) busy('Starting AI denoise…');
+    const job = fixJob = { item, cancelled: false, t0: Date.now(), what: slow ? 'AI denoise' : item.settings.lensBlur?.amount > 0 ? 'Lens blur' : '' };
     try {
       await withFixes(item, img, previewProgress(item));
       // the full size: fixed again when it is needed (zooming in), as a denoise there can be slow
       if (item.full && item.full.fixSig !== fixSig(item.settings)) item.full = null;
       if (item === cur && item.img === img) { restoreCur(); queueFilmThumbs(); refreshStripThumb(item); }
+      if (!job.cancelled && job.what && Date.now() - job.t0 > 15000) doneNotice(`${job.what} done: ${item.file.name}`);
     } catch (e) {
-      toast('AI: ' + e.message, 8000);
-    } finally { busy(null); }
+      if (!e.cancelled) toast('AI: ' + e.message, 8000);
+    } finally { if (fixJob === job) { fixJob = null; busy(null); } }
   }, 120);
 }
 
@@ -1942,6 +2024,20 @@ function autoOff(s) {
   if (!s.auto) return patch;
   for (const [k, v] of Object.entries(s.auto.before)) if (s[k] === s.auto.applied[k]) patch[k] = v;
   return patch;
+}
+// what Auto set, under the button, so a slow step (highlight recovery on a RAW) is expected
+function syncAutoNote(s) {
+  const note = $('#autonote'), a = s.auto?.applied;
+  note.hidden = !a;
+  if (!a) return;
+  const parts = [];
+  for (const [k, v] of Object.entries(a)) {
+    if (k === 'recover' || k === 'lensAuto' || v === DEFAULTS[k]) continue;
+    const d = Object.values(SLIDERS).flat().find((x) => x.key === k);
+    if (d) parts.push(`${d.label.replace(/ \(.*\)$/, '')} ${d.fmt(v)}`);
+  }
+  if (a.recover) parts.push('highlight recovery on' + (cur?.img && !cur.img.recover ? ' (rebuilding, a few seconds…)' : ''));
+  note.textContent = 'Auto set: ' + (parts.join(', ') || 'nothing needed changing') + '.';
 }
 $('#auto').onclick = () => {
   if (!cur?.img) return;
@@ -2556,6 +2652,7 @@ async function addCopy(base, n) {
   if (saved) item.settings = { ...DEFAULTS, ...saved };
   item.rate = await loadRating(key);
   item.history.push({ ...item.settings });
+  await loadHistory(item);
   addThumb(item);
   // keep copies next to their original in the strip
   const sibs = items.filter((i) => (i.baseKey || i.key) === base.key);

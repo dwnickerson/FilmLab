@@ -11,7 +11,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Your photos come back:** reload or reopen Filmlab and the library is as you left it, on the same photo. A folder opened in Chrome or Edge is remembered as the folder (the browser asks once more to read it); other photos, and all of them in Firefox and Safari, are copied into the browser's private storage (OPFS) on the device. ⚙ Settings turns it off.
 - **AI denoise** (Detail tab): NAFNet, the model darktable uses, run on the device with darktable's preparation (768 px tiles); a slider mixes it with the original. WebGPU when the browser has it, otherwise the processor. Results are kept, so each photo runs once.
 - **Remove objects** (Local tab): paint over something and MI-GAN fills it in, on the device. Works at any export size.
-- **Lens blur** (Detail tab): background (and foreground) blur by distance from an AI depth map (Depth Anything V2 Small), focus found by itself, tapped or set with a slider; **Show focus** marks the sharp zone in green with focus-peaking outlines and follows the sliders live; done in linear light in depth layers so edges stay clean.
+- **Lens blur** (Detail tab): background (and foreground) blur by distance from an AI depth map (Depth Anything V2 Small), focus found by itself, tapped or set with a slider; **Show focus** marks the sharp zone in green with focus-peaking outlines and follows the sliders live; done in linear light in depth layers so edges stay clean. The blur runs on the graphics card (WebGL 2) and follows the sliders live; without one it runs in a worker. The depth map is kept in the browser, so the photo opens quickly next time.
 - **+ Object** (Local tab): tap a thing and SlimSAM (Segment Anything) selects it as a mask; **Tap a thing to remove it** does the same for Remove objects.
 - **AI upscale** (Export): 2× or 4× with Real-ESRGAN (realesr-general-x4v3), on the device, up to 36 MP.
 - **Open a folder:** on a computer, **Open folder** (or drop a folder on the window) opens every photo in it and in the folders inside, in folder order.
@@ -37,7 +37,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Ratings and filter:** 1–5 stars or reject (✕) per photo, filter the library by rating. Keys: `0`–`5`, `X`, `←`/`→` for the next photo, `Z` zoom.
 - **Sort and search the library:** by capture time, name, rating or camera; a search box matches file name, camera, lens, film look, keywords and caption, with ranges (`iso>1600`, `iso:200-800`, `mm>70`, `f<2.8`, a year). Camera details are read from each file's header with exifr.
 - **Keywords and caption** per photo, kept with the edits, written into exported JPEGs as XMP (`dc:subject`, `dc:description`) and EXIF ImageDescription; keywords already in a file (XMP, IPTC) are picked up.
-- **History list:** every step of the edit since the photo was opened; tap one to go back (or forward) to it.
+- **History list:** the last 50 steps of the edit, kept after a reload; tap one to go back (or forward) to it, × deletes one step and keeps the later ones.
 - **Texture** (Light tab): medium-fine detail up or down (a band between sharpening and clarity), with a noise threshold.
 - **White balance in kelvin for RAWs:** the temperature reads and takes kelvin, worked out from the camera's as-shot multipliers and colour matrix (LibRaw) against the Planckian locus; Lightroom presets with a kelvin white balance apply to RAWs.
 - **Metadata:** exported JPEGs keep the camera, lens, exposure, date and GPS EXIF of the original.

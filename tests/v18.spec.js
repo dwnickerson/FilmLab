@@ -1,0 +1,83 @@
+// v1.8: Lens blur on the graphics card, history kept after a reload, Cancel for AI jobs, Auto's note.
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+const { fresh, openPhoto } = require('./helpers');
+
+const slide = async (page, id, v) => {
+  await page.fill(id, String(v));
+  await page.dispatchEvent(id, 'input'); await page.dispatchEvent(id, 'change');
+};
+
+test('lens blur on the graphics card gives the same picture as on the processor', async ({ page }) => {
+  await page.goto('index.html');
+  // the test browser draws in software, which the app would normally leave to the processor
+  await page.evaluate(() => localStorage.setItem('filmlab.glblur', '1'));
+  const r = await page.evaluate(async () => {
+    const { lensBlur } = await import('./js/lensblur.js');
+    const { lensBlurGL } = await import('./js/lensblurgl.js');
+    const { toHalf, halfToFloat } = await import('./js/half.js');
+    const W = 400, H = 300, half = new Uint16Array(W * H * 4), dd = new Float32Array(100 * 75);
+    for (let y = 0; y < 75; y++) for (let x = 0; x < 100; x++) dd[y * 100 + x] = x > 37 && x < 62 && y > 25 && y < 50 ? 0.9 : y / 74 * 0.6;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      half[i] = toHalf((x >> 3) & 1 ? 0.8 : 0.05); half[i + 1] = toHalf(x / W); half[i + 2] = toHalf(y / H); half[i + 3] = toHalf(1);
+    }
+    const depth = { data: dd, w: 100, h: 75 }, lb = { amount: 1, focus: 0.9, range: 0.1 };
+    const a = lensBlur(half, W, H, depth, lb), g = lensBlurGL(half, W, H, depth, lb);
+    if (!g) return null;
+    const f = halfToFloat();
+    let sum = 0, n = 0;
+    for (let i = 0; i < a.length; i++) if ((i & 3) !== 3) { sum += Math.abs(f[a[i]] - f[g[i]]); n++; }
+    return { mean: sum / n, blurred: Math.abs(f[g[(20 * W + 20) * 4]] - f[g[(20 * W + 28) * 4]]), sharp: Math.abs(f[g[(150 * W + 196) * 4]] - f[g[(150 * W + 204) * 4]]) };
+  });
+  expect(r).not.toBeNull();
+  expect(r.mean).toBeLessThan(0.01);
+  expect(r.blurred).toBeLessThan(0.4);     // stripes far away run together
+  expect(r.sharp).toBeGreaterThan(0.6);    // in focus they stay apart
+});
+
+test('history comes back after a reload; Auto says what it set', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  await expect(page.locator('#autonote')).toBeHidden();
+  await page.click('#auto');
+  await expect(page.locator('#autonote')).toBeVisible();
+  await expect(page.locator('#autonote')).toContainText(/^Auto set: .*Exposure/);
+  await page.click('.tabs button[data-tab=light]');
+  await slide(page, '#s-contrast', 0.3);
+  await page.waitForTimeout(1200);           // saved half a second after the last change
+  await page.reload();
+  await page.waitForFunction(() => document.querySelectorAll('#strip .thumb').length === 1 && !document.querySelector('#panel').classList.contains('disabled'), null, { timeout: 30_000 });
+  await page.click('.drawerbtn[data-drawer=histlist]');
+  const steps = await page.$$eval('#histlist li > button:first-child', (b) => b.map((x) => x.textContent));
+  expect(steps).toEqual(['Contrast +30', 'Auto', 'Opened']);
+  await page.click('#undo');
+  await expect(page.locator('#s-contrast')).not.toHaveValue('0.3');
+  expect(errors).toEqual([]);
+});
+
+const AI = process.env.FILMLAB_AI;
+test('Cancel stops AI denoise and turns it off', async ({ page }) => {
+  test.skip(!AI || !fs.existsSync(AI), 'set FILMLAB_AI to run the AI tests');
+  test.setTimeout(300_000);
+  const errors = await fresh(page);
+  await page.route('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/**', (r) => {
+    const f = path.join(AI, 'dist', path.basename(new URL(r.request().url()).pathname));
+    r.fulfill({ path: f, headers: { 'content-type': f.endsWith('.wasm') ? 'application/wasm' : 'text/javascript', 'access-control-allow-origin': '*' } });
+  });
+  await page.route('https://huggingface.co/**', (r) => r.fulfill({
+    path: path.join(AI, 'denoise-nafnet-compact.dtmodel'), headers: { 'access-control-allow-origin': '*', 'content-type': 'application/octet-stream' },
+  }));
+  await openPhoto(page);
+  await page.click('.tabs button[data-tab=detail]');
+  await slide(page, '#s-aiDenoise', 1);
+  await expect(page.locator('#busycancel')).toBeVisible({ timeout: 60_000 });
+  await page.click('#busycancel');
+  await expect(page.locator('#s-aiDenoise')).toHaveValue('0');
+  await expect(page.locator('#busy')).toBeHidden({ timeout: 60_000 });
+  // nothing comes back later: the stopped run does not show
+  await page.waitForTimeout(3000);
+  await expect(page.locator('#busy')).toBeHidden();
+  expect(errors).toEqual([]);
+});

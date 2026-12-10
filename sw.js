@@ -2,10 +2,10 @@
 // new version shows up whenever the server is reachable; the cache when it isn't.
 // Photos are never cached: they are read from your disk, not fetched. The AI models are kept
 // apart, in 'filmlab-models' (ai.js), so a new version does not download them again.
-const CACHE = 'filmlab-1.7.2';
+const CACHE = 'filmlab-1.8.0';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/themes.css',
-  'js/ai.js', 'js/auto.js', 'js/blurworker.js', 'js/contact.js', 'js/customlut.js', 'js/decode.js', 'js/exif.js', 'js/export.js', 'js/geometry.js', 'js/half.js', 'js/kelvin.js', 'js/lens.js', 'js/lensblur.js', 'js/lrpreset.js',
+  'js/ai.js', 'js/auto.js', 'js/blurworker.js', 'js/contact.js', 'js/customlut.js', 'js/decode.js', 'js/exif.js', 'js/export.js', 'js/geometry.js', 'js/half.js', 'js/kelvin.js', 'js/lens.js', 'js/lensblur.js', 'js/lensblurgl.js', 'js/lrpreset.js',
   'js/main.js', 'js/renderer.js', 'js/segment.js', 'js/session.js', 'js/shaders.js', 'js/store.js', 'js/tiff.js',
   'vendor/libraw/index.js', 'vendor/libraw/worker.js', 'vendor/libraw/libraw.js', 'vendor/libraw/libraw.wasm',
   'vendor/fflate/fflate.js', 'vendor/exifr/full.esm.mjs', 'vendor/utif/UTIF.js', 'vendor/utif/pako_inflate.min.js',

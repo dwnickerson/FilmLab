@@ -1,11 +1,11 @@
 // Edits are kept in this browser only (IndexedDB), keyed by file name, size and date.
 // The pictures themselves are never stored or sent anywhere.
-const DB = 'filmlab', STORE = 'edits', LUTS = 'luts', SESSION = 'session';
+const DB = 'filmlab', STORE = 'edits', LUTS = 'luts', SESSION = 'session', CACHE = 'cache';
 let dbp = null;
 const db = () => (dbp ??= new Promise((res, rej) => {
-  const r = indexedDB.open(DB, 3);
+  const r = indexedDB.open(DB, 4);
   r.onupgradeneeded = () => {
-    for (const name of [STORE, LUTS, SESSION]) if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name);
+    for (const name of [STORE, LUTS, SESSION, CACHE]) if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name);
   };
   r.onsuccess = () => res(r.result);
   r.onerror = () => rej(r.error);
@@ -45,6 +45,20 @@ export const saveRating = (key, r) => tx('readwrite', (s) => s.put(r, 'rating|' 
 // keywords and caption: { keywords: [..], caption } (null: none of our own yet, the file's are shown)
 export const loadTags = (key) => tx('readonly', (s) => s.get('tags|' + key));
 export const saveTags = (key, t) => tx('readwrite', (s) => s.put(t, 'tags|' + key));
+
+// Things worth keeping but cheap to lose (not in backups): depth maps for Lens blur, each photo's
+// history. Up to KEEP_CACHE of each kind; the ones used longest ago go first.
+const KEEP_CACHE = { depth: 30, hist: 200 };
+export const loadCached = (kind, key) => tx('readonly', (s) => s.get(`${kind}|${key}`), CACHE);
+export async function saveCached(kind, key, value) {
+  await tx('readwrite', (s) => s.put({ t: Date.now(), value }, `${kind}|${key}`), CACHE);
+  const order = JSON.parse(localStorage.getItem('filmlab.cache.' + kind) || '[]').filter((k) => k !== key);
+  order.push(key);
+  const gone = order.splice(0, Math.max(0, order.length - KEEP_CACHE[kind]));
+  try { localStorage.setItem('filmlab.cache.' + kind, JSON.stringify(order)); } catch { /* full */ }
+  if (gone.length) await tx('readwrite', (s) => { for (const k of gone) s.delete(`${kind}|${k}`); }, CACHE);
+}
+export const clearCache = () => tx('readwrite', (s) => s.clear(), CACHE);
 
 // Backup: everything this browser remembers (edits, ratings, your LUTs) as plain JSON.
 // Typed arrays (the LUT tables) are written as base64.
