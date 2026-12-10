@@ -35,6 +35,11 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Histogram** with clipping warning: the triangles light up when shadows or highlights clip; click the button (or press `J`) to paint clipped areas red and blue on the photo.
 - **Favourites and presets:** star a film look to put it under ★ Favorites. **+ Save as preset** keeps the current sliders as a one-click preset (right-click or long-press a preset to delete it).
 - **Ratings and filter:** 1–5 stars or reject (✕) per photo, filter the library by rating. Keys: `0`–`5`, `X`, `←`/`→` for the next photo, `Z` zoom.
+- **Sort and search the library:** by capture time, name, rating or camera; a search box matches file name, camera, lens, film look, keywords and caption, with ranges (`iso>1600`, `iso:200-800`, `mm>70`, `f<2.8`, a year). Camera details are read from each file's header with exifr.
+- **Keywords and caption** per photo, kept with the edits, written into exported JPEGs as XMP (`dc:subject`, `dc:description`) and EXIF ImageDescription; keywords already in a file (XMP, IPTC) are picked up.
+- **History list:** every step of the edit since the photo was opened; tap one to go back (or forward) to it.
+- **Texture** (Light tab): medium-fine detail up or down (a band between sharpening and clarity), with a noise threshold.
+- **White balance in kelvin for RAWs:** the temperature reads and takes kelvin, worked out from the camera's as-shot multipliers and colour matrix (LibRaw) against the Planckian locus; Lightroom presets with a kelvin white balance apply to RAWs.
 - **Metadata:** exported JPEGs keep the camera, lens, exposure, date and GPS EXIF of the original.
 - **Installable and offline:** in Chrome/Edge an **Install** button adds Filmlab as an app (opens photos with *Open with*). After the first visit it works without a network.
 - **Tone curve** (Light tab), **color mixer** with hue, saturation and luminance for 8 colors (Color tab, done in OKLab), and **Pick white**: tap something white or grey to remove a color cast.
@@ -46,7 +51,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Split toning** (older edits), **perspective correction** (vertical / horizontal), **spot removal** (tap a spot; a matching nearby patch covers it, brightness-matched), **borders** (Film tab: thin/wide white, black, instant, square).
 - **Compare**: a split view, original left and edit right, with a draggable line.
 - **Virtual copies**: several versions of one photo, each with its own edits.
-- **Export options**: any size, JPEG or 16-bit TIFF, output sharpening for screen or print, a file name pattern ({name} {film} {date} {n} {copy}).
+- **Export options**: any size; JPEG, **HDR JPEG** (Ultra HDR / ISO 21496-1 gain map: highlights up to 2 stops brighter on HDR screens, an ordinary JPEG elsewhere), **AVIF**, **WebP** or 16-bit TIFF; output sharpening for screen or print, a file name pattern ({name} {film} {date} {n} {copy}).
 - **TIFF color profiles**: matrix/curve ICC profiles (Adobe RGB, ProPhoto, Display P3…) are applied.
 - **Help:** the **?** button (or the `?` key) explains everything in the app.
 - Undo/redo. Hold **Before** (or `\`) to compare.
@@ -133,6 +138,10 @@ Very little here is new; the work is in putting existing open pieces together:
 | Film negative inversion | After darktable's [negadoctor](https://github.com/darktable-org/darktable/blob/master/src/iop/negadoctor.c) (density from the film base, per-layer range) | (method) |
 | Dehaze | Dark channel prior, He, Sun and Tang (CVPR 2009) | (method) |
 | Theme fonts (`fonts/`) | IBM Plex Sans and Mono, Archivo, Barlow, Sofia Sans, from [Fontsource](https://fontsource.org) | SIL Open Font License 1.1 |
+| Library camera details, keywords in files | [exifr](https://github.com/MikeKovarik/exifr) 7.1.3 (`vendor/exifr`) | MIT |
+| AVIF and WebP export | [jSquash](https://github.com/jamsinclair/jSquash) `@jsquash/avif` 2.1.1 (libavif) and `@jsquash/webp` 1.5.0 (libwebp), the single-threaded encoders (`vendor/jsquash`, see its README). WebP uses the browser's own encoder where it has one | Apache-2.0 |
+| HDR JPEG (gain map container) | [gainmap-js](https://github.com/MONOGRID/gainmap-js) 3.7.5 by MONOGRID, its JPEG/MPF/XMP assembler (`vendor/gainmap-js`); the gain map itself is rendered by Filmlab's shader | MIT |
+| Kelvin | Planckian locus: Kim et al., *Design of advanced color temperature control system for HDTV applications* (2002) cubic fit | (method) |
 | TIFF decoding | [UTIF2](https://github.com/photopea/UTIF.js) 4.1.0 with [pako](https://github.com/nodeca/pako) inflate (`vendor/utif`) | MIT |
 
 The film looks are *in the style of* each film, mostly made by eye; the spektrafilm ones are modelled from the makers' data sheets. None is a measurement of real film. Film names are descriptive only; this project is not affiliated with Kodak, Fujifilm, Ilford, Agfa, CineStill or others.
@@ -166,6 +175,10 @@ python3 tools/build_lensfun.py lensfun
 
 - **AI denoise without WebGPU** runs on the processor: about 10–20 s per 768 px tile, so a minute or two for the preview and 10+ minutes for a full-size 24 MP export. Firefox has WebGPU only in recent versions; Chrome and Edge have it.
 - **AI upscale** works on the whole picture, even when the export is cropped, so a heavy crop of a big photo may hit the 36 MP limit before it is upscaled; on the processor it takes about a minute per megapixel of the original.
+- **Export colour space** is sRGB only. Filmlab develops in sRGB from the decode on (LibRaw outputs sRGB, the film looks are sRGB tables), so a Display P3 or Adobe RGB file would only relabel sRGB colours; that would need the whole pipeline moved to a wider space.
+- **Camera profiles** (Adobe's DCP "Camera Standard", "Camera Vivid"…) are not supported: there is no open set of them to borrow, and Adobe's are licensed with its software. RAWs use LibRaw's colour matrix for each camera.
+- **AVIF export** encodes in WebAssembly on one processor core: about a second per megapixel (half a minute for a 26 MP photo). AVIF and WebP files carry no EXIF or keywords.
+- **HDR JPEG** brightens only what the SDR picture rolls off (bright skies, lights, reflections); JPEG originals have little above white, so it helps most with RAWs.
 - **Lens blur** follows the depth model, which works at about 1000 px: fine edges (hair, leaves) can come out soft or with a thin halo.
 - Photos that come back after a reload need room in the browser's storage; when it is full, the rest are left out (a message says so).
 - Phones have little memory for big RAWs, so on touch devices export defaults to 4096 px. Full size may fail on 40+ MP files.

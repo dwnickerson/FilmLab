@@ -2,13 +2,13 @@
 // new version shows up whenever the server is reachable; the cache when it isn't.
 // Photos are never cached: they are read from your disk, not fetched. The AI models are kept
 // apart, in 'filmlab-models' (ai.js), so a new version does not download them again.
-const CACHE = 'filmlab-1.5.0';
+const CACHE = 'filmlab-1.6.0';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/themes.css',
-  'js/ai.js', 'js/auto.js', 'js/blurworker.js', 'js/contact.js', 'js/customlut.js', 'js/decode.js', 'js/exif.js', 'js/export.js', 'js/geometry.js', 'js/half.js', 'js/lens.js', 'js/lensblur.js', 'js/lrpreset.js',
+  'js/ai.js', 'js/auto.js', 'js/blurworker.js', 'js/contact.js', 'js/customlut.js', 'js/decode.js', 'js/exif.js', 'js/export.js', 'js/geometry.js', 'js/half.js', 'js/kelvin.js', 'js/lens.js', 'js/lensblur.js', 'js/lrpreset.js',
   'js/main.js', 'js/renderer.js', 'js/segment.js', 'js/session.js', 'js/shaders.js', 'js/store.js', 'js/tiff.js',
   'vendor/libraw/index.js', 'vendor/libraw/worker.js', 'vendor/libraw/libraw.js', 'vendor/libraw/libraw.wasm',
-  'vendor/fflate/fflate.js', 'vendor/utif/UTIF.js', 'vendor/utif/pako_inflate.min.js',
+  'vendor/fflate/fflate.js', 'vendor/exifr/full.esm.mjs', 'vendor/utif/UTIF.js', 'vendor/utif/pako_inflate.min.js',
   'fonts/archivo-400.woff2', 'fonts/archivo-600.woff2', 'fonts/archivo-800.woff2', 'fonts/barlow-400.woff2', 'fonts/barlow-600.woff2', 'fonts/barlow-condensed-600.woff2', 'fonts/ibm-plex-mono-500.woff2', 'fonts/ibm-plex-sans-400.woff2', 'fonts/ibm-plex-sans-600.woff2', 'fonts/sofia-sans-400.woff2', 'fonts/sofia-sans-600.woff2', 'fonts/sofia-sans-condensed-700.woff2',
   'data/films.json', 'data/films.png', 'data/lensfun.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'icons/logo.svg', 'favicon.ico',

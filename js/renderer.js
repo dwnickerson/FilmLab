@@ -19,7 +19,7 @@ export const DEFAULTS = Object.freeze({
   film: null, strength: 1, grain: 1, halation: 1,
   lensAuto: true, distortion: 0, vignette: 0, fringe: 0,
   rotate: 0, flip: false, straighten: 0, aspect: 'original', cropX: 0, cropY: 0,
-  nrLuma: 0, nrColor: 0, sharpen: 0, recover: false,
+  nrLuma: 0, nrColor: 0, sharpen: 0, recover: false, texture: 0,
   curve: null,
   tone: null,     // split toning (older edits): [shadow hue°, shadow sat, highlight hue°, highlight sat, balance]
   grade: null,    // colour grading: { shadows, mids, highs, global: [hue°, amount 0..1, luminance -1..1], blend 0..1, balance -1..1 }
@@ -512,7 +512,7 @@ export class Renderer {
   // Render to the canvas or to pixels ({ w, h, read } -> Uint8Array RGBA, top row first).
   // Viewing: view is the part of the picture (uv rect, may reach outside 0..1) drawn
   // onto the w x h canvas, and virt the size the whole picture has at this zoom.
-  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile, view, virt, outside = 1, bg = [0.08, 0.08, 0.08], clipWarn = false, hires = false, splitX = -1, float = false, maskShow = -1, bake = false } = {}) {
+  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile, view, virt, outside = 1, bg = [0.08, 0.08, 0.08], clipWarn = false, hires = false, splitX = -1, float = false, maskShow = -1, bake = false, hdr = 0 } = {}) {
     const gl = this.gl;
     if (!this.src) return null;
     const film = st.film ? this.filmByKey?.[st.film] : null;
@@ -563,6 +563,9 @@ export class Renderer {
       gl.uniform1f(loc.uNRC, st.nrColor || 0);
       gl.uniform1f(loc.uSharp, st.sharpen || 0);
       gl.uniform2f(loc.uPx, 1 / (this.image.width * fs), 1 / (this.image.height * fs));
+      gl.uniform1f(loc.uTexture, st.texture || 0);
+      const tx = Math.max(1.5, 0.0006 * Math.max(this.image.width, this.image.height) * fs);   // full-size pixels
+      gl.uniform2f(loc.uTexPx, tx / (this.image.width * fs), tx / (this.image.height * fs));
       gl.uniform1i(loc.uMaskN, masks.length);
       if (masks.length) {
         const pad = (f) => { const a = new Float32Array(24); masks.forEach((m, i) => a.set(f(m), i * 4)); return a; };
@@ -606,7 +609,9 @@ export class Renderer {
       gl.uniform1f(loc.uFilmVig, film && !bake ? 0.06 : 0);
       gl.uniform1i(loc.uNeutral, neutral ? 1 : 0);
       gl.uniform1f(loc.uSplitX, splitX);
-      gl.uniform1f(loc.uDither, float ? 0 : 1);
+      gl.uniform1f(loc.uDither, float || hdr ? 0 : 1);
+      gl.uniform1i(loc.uHdr, hdr ? 1 : 0);               // hdr: log2 of the most HDR boost; renders the gain map
+      gl.uniform1f(loc.uHdrMax, hdr || 1);
       gl.uniform1i(loc.uMaskShow, maskShow);
       gl.uniform3fv(loc.uBorderCol, g.border ? g.border.col : [1, 1, 1]);
       const gr = gradeOf(st);

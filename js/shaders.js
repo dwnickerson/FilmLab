@@ -204,6 +204,8 @@ uniform int uOutside;      // outside the picture (uv beyond 0..1): 0 draw, 1 ba
 uniform vec3 uBg;
 uniform int uClipWarn;     // 1: show clipped highlights red, crushed shadows blue
 uniform float uNRL, uNRC, uSharp;   // noise reduction (luminance, colour), sharpening
+uniform float uTexture;    // texture: medium-fine detail (skin, bark, fabric) up or down
+uniform vec2 uTexPx;       // its spacing in source uv: a fixed share of the picture, so preview and export agree
 uniform vec2 uPx;          // one full-resolution pixel in source uv
 uniform int uMaskN;        // local adjustments (graduated / radial filters)
 uniform int uMaskType[6];  // 0 graduated, 1 radial, 2 brush only
@@ -313,6 +315,26 @@ vec3 detail(vec3 c, vec2 g, vec3 gain) {
       sc += n / Ln * w; wc += w;
     }
     chroma = mix(chroma, sc / wc, min(1.0, uNRC * 1.3));
+  }
+  if (uTexture != 0.0) {
+    // two blurs of the luminance, 3x3 at the texture spacing and a ring at 2.5x it:
+    // their difference is the band of medium-fine detail, without the finest grain/noise
+    float m1 = 0.0, m2 = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 o = vec2(float(i), float(j));
+      m1 += max(luma(srcPx(g + o * uTexPx, gain)), 0.0);
+      m2 += max(luma(srcPx(g + o * uTexPx * 2.5, gain)), 0.0);
+    }
+    m1 /= 9.0; m2 /= 9.0;
+    float q = sqrt(max(m2, 1e-6));
+    float midw = smoothstep(0.03, 0.2, q) * (1.0 - smoothstep(0.75, 1.0, q));   // less in deep shadows and highlights
+    if (uTexture > 0.0) {
+      float band = m1 - m2, thr = sig * q * 1.2;
+      band = sign(band) * max(abs(band) - thr, 0.0);
+      L = max(L + uTexture * 1.6 * band * midw, 0.0);
+    } else {
+      L = max(L + uTexture * 0.9 * (m1 - m2) * midw, 0.0);   // take that band away; the finest detail stays
+    }
   }
   if (uSharp > 0.0) {
     float hi = L0 - b / wb;
@@ -507,6 +529,23 @@ vec3 dust(vec3 c, vec2 q, float asp, float px) {
   return mix(c, vec3(0.97, 0.96, 0.93), clamp(a * min(1.0, uDust * 1.5 + 0.3), 0.0, 1.0));
 }
 
+// HDR export (gain map, see export.js): how much brighter than the SDR picture each pixel
+// may be shown on an HDR screen. The SDR picture rolls the highlights off below white; the
+// HDR one follows the light in the scene further up, to exp2(uHdrMax) times SDR white,
+// with a soft knee. Midtones and shadows stay as they are. Out: the gain map value,
+// log2(boost) / uHdrMax with the ISO 21496-1 / Adobe offsets of 1/64.
+uniform int uHdr;
+uniform float uHdrMax;
+float srgbDec(float x) { return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4); }
+float hdrRecovery(vec3 sdr, vec3 scene) {
+  float ys = luma(vec3(srgbDec(sdr.r), srgbDec(sdr.g), srgbDec(sdr.b)));
+  float k = uBase == 1 ? srgbDec(photo(0.18)) / 0.18 : 1.0;    // the scene on the SDR picture's scale at mid grey
+  float H = exp2(uHdrMax), yl = luma(max(scene, 0.0)) * k;
+  float yt = H * tanh(yl / H);
+  float boost = clamp(mix(1.0, (yt + 1.0 / 64.0) / (ys + 1.0 / 64.0), smoothstep(0.25, 0.8, ys)), 1.0, H);
+  return log2(boost) / uHdrMax;
+}
+
 void main() {
   bool outside = any(lessThan(vUv, vec2(0.0))) || any(greaterThan(vUv, vec2(1.0)));
   if (outside && uOutside == 1) { oColor = vec4(uBg, 1.0); return; }
@@ -515,12 +554,12 @@ void main() {
     if (any(lessThan(su, vec2(0.0))) || any(greaterThan(su, vec2(1.0)))) { oColor = vec4(uBg, 1.0); return; }
   }
   if (uBorderOn == 1 && !outside && (any(lessThan(vUv, uBorderRect.xy)) || any(greaterThan(vUv, uBorderRect.xy + uBorderRect.zw)))) {
-    oColor = vec4(uBorderCol, 1.0); return;
+    oColor = uHdr == 1 ? vec4(0.0, 0.0, 0.0, 1.0) : vec4(uBorderCol, 1.0); return;
   }
   vec3 c = sceneAt(vUv);
   vec4 dust_q = vec4(0.0);
   if (uNeutral == 1 || gl_FragCoord.x < uSplitX) { oColor = vec4(baseCurve(c) * (outside ? 0.35 : 1.0), 1.0); return; }
-  if (uNRL > 0.0 || uNRC > 0.0 || uSharp > 0.0) {
+  if (uNRL > 0.0 || uNRC > 0.0 || uSharp > 0.0 || uTexture != 0.0) {
     vec3 gain;
     vec2 g = srcUvAt(vUv, gain);
     c = detail(c, g, gain);
@@ -616,6 +655,7 @@ void main() {
   // tiny dither against banding
   float dn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
   outc = clamp(outc + uDither * dn / 255.0, 0.0, 1.0);
+  if (uHdr == 1) { oColor = vec4(vec3(hdrRecovery(outc, c)), 1.0); return; }
   if (uClipWarn == 1) {
     if (max(outc.r, max(outc.g, outc.b)) >= 0.995) outc = vec3(1.0, 0.15, 0.1);
     else if (max(outc.r, max(outc.g, outc.b)) <= 0.008) outc = vec3(0.1, 0.35, 1.0);

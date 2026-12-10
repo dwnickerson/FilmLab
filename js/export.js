@@ -1,30 +1,66 @@
 // Export: decode each photo again at full size, develop it with its edits, save JPEGs
-// (or 16-bit TIFFs).
+// (plain or with an HDR gain map), AVIF, WebP or 16-bit TIFFs.
 // One photo downloads as a .jpg, several as one .zip. Originals are only ever read.
 import { decodeRaw, decode, isRaw } from './decode.js';
 import { upscale as aiUpscale, upscaleTiles } from './ai.js';
 const UP_MAX = 36e6;          // AI upscale: at most this many pixels out
 import { outputSize } from './geometry.js';
-import { exifFields, exifSegment, withExif } from './exif.js';
+import { exifFields, exifSegment, xmpSegment, withExif } from './exif.js';
 import { Zip, ZipPassThrough } from '../vendor/fflate/fflate.js';
 
-async function encodeJpeg(px, w, h, quality) {
+// the browser's own encoder: JPEG everywhere, WebP in Chrome, Edge and Firefox (null where it can't)
+async function encodeJpeg(px, w, h, quality, type = 'image/jpeg') {
   const data = new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, w * h * 4), w, h);
   if (typeof OffscreenCanvas !== 'undefined') {
     const c = new OffscreenCanvas(w, h);
     const ctx = c.getContext('2d');
     if (ctx) {
       ctx.putImageData(data, 0, 0);
-      return c.convertToBlob({ type: 'image/jpeg', quality });
+      const b = await c.convertToBlob({ type, quality });
+      return b.type === type ? b : null;
     }
   }
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   c.getContext('2d').putImageData(data, 0, 0);
-  const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', quality));
+  const blob = await new Promise((res) => c.toBlob(res, type, quality));
   c.width = c.height = 0;
   if (!blob) throw new Error('the picture is too large for this device; choose a smaller size');
-  return blob;
+  return blob.type === type ? blob : null;
+}
+
+// AVIF (no browser can write it) and WebP where the browser can't: jSquash's encoders
+// (libavif / libwebp in WebAssembly, vendor/jsquash), loaded the first time
+async function encodeWasm(px, w, h, quality, format) {
+  const data = { data: new Uint8ClampedArray(px.buffer, px.byteOffset, w * h * 4), width: w, height: h };
+  if (format === 'avif') {
+    const { default: enc } = await import('../vendor/jsquash/avif/encode.js');
+    // libavif's quality runs 0..100 like JPEG's but looks the same at a lower number
+    return new Blob([await enc(data, { quality: Math.round(Math.max(30, quality * 100 - 22)), speed: 7, subsample: 1 })], { type: 'image/avif' });
+  }
+  const { default: enc } = await import('../vendor/jsquash/webp/encode.js');
+  return new Blob([await enc(data, { quality: Math.round(quality * 100) })], { type: 'image/webp' });
+}
+
+// Ultra HDR JPEG: the SDR picture plus a gain map (a quarter-size grey JPEG, rendered by the
+// shader: hdrRecovery) and its metadata, assembled by gainmap-js (MIT, vendor/gainmap-js)
+const HDR_STOPS = 2;          // up to 4x SDR white
+async function hdrJpeg(R, item, sdr, w, h, quality) {
+  const gw = Math.max(1, Math.round(w / 4)), gh = Math.max(1, Math.round(h / 4));
+  const g = R.render(item.settings, item.lens, { w: gw, h: gh, read: true, hdr: HDR_STOPS });
+  let top = 0;
+  for (let i = 0; i < g.length; i += 4) top = Math.max(top, g[i]);
+  if (top < 3) return null;                  // nothing above SDR white: a plain JPEG is the same
+  const map = await encodeJpeg(g, gw, gh, 0.9);
+  const { encodeJPEGMetadata } = await import('../vendor/gainmap-js/libultrahdr.js');
+  const bytes = encodeJPEGMetadata({
+    sdr: { data: new Uint8Array(await sdr.arrayBuffer()), mimeType: 'image/jpeg', width: w, height: h },
+    gainMap: { data: new Uint8Array(await map.arrayBuffer()), mimeType: 'image/jpeg', width: gw, height: gh },
+    gainMapMin: [0, 0, 0], gainMapMax: [HDR_STOPS, HDR_STOPS, HDR_STOPS], gamma: [1, 1, 1],
+    offsetSdr: [1 / 64, 1 / 64, 1 / 64], offsetHdr: [1 / 64, 1 / 64, 1 / 64],
+    hdrCapacityMin: 0, hdrCapacityMax: HDR_STOPS,
+  });
+  return new Blob([bytes], { type: 'image/jpeg' });
 }
 
 function download(blob, name) {
@@ -121,7 +157,7 @@ function watermark(px, w, h, stride, max, { text, pos = 'br', size = 0.04, opaci
   }
 }
 
-async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, up = 1, say = null }) {
+async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, up = 1, say = null, tags = null }) {
   const limit = R.maxTex;
   let img;
   if (isRaw(item.file)) {
@@ -157,14 +193,20 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
   const px = R.render(item.settings, item.lens, { w, h, read: true });
   sharpenOut(px, w, h, 4, amount, 255);
   if (wm) watermark(px, w, h, 4, 255, wm);
-  const jpeg = await encodeJpeg(px, w, h, quality);
-  try { return await withExif(jpeg, exifSegment(await exifFields(item.file, item.img), w, h)); }
-  catch { return jpeg; }                    // camera details are nice to have, not worth failing for
+  if (format === 'avif') return encodeWasm(px, w, h, quality, 'avif');
+  if (format === 'webp') return (await encodeJpeg(px, w, h, quality, 'image/webp')) || encodeWasm(px, w, h, quality, 'webp');
+  let jpeg = await encodeJpeg(px, w, h, quality);
+  // (the HDR JPEG's XMP is the gain map's: a JPEG holds one XMP packet, so keywords stay out of it)
+  try { jpeg = await withExif(jpeg, exifSegment({ ...(await exifFields(item.file, item.img)), caption: tags?.caption }, w, h), format === 'hdr' ? null : xmpSegment(tags)); }
+  catch { /* camera details are nice to have, not worth failing for */ }
+  if (format === 'hdr') return (await hdrJpeg(R, item, jpeg, w, h, quality)) || jpeg;
+  return jpeg;
 }
 
 // share: returns the files (no download, no zip) for the phone's share sheet
-export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, up = 1, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null }) {
-  const ext = format === 'tiff16' ? 'tif' : 'jpg', type = format === 'tiff16' ? 'image/tiff' : 'image/jpeg';
+export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, tags = null, up = 1, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null }) {
+  const ext = { tiff16: 'tif', avif: 'avif', webp: 'webp' }[format] || 'jpg';
+  const type = { tiff16: 'image/tiff', avif: 'image/avif', webp: 'image/webp' }[format] || 'image/jpeg';
   const files = [], used = new Set();
   const zipping = list.length > 1 && !share;
   const parts = [];
@@ -172,7 +214,7 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
   for (const [n, item] of list.entries()) {
     progress(n / list.length, list.length > 1 ? `Developing ${n + 1} of ${list.length}: ${item.file.name}` : `Developing ${item.file.name} at full quality…`);
     await ensurePreview(item);
-    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, up, say: (t) => progress(n / list.length, t) });
+    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, up, tags: tags?.(item), say: (t) => progress(n / list.length, t) });
     const filmName = item.settings.film ? R.filmByKey?.[item.settings.film]?.name : '';
     let name = fileName(item, { pattern, n: n + 1, filmName, ext });
     for (let k = 2; used.has(name); k++) name = fileName(item, { pattern, n: n + 1, filmName, ext }).replace(/(\.\w+)$/, `-${k}$1`);

@@ -46,7 +46,7 @@ window.filmlabTheme();
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.5.0</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.6.0</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     <span class="long">Open photos</span><span class="short">Open</span>
@@ -109,6 +109,14 @@ window.filmlabTheme();
     <div class="chips" id="presets" title="Your presets"></div>
     <div class="boxhead"><button class="fold" type="button" data-fold="snaps" data-targets="#snaps">Snapshots</button><button class="btn small" id="snapadd" type="button" title="Keep this version of the edit, to come back to">+ Snapshot</button></div>
     <div class="chips" id="snaps"></div>
+    <div class="boxhead"><button class="fold folded" type="button" data-fold="hist2" data-targets="#histlist">History</button></div>
+    <ol id="histlist"></ol>
+    <div class="boxhead"><button class="fold folded" type="button" data-fold="tags" data-targets="#tagbox">Keywords and caption</button></div>
+    <div id="tagbox">
+      <input type="text" id="kw" list="libwords" placeholder="Keywords, separated by commas" spellcheck="false" autocomplete="off" aria-label="Keywords">
+      <textarea id="caption" rows="2" placeholder="Caption" aria-label="Caption"></textarea>
+      <div class="row"><button class="btn small" id="kwsel" type="button" disabled title="Add these keywords to every selected photo">Add keywords to selected</button><span class="note" id="kwfile"></span></div>
+    </div>
     <nav class="tabs">
       <button data-tab="film" class="on">Film</button>
       <button data-tab="light">Light</button>
@@ -276,6 +284,12 @@ window.filmlabTheme();
       <option value="1">★ 1+</option><option value="2">★ 2+</option><option value="3">★ 3+</option><option value="4">★ 4+</option><option value="5">★ 5</option>
       <option value="unrejected">Not rejected</option><option value="rejected">Rejected</option>
     </select>
+    <select id="libsort" title="Order of the photos">
+      <option value="folder">Folder order</option><option value="time">Capture time</option><option value="time-">Newest first</option>
+      <option value="name">Name</option><option value="rating">Rating</option><option value="camera">Camera</option>
+    </select>
+    <input type="search" id="libsearch" list="libwords" placeholder="Search" spellcheck="false" autocomplete="off" title="Show only photos that match every word: name, camera, lens, film look, keywords, caption. Also iso>1600, iso<400, iso:200-800, mm>50, f<2.8, 2024 (year)">
+    <datalist id="libwords"></datalist>
     <button class="btn small" id="autosel">Auto selected</button>
     <button class="btn small" id="pastesel" disabled>Paste to selected</button>
     <button class="btn small" id="exportsel">Export selected</button>
@@ -296,7 +310,7 @@ window.filmlabTheme();
         <li><b>Open folder</b> (on a computer) opens every photo in a folder and the folders inside it, in folder order. You can also drop a folder on the window. Other files in it (sidecars, videos) are left out. Firefox asks whether to “upload” the folder: that is its standard wording for letting a page read the files, and nothing is sent anywhere; dropping the folder skips the question.</li>
         <li>Click a photo in the library at the bottom to edit it.</li>
         <li>Press <b>Auto</b> for a good starting point, pick a film look, adjust the sliders.</li>
-        <li><b>Export</b> saves a new JPEG. Your original file is never changed.</li>
+        <li><b>Export</b> saves a new JPEG (or HDR JPEG, AVIF, WebP, 16-bit TIFF). Your original file is never changed.</li>
       </ol>
       <p>Your edits are remembered in this browser. Open the same file again later and they come back. The photos themselves come back too: reload or reopen Filmlab and the library is as you left it, on the photo you were on. A folder opened in Chrome or Edge is remembered as the folder (the browser asks once more, with <b>Allow</b>, to read it); other photos, and all photos in Firefox and Safari, are copied into the browser's own storage on this device. <b>⚙ Settings</b> turns this off.</p>
 
@@ -314,7 +328,13 @@ window.filmlabTheme();
 
       <h3>Presets</h3>
       <p><b>+ Save as preset</b> keeps the current settings (look, sliders, crop ratio…) as a button. Click a preset to apply it. Right-click or long-press a preset to delete it.
-        <b>+ Import Lightroom presets</b> takes Lightroom and Camera Raw presets: <i>.xmp</i> files, older <i>.lrtemplate</i> files, or a <i>.zip</i> of them (you can also drop them on the window). Their light, colour, mixer, black &amp; white, tone curve, colour grading and vignette settings go onto Filmlab's sliders; what Filmlab has no match for (camera profiles, grain, texture, per-channel curves) is left out and named. With many presets, a box appears to find one, and <b>Delete these</b> removes the ones it shows.</p>
+        <b>+ Import Lightroom presets</b> takes Lightroom and Camera Raw presets: <i>.xmp</i> files, older <i>.lrtemplate</i> files, or a <i>.zip</i> of them (you can also drop them on the window). Their light, colour, mixer, black &amp; white, tone curve, colour grading and vignette settings go onto Filmlab's sliders; white balance in kelvin is worked out for each RAW from its camera's colour data (JPEGs skip it); what Filmlab has no match for (camera profiles, grain, per-channel curves) is left out and named. With many presets, a box appears to find one, and <b>Delete these</b> removes the ones it shows.</p>
+
+      <h3>History</h3>
+      <p><b>History</b> (under Snapshots) lists every change to this photo since you opened it, newest at the top. Tap a step to go back to it; the later steps stay below, greyed, so you can tap them to go forward again, until you change something. Undo and Redo walk the same list.</p>
+
+      <h3>Keywords and caption</h3>
+      <p>Type keywords (separated by commas) and a caption for the photo; they are kept in this browser with the edits and written into exported JPEGs (as XMP, which Lightroom, Bridge, Photos and file managers read; the caption also as the EXIF description). Keywords already in a file show until you change them. <b>Add keywords to selected</b> adds them to every selected photo.</p>
 
       <h3>Snapshots</h3>
       <p><b>+ Snapshot</b> (under Auto) keeps this photo's edit as it is now, e.g. before you try something bold. Tap a snapshot to go back to it (Undo still works); double-click to rename it, × to delete it. Snapshots belong to that one photo.</p>
@@ -322,8 +342,8 @@ window.filmlabTheme();
       <h3>Tabs</h3>
       <dl>
         <dt>Film</dt><dd>175 film looks in groups. Tap a look to use it. To keep a look you like, tap <b>☆ Add to favorites</b> under the sliders (or the ☆ in the corner of its tile); it then shows under <b>★ Favorites</b>. Strength, grain and glow sliders below, plus <b>Light leak</b> (warm light bleeding in from an edge) and <b>Dust and hairs</b> (as on a scanned negative); these two work with or without a look, and <b>Shuffle leak and dust</b> moves them somewhere else. <b>Border</b> adds a white, black, instant-style or square frame round the photo, also in the export. <b>Vignette</b> darkens (or lightens) the edges of the cropped picture: <b>Midpoint</b> sets how far in it reaches, <b>Roundness</b> goes from the frame's shape to a circle, <b>Feather</b> how soft its edge is. <b>+ Add your own LUT</b> takes .cube or HaldCLUT .png files. <b>Search</b> (above the groups, or press <kbd>/</kbd>) finds looks in every group: type part of a name, an ISO or a group, e.g. <i>trix</i>, <i>portra 400</i>, <i>cinema</i>. Enter picks the first match; Esc clears it. Looks marked <i>(datasheet)</i> are modelled from Kodak's published data; <i>(approximate)</i> ones come from hand-set Lightroom recipes.</dd>
-        <dt>Light</dt><dd>Exposure, contrast, highlights, shadows, whites, blacks. <b>Clarity</b> adds (or softens) contrast in the mid tones, so texture and detail stand out. <b>Dehaze</b> cuts through haze and fog; to the left it adds haze. <b>Recover blown highlights</b> rebuilds blown-out skies and lights in RAWs. <b>Tone curve</b>: drag the line to bend it (an S shape adds contrast; lifting the bottom-left corner gives faded, matte blacks).</dd>
-        <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation. <b>Pick white</b>, then tap something in the photo that should be white or grey (a wall, a cloud, paper): the colour cast is gone. <b>Color mixer</b>: choose a colour dot, then change its hue, saturation and brightness, e.g. deeper blue sky, calmer orange skin, darker green leaves. <b>Black &amp; white</b> makes the photo black and white; the mixer's <b>Luminance</b> then sets how light each colour turns out (e.g. darker blue for a dramatic sky, as with a red filter). <b>Color grading</b>: a wheel each for the shadows, midtones, highlights and the whole picture. Drag from the middle towards a colour to tint that part (further out is stronger; arrow keys work too, double-click resets); the slider under a wheel lightens or darkens that part. <b>Blending</b> sets how much the parts overlap, <b>Balance</b> moves the split towards the shadows or the highlights. Older edits' split toning shows on the shadows and highlights wheels. <b>Film negative</b>: for a photo of a colour or black and white negative (e.g. taken with a camera over a light table). Tick <b>This is a scanned negative</b> and it turns positive, without the orange mask. To crop off the film's edge (sprocket holes, lettering), use <b>Find picture</b> in the Crop tab. For the best colour, tap <b>Pick film base</b>, then tap the clear film beside the frames. Then use Auto, white balance and Exposure as usual.</dd>
+        <dt>Light</dt><dd>Exposure, contrast, highlights, shadows, whites, blacks. <b>Texture</b> brings out (or smooths) fine detail such as skin, bark, fabric and grass without the halos of sharpening; to the left it softens skin. <b>Clarity</b> adds (or softens) contrast in the mid tones, so texture and detail stand out. <b>Dehaze</b> cuts through haze and fog; to the left it adds haze. <b>Recover blown highlights</b> rebuilds blown-out skies and lights in RAWs. <b>Tone curve</b>: drag the line to bend it (an S shape adds contrast; lifting the bottom-left corner gives faded, matte blacks).</dd>
+        <dt>Color</dt><dd>White balance (temperature, tint, Auto white balance), vibrance, saturation. For RAWs the temperature shows in kelvin, worked out from the camera's own colour data: type one in (e.g. 3200 for tungsten light, 5500 for daylight, 6500 for shade; higher makes the photo warmer), and hover it to see the as-shot value. <b>Pick white</b>, then tap something in the photo that should be white or grey (a wall, a cloud, paper): the colour cast is gone. <b>Color mixer</b>: choose a colour dot, then change its hue, saturation and brightness, e.g. deeper blue sky, calmer orange skin, darker green leaves. <b>Black &amp; white</b> makes the photo black and white; the mixer's <b>Luminance</b> then sets how light each colour turns out (e.g. darker blue for a dramatic sky, as with a red filter). <b>Color grading</b>: a wheel each for the shadows, midtones, highlights and the whole picture. Drag from the middle towards a colour to tint that part (further out is stronger; arrow keys work too, double-click resets); the slider under a wheel lightens or darkens that part. <b>Blending</b> sets how much the parts overlap, <b>Balance</b> moves the split towards the shadows or the highlights. Older edits' split toning shows on the shadows and highlights wheels. <b>Film negative</b>: for a photo of a colour or black and white negative (e.g. taken with a camera over a light table). Tick <b>This is a scanned negative</b> and it turns positive, without the orange mask. To crop off the film's edge (sprocket holes, lettering), use <b>Find picture</b> in the Crop tab. For the best colour, tap <b>Pick film base</b>, then tap the clear film beside the frames. Then use Auto, white balance and Exposure as usual.</dd>
         <dt>Detail</dt><dd><b>AI denoise</b> removes high-ISO noise with an AI model (NAFNet, as darktable uses it) and keeps the detail; the slider mixes it with the original. It downloads once (54 MB) and runs on this device: seconds with a graphics card the browser can use (WebGPU, e.g. Chrome or Edge), a minute or more per photo on the processor alone; a full-size zoom or export runs it again at full size. Each result is kept, so a photo runs once. <b>Lens blur</b> blurs the background (and anything in front) by distance, like a wide aperture: an AI model (Depth Anything) works out how far away each part is (26 MB, once). It focuses on the subject by itself; <b>Pick focus</b>, then tap, to choose what is sharp. <b>Blur amount</b>, and <b>Focus range</b> for how deep the sharp part is; hold <b>Show depth</b> to see the depth map (near is light). Noise reduction (luminance and color) and sharpening. Zoom to 100% to judge them.</dd>
         <dt>Areas</dt><dd>Change just part of the photo. <b>+ Brush</b>: paint the area yourself. <b>+ Sky</b> and <b>+ Subject</b> (people and animals) are found by a small AI model; it downloads once (about 5 MB, needs the internet that first time) and runs on this device. <b>+ Object</b>: tap any thing (a car, a cup, a building) and an AI model (SlimSAM, 13 MB once) selects exactly that; <b>Add to it</b> or <b>Leave out</b>, then tap, to fix what it took. <b>+ Graduated</b> (e.g. darken a sky) or <b>+ Radial</b> (e.g. brighten a face). Drag the dots on the photo: for graduated, the two lines are where the effect starts and ends; for radial, move the centre and the edge. Each filter has its own sliders, <b>Invert</b> and <b>Delete filter</b>. <b>Range</b> limits a filter to some of what it covers: <b>Only brighter than</b> / <b>Only darker than</b> by brightness, and <b>Pick a color</b>, then tap the photo, to change only that colour (e.g. only the blue of the sky, not the clouds); <b>Color range</b> widens or narrows it. <b>Paint</b> and <b>Erase</b> work on any filter: drag on the photo to add to it or take away from it (e.g. erase a building the sky filter caught); set the brush size, softness and strength. Two fingers still zoom. <b>Show mask</b> (or <kbd>M</kbd>) tints in red the area the filter changes; it also shows while you drag the dots. <b>Remove spots</b>: tap each dust spot or blemish; it is covered with a matching nearby patch (dashed circle). Drag either circle to move it, change its size with the slider. Tap <b>Done with spots</b> when finished. <b>Remove objects</b>: paint over something you do not want (a person in the background, a sign, a power line), with a little margin round it; when you let go an AI model (MI-GAN) fills it in from what is around it. It downloads once (28 MB) and runs on this device. <b>Tap a thing to remove it</b> finds the thing by itself (the + Object model) and removes it with a little margin. <b>Bring back the last one</b> or <b>Bring back all</b> undo them (Undo works too).</dd>
         <dt>Lens</dt><dd>Lens correction (distortion, vignetting, color fringes) is automatic when your camera and lens are known. Manual sliders too.</dd>
@@ -348,6 +368,7 @@ window.filmlabTheme();
         <li><b>Grid</b> (or <kbd>G</kbd>) shows the photos as large pictures, to sort a folder: click one to pick it, rate it with the keys, move with the arrow keys; double-click it, or press <kbd>Enter</kbd> or <kbd>G</kbd>, to edit it.</li>
         <li><b>Contact sheet</b> lays the selected photos (or all shown) on strips of film on white paper, numbered, with the film's name on the edge, 36 to a sheet: a proof sheet to print or send. Saved as a JPEG (several sheets: a .zip).</li>
         <li>Rate photos with the stars (<kbd>1</kbd>–<kbd>5</kbd>, <kbd>0</kbd> clears) or reject them (✕ or <kbd>X</kbd>). <b>Show all</b> filters the library by rating.</li>
+        <li><b>Folder order</b> sorts the library by capture time (oldest or newest first), name, rating or camera; virtual copies stay with their original. <b>Search</b> shows only the photos that match every word you type: file name, camera, lens, film look, keywords or caption (e.g. <i>canon 50mm</i>, <i>portra</i>, <i>beach</i>). Ranges work too: <i>iso&gt;1600</i>, <i>iso&lt;400</i>, <i>iso:200-800</i>, <i>mm&gt;70</i>, <i>f&lt;2.8</i>, and a year such as <i>2024</i>. The camera details are read from each file (only its first part, so it is quick).</li>
       </ul>
 
       <h3>Export</h3>
@@ -398,7 +419,7 @@ window.filmlabTheme();
         Film negatives after darktable's <i>negadoctor</i>; Dehaze after He, Sun and Tang's dark channel prior.</p>
       <p>AI denoise: <a href="https://github.com/megvii-research/NAFNet" target="_blank" rel="noopener">NAFNet</a> (Megvii, MIT; via BasicSR, Apache-2.0), as <a href="https://www.darktable.org" target="_blank" rel="noopener">darktable</a> ships and prepares it, in the <a href="https://huggingface.co/strangelab/NAFNet-Compact-Darktable" target="_blank" rel="noopener">compact repack</a> (MIT).
         Remove objects: <a href="https://github.com/Picsart-AI-Research/MI-GAN" target="_blank" rel="noopener">MI-GAN</a> (Picsart AI Research, MIT), <a href="https://huggingface.co/andraniksargsyan/migan" target="_blank" rel="noopener">ONNX pipeline</a> (MIT).
-        Upscale: <a href="https://github.com/xinntao/Real-ESRGAN" target="_blank" rel="noopener">Real-ESRGAN</a> (Xintao Wang, BSD-3-Clause). + Object: <a href="https://huggingface.co/Xenova/slimsam-77-uniform" target="_blank" rel="noopener">SlimSAM</a> (Segment Anything, Apache-2.0). Lens blur: <a href="https://huggingface.co/onnx-community/depth-anything-v2-small" target="_blank" rel="noopener">Depth Anything V2 Small</a> (Apache-2.0).
+        Upscale: <a href="https://github.com/xinntao/Real-ESRGAN" target="_blank" rel="noopener">Real-ESRGAN</a> (Xintao Wang, BSD-3-Clause). + Object: <a href="https://huggingface.co/Xenova/slimsam-77-uniform" target="_blank" rel="noopener">SlimSAM</a> (Segment Anything, Apache-2.0). Lens blur: <a href="https://huggingface.co/onnx-community/depth-anything-v2-small" target="_blank" rel="noopener">Depth Anything V2 Small</a> (Apache-2.0). Library details: <a href="https://github.com/MikeKovarik/exifr" target="_blank" rel="noopener">exifr</a> (MIT). AVIF and WebP: <a href="https://github.com/jamsinclair/jSquash" target="_blank" rel="noopener">jSquash</a> (Apache-2.0). HDR JPEG: <a href="https://github.com/MONOGRID/gainmap-js" target="_blank" rel="noopener">gainmap-js</a> (MIT).
         All run by <a href="https://onnxruntime.ai" target="_blank" rel="noopener">ONNX Runtime Web</a> (Microsoft, MIT).</p>
       <p class="dim">Source, credits and licenses: <a href="https://github.com/dwnickerson/FilmLab" target="_blank" rel="noopener">github.com/dwnickerson/FilmLab</a></p>
     </div>
@@ -447,9 +468,13 @@ window.filmlabTheme();
     <label>Format
       <select id="exformat">
         <option value="jpeg">JPEG</option>
+        <option value="hdr">JPEG with HDR (brighter highlights on HDR screens)</option>
+        <option value="avif">AVIF (smaller files)</option>
+        <option value="webp">WebP (smaller files)</option>
         <option value="tiff16">TIFF, 16-bit (for printing and further editing)</option>
       </select>
     </label>
+    <p class="note" id="exfmtnote" hidden></p>
     <label>Output sharpening
       <select id="exsharp">
         <option value="0">None</option>
@@ -461,7 +486,7 @@ window.filmlabTheme();
       <input type="text" id="exname" spellcheck="false" autocomplete="off">
       <span class="note">Use {name} {film} {date} {n} {copy}</span>
     </label>
-    <label id="exqrow">JPEG quality <output id="exqout">92</output>
+    <label id="exqrow">Quality <output id="exqout">92</output>
       <input type="range" id="exq" min="60" max="100" value="92">
     </label>
     <label id="exdestrow" hidden>Send to

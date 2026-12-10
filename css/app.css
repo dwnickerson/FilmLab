@@ -113,7 +113,7 @@ body.dragging #viewer { outline: 2px dashed var(--accent); outline-offset: -10px
 #rating button.on { color: var(--accent); }
 #rating #reject { font-size: 14px; margin-left: 6px; }
 #rating #reject.on { color: #e04a3a; }
-#libfilter { font: inherit; font-size: 12px; padding: 4px; background: var(--btn); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+#libfilter, #libsort { font: inherit; font-size: 12px; padding: 4px; background: var(--btn); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
 .thumb .stars { position: absolute; top: 2px; right: 16px; font-size: 11px; color: var(--accent); text-shadow: 0 0 2px #000; }
 .thumb.rejected canvas { opacity: .35; }
 .thumb.rejected .stars { color: #e04a3a; }
@@ -306,3 +306,15 @@ body.grid .thumb .stars { font-size: 14px; }
 body:has(#reopenbar:not([hidden])) { grid-template-rows: auto auto 1fr auto; }
 .notice span { flex: 1 1 260px; }
 #maskov .removepaint { fill: none; stroke: #ff3b30; stroke-opacity: .45; stroke-linecap: round; stroke-linejoin: round; filter: none; }
+
+/* history list, keywords, library search */
+#histlist { flex-shrink: 0; list-style: none; margin: 0 0 6px; padding: 0; max-height: 180px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+#histlist.folded, #tagbox.folded { display: none; }
+#histlist button { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-size: 12px; padding: 4px 8px; cursor: pointer; }
+#histlist button:hover { background: var(--btn); }
+#histlist li.on button { background: var(--btn); box-shadow: inset 3px 0 var(--accent); }
+#histlist li.undone button { color: var(--dim); opacity: 0.6; }
+#tagbox { flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+#tagbox input, #tagbox textarea, #libsearch { background: var(--btn); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 12px; padding: 4px 6px; resize: vertical; }
+#libsearch { width: 11em; }
+.slider input.kelvin { grid-column: auto; height: auto; accent-color: auto; width: 5.5em; justify-self: end; background: var(--btn); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; padding: 1px 4px; text-align: right; }

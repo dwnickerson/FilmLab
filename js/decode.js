@@ -4,6 +4,7 @@
 import LibRaw from '../vendor/libraw/index.js';
 import { inspectTiff, exposureBias } from './tiff.js';
 import { toHalf, halfToFloat } from './half.js';
+import { wbData } from './kelvin.js';
 export { toHalf, halfToFloat };
 
 export const RAW_EXT = new Set(['cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'raf', 'dng', 'orf', 'rw2', 'pef', 'srw',
@@ -96,6 +97,7 @@ function metaOf(m) {
     focal: m?.focal_len || 0, aperture: m?.aperture || 0, iso: m?.iso_speed || 0, shutter: m?.shutter || 0,
     focal35: lens?.FocalLengthIn35mmFormat || lens?.makernotes?.FocalLengthIn35mmFormat || 0,
     time: m?.timestamp instanceof Date && !isNaN(m.timestamp) ? m.timestamp.toISOString() : null,
+    wb: wbData(m),       // for white balance in kelvin (kelvin.js)
   };
 }
 

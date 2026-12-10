@@ -39,6 +39,7 @@ export function exifSegment(f, w, h) {
   const ifd0 = [], exif = [];
   const str = (s) => (s ? String(s).trim() : '');
   const add = (list, tag, type, value) => { if (value !== undefined && value !== '' && value !== null && !(typeof value === 'number' && !isFinite(value))) list.push({ tag, type, value }); };
+  add(ifd0, 270, 2, str(f.caption));
   add(ifd0, 271, 2, str(f.make));
   add(ifd0, 272, 2, str(f.model));
   add(ifd0, 274, 3, 1);
@@ -65,7 +66,7 @@ export function exifSegment(f, w, h) {
   const data = [];
   const enc = new TextEncoder();
   const bytes = (e) => {
-    if (e.type === 2) return enc.encode(e.value + '\0');
+    if (e.type === 2) return enc.encode(e.value + '\0');      // UTF-8, as most readers take it
     if (e.type === 5) {                         // unsigned rational
       let n = e.value, d = 1;
       if (n < 1 && n > 0) { d = Math.round(1 / n); n = 1; if (Math.abs(1 / d - e.value) > e.value * 0.01) { d = 1000000; n = Math.round(e.value * d); } }
@@ -107,10 +108,33 @@ export function exifSegment(f, w, h) {
   return seg;
 }
 
-// Put the segment into a JPEG blob, after its APP0 (JFIF) if it has one
-export async function withExif(blob, seg) {
+// Keywords and caption as XMP (dc:subject, dc:description), which Lightroom, Bridge,
+// Photos and the file managers read. null when there are none.
+const xmlEsc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+export function xmpPacket({ keywords = [], caption = '' } = {}) {
+  if (!keywords.length && !caption) return null;
+  return `<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">`
+    + `<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">`
+    + (keywords.length ? `<dc:subject><rdf:Bag>${keywords.map((k) => `<rdf:li>${xmlEsc(k)}</rdf:li>`).join('')}</rdf:Bag></dc:subject>` : '')
+    + (caption ? `<dc:description><rdf:Alt><rdf:li xml:lang="x-default">${xmlEsc(caption)}</rdf:li></rdf:Alt></dc:description>` : '')
+    + `</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
+}
+export function xmpSegment(tags) {
+  const x = xmpPacket(tags);
+  if (!x) return null;
+  const head = new TextEncoder().encode('http://ns.adobe.com/xap/1.0/\0'), body = new TextEncoder().encode(x);
+  const len = 2 + head.length + body.length;
+  if (len > 65535) return null;
+  const seg = new Uint8Array(2 + len);
+  seg.set([0xff, 0xe1, len >> 8, len & 255]);
+  seg.set(head, 4); seg.set(body, 4 + head.length);
+  return seg;
+}
+
+// Put the segments into a JPEG blob, after its APP0 (JFIF) if it has one
+export async function withExif(blob, ...segs) {
   const b = new Uint8Array(await blob.arrayBuffer());
   let at = 2;
   if (b[2] === 0xff && b[3] === 0xe0) at = 4 + ((b[4] << 8) | b[5]);
-  return new Blob([b.subarray(0, at), seg, b.subarray(at)], { type: 'image/jpeg' });
+  return new Blob([b.subarray(0, at), ...segs.filter(Boolean), b.subarray(at)], { type: 'image/jpeg' });
 }

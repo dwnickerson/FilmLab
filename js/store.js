@@ -42,6 +42,10 @@ export const saveSession = (v) => tx('readwrite', (s) => s.put(v, 'library'), SE
 export const loadRating = async (key) => (await tx('readonly', (s) => s.get('rating|' + key))) || { rating: 0, rejected: false };
 export const saveRating = (key, r) => tx('readwrite', (s) => s.put(r, 'rating|' + key));
 
+// keywords and caption: { keywords: [..], caption } (null: none of our own yet, the file's are shown)
+export const loadTags = (key) => tx('readonly', (s) => s.get('tags|' + key));
+export const saveTags = (key, t) => tx('readwrite', (s) => s.put(t, 'tags|' + key));
+
 // Backup: everything this browser remembers (edits, ratings, your LUTs) as plain JSON.
 // Typed arrays (the LUT tables) are written as base64.
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };

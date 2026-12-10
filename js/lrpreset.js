@@ -50,7 +50,12 @@ export function toFilmlab(v) {
   pct('Whites2012', 'whites'); pct('Blacks2012', 'blacks'); pct('Clarity2012', 'clarity'); pct('Dehaze', 'dehaze');
   pct('Vibrance', 'vibrance'); pct('Saturation', 'saturation');
   pct('IncrementalTemperature', 'temp'); pct('IncrementalTint', 'tint');
-  if (v.WhiteBalance === 'Custom' && num('Temperature') !== null && num('IncrementalTemperature') === null) skipped.add('white balance in kelvin (it depends on the camera)');
+  // white balance in kelvin: turned into temp/tint with each RAW's own colour data when applied
+  // (main.js set()); JPEGs and TIFFs have no as-shot white balance to start from, so they skip it
+  if (v.WhiteBalance === 'Custom' && num('Temperature') !== null && num('IncrementalTemperature') === null) {
+    s.kelvin = clamp(num('Temperature'), 2000, 25000);
+    s.kelvinTint = r3(clamp((num('Tint') ?? 0) / 150, -1, 1));
+  }
   pct('LuminanceSmoothing', 'nrLuma', 0, 1);
   // black and white: Lightroom's B&W mix is the colour mixer's luminance
   const mono = v.ConvertToGrayscale === 'True' || v.ConvertToGrayscale === 'true' || v.Treatment === 'Monochrome';
@@ -91,7 +96,7 @@ export function toFilmlab(v) {
   pct('VignetteAmount', 'vignette');
   // what Filmlab has nothing for
   if (num('GrainAmount')) skipped.add('grain (pick a film look for grain)');
-  if (num('Texture')) skipped.add('texture');
+  pct('Texture', 'texture');
   if (['ParametricShadows', 'ParametricDarks', 'ParametricLights', 'ParametricHighlights'].some((k) => num(k))) skipped.add('parametric curve');
   if (v.CameraProfile && !/^Adobe Standard$/i.test(v.CameraProfile)) skipped.add('camera profile');
   if (num('ShadowTint') || num('RedHue') || num('RedSaturation') || num('GreenHue') || num('BlueHue') || num('BlueSaturation')) skipped.add('calibration');

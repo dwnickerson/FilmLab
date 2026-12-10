@@ -2,8 +2,9 @@ import { Renderer, DEFAULTS, BANDS, curveSamples, estimateNegative, GRADE_ZONES,
 import { decode, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
 import { lensProfile, NO_LENS } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
+import { kelvinOf, setKelvin, slidersFor } from './kelvin.js';
 import { geometry, outputSize, ASPECTS, BORDERS, apply, invert } from './geometry.js';
-import { loadEdit, saveEdit, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, dumpAll, restoreAll } from './store.js';
+import { loadEdit, saveEdit, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, dumpAll, restoreAll } from './store.js';
 import { readLutFile } from './customlut.js';
 import { exportItems, download, DEFAULT_PATTERN } from './export.js';
 import * as session from './session.js';
@@ -33,6 +34,7 @@ const SLIDERS = {
     { key: 'shadows', label: 'Shadows', min: -1, max: 1, step: 0.01, fmt: pct },
     { key: 'whites', label: 'Whites', min: -1, max: 1, step: 0.01, fmt: pct },
     { key: 'blacks', label: 'Blacks', min: -1, max: 1, step: 0.01, fmt: pct },
+    { key: 'texture', label: 'Texture (fine detail)', min: -1, max: 1, step: 0.01, fmt: pct },
     { key: 'clarity', label: 'Clarity (local contrast)', min: -1, max: 1, step: 0.01, fmt: pct },
     { key: 'dehaze', label: 'Dehaze', min: -1, max: 1, step: 0.01, fmt: pct },
   ],
@@ -78,6 +80,19 @@ for (const [group, list] of Object.entries(SLIDERS)) {
     el.innerHTML = `<label for="s-${d.key}">${d.label}</label><output></output>
       <input type="range" id="s-${d.key}" min="${d.min}" max="${d.max}" step="${d.step}">`;
     const input = el.querySelector('input'), out = el.querySelector('output');
+    if (d.key === 'temp') {
+      // RAWs: the temperature in kelvin, worked out from the camera's colour data (kelvin.js); type one in
+      const k = document.createElement('input');
+      k.type = 'number'; k.className = 'kelvin'; k.min = 2000; k.max = 25000; k.step = 50; k.hidden = true;
+      k.setAttribute('aria-label', 'Temperature in kelvin');
+      k.addEventListener('keydown', (e) => e.stopPropagation());
+      k.addEventListener('change', () => {
+        const wb = cur?.img?.meta?.wb, T = parseFloat(k.value);
+        const r = wb && T >= 1000 && setKelvin(wb, Math.min(25000, Math.max(2000, T)), st().temp || 0, st().tint || 0);
+        if (r) set(r);
+      });
+      out.after(k);
+    }
     input.addEventListener('input', () => set({ [d.key]: parseFloat(input.value) }, false));
     input.addEventListener('change', () => commit());
     const reset = () => { set({ [d.key]: DEFAULTS[d.key] }); };
@@ -182,7 +197,7 @@ document.querySelectorAll('[data-fold]').forEach((h) => {
     h.setAttribute('aria-expanded', String(!folded));
     if (!folded) requestAnimationFrame(() => { if (typeof drawCurve === 'function') drawCurve(); });
   };
-  show(!!keep(key, false));
+  show(!!keep(key, h.classList.contains('folded')));          // class folded in the page: folded at first
   h.onclick = () => { const f = !h.classList.contains('folded'); store(key, f); show(f); };
 });
 let presets = keep('presets', []);
@@ -297,6 +312,14 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   $('#filmsliders').append(b);
 }
 
+// a preset's white balance in kelvin (from Lightroom): temp/tint for this RAW, nothing for other photos
+function kelvinPatch(patch) {
+  const { kelvin, kelvinTint = 0, ...rest } = patch;
+  const wb = cur.img?.meta?.wb, r = wb && kelvin && slidersFor(wb, kelvin);
+  if (r) { rest.temp = r.temp; rest.tint = r.tint + kelvinTint; }
+  return rest;
+}
+
 const items = [];          // { id, file, key, settings, img, lens, thumb, el, history, future, selected }
 let cur = null;
 let clip = null;           // copied edits
@@ -306,6 +329,7 @@ const st = () => cur.settings;
 
 function set(patch, record = true) {
   if (!cur) return;
+  if ('kelvin' in patch) patch = kelvinPatch(patch);
   cur.settings = { ...cur.settings, ...patch };
   if ('recover' in patch && cur.img?.raw && !!cur.img.recover !== !!cur.settings.recover) redecode(cur);
   else if (needsFix(cur)) refix(cur);
@@ -341,7 +365,59 @@ const isEdited = (s) => Object.keys(DEFAULTS).some((k) => k !== 'lensAuto' && k 
 function updateUndo() {
   $('#undo').disabled = !cur || cur.history.length < 2;
   $('#redo').disabled = !cur || !cur.future.length;
+  syncHistory();
 }
+
+// ---- history list: every step of this session's edit, newest at the top; tap one to go back
+// (or forward) to it. Steps after it stay below, greyed, until the next change.
+const STEP_NAMES = {
+  film: 'Film look', auto: 'Auto', curve: 'Tone curve', tone: 'Split toning', grade: 'Color grading', bw: 'Black & white',
+  mix: 'Color mixer', masks: 'Areas', spots: 'Spots', removals: 'Remove objects', lensBlur: 'Lens blur', crop: 'Crop',
+  aspect: 'Aspect ratio', rotate: 'Rotate', flip: 'Flip', border: 'Border', negative: 'Film negative', recover: 'Recover highlights',
+  lensAuto: 'Lens profile', fxSeed: 'Leaks and dust', kelvin: 'White balance',
+};
+function stepName(a, b) {
+  if (!a) return 'Opened';
+  const keys = Object.keys({ ...a, ...b }).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+  if (!keys.length) return 'No change';
+  if (keys.includes('auto')) return b.auto ? 'Auto' : 'Auto off';
+  if (keys.includes('film')) return b.film ? `Film: ${R.filmByKey?.[b.film]?.name || b.film}` : 'No film';
+  const named = (k) => {
+    for (const list of Object.values(SLIDERS)) {
+      const d = list.find((x) => x.key === k);
+      if (d) return `${d.label.replace(/ \(.*\)$/, '')} ${typeof b[k] === 'number' ? d.fmt(b[k]) : ''}`.trim();
+    }
+    return STEP_NAMES[k] || k;
+  };
+  return keys.length > 2 ? `${named(keys[0])} and ${keys.length - 1} more` : keys.map(named).join(', ');
+}
+function syncHistory() {
+  const box = $('#histlist');
+  if (!cur || box.classList.contains('folded')) return;
+  const all = [...cur.history, ...[...cur.future].reverse()], at = cur.history.length - 1;
+  const sig = cur.key + '|' + all.length + '|' + at;
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.textContent = '';
+  for (let n = all.length - 1; n >= 0; n--) {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = stepName(all[n - 1], all[n]);
+    li.className = n === at ? 'on' : n > at ? 'undone' : '';
+    if (n === at) b.setAttribute('aria-current', 'step');
+    b.onclick = () => jumpTo(n);
+    li.append(b);
+    box.append(li);
+  }
+}
+function jumpTo(n) {
+  if (!cur) return;
+  while (cur.history.length - 1 > n) cur.future.push(cur.history.pop());
+  while (cur.history.length - 1 < n && cur.future.length) cur.history.push(cur.future.pop());
+  cur.settings = { ...cur.history[cur.history.length - 1] };
+  after();
+}
+$('[data-fold=hist2]').addEventListener('click', () => { $('#histlist').dataset.sig = ''; syncHistory(); });
 function undo() {
   if (!cur || cur.history.length < 2) return;
   cur.future.push(cur.history.pop());
@@ -360,6 +436,15 @@ function after() {
   syncUi(); requestRender(); persist(cur); queueFilmThumbs(); updateUndo();
 }
 
+function syncKelvin(s) {
+  const { el, out } = sliderEls.temp, k = el.querySelector('.kelvin'), wb = cur.img?.meta?.wb;
+  const on = !!wb && !s.negative;
+  k.hidden = !on; out.hidden = on;
+  if (!on) return;
+  const T = Math.round(kelvinOf(wb, s.temp || 0) / 50) * 50;
+  if (document.activeElement !== k) k.value = T;
+  k.title = `${T} K. As shot: ${Math.round(kelvinOf(wb, 0) / 50) * 50} K. Type a temperature (e.g. 3200 for tungsten light, 5500 daylight, 6500 shade), or drag the slider.`;
+}
 function syncUi() {
   if (!cur) return;
   const s = st();
@@ -369,6 +454,7 @@ function syncUi() {
     out.textContent = d.fmt(v);
     el.classList.toggle('changed', v !== DEFAULTS[d.key]);
   }
+  syncKelvin(s);
   $('#fullpic').hidden = !s.crop && !(s.aspect && s.aspect !== 'original');
   sliderEls.cropX.el.hidden = sliderEls.cropY.el.hidden = true;   // older edits only: the frame is dragged now
   for (const [key, t] of filmTiles) t.btn.classList.toggle('on', (s.film || '') === key);
@@ -1102,6 +1188,7 @@ async function openFiles(list, { folder = false, restore = null } = {}) {
   updateSelection();
   if (fresh.length) await select((restore && fresh.find((i) => i.key === restore)) || fresh[0]);
   rememberLibrary();
+  loadLibInfo(fresh);
   // strip thumbnails, one at a time so phones are not swamped
   for (const item of fresh) {
     if (item.thumbDone) continue;
@@ -1140,6 +1227,7 @@ function rate(item, patch) {
   item.rate = { ...(item.rate || { rating: 0, rejected: false }), ...patch };
   saveRating(item.key, item.rate);
   showRating(item);
+  if ($('#libsort').value === 'rating') sortLibrary();
 }
 for (let r = 1; r <= 5; r++) {
   const b = document.createElement('button');
@@ -1150,6 +1238,7 @@ for (let r = 1; r <= 5; r++) {
 $('#reject').onclick = () => rate(cur, { rejected: !cur?.rate?.rejected });
 const passes = (i) => {
   const f = $('#libfilter').value, r = i.rate || { rating: 0, rejected: false };
+  if (!matches(i)) return false;
   if (f === 'all') return true;
   if (f === 'rejected') return r.rejected;
   if (f === 'unrejected') return !r.rejected;
@@ -1164,6 +1253,141 @@ function applyFilter() {
   updateSelection();
 }
 $('#libfilter').onchange = applyFilter;
+
+// ------------------------------------------------------------------ library: camera details, order, search, keywords
+// Camera, lens, ISO and capture time are read from each file by exifr (MIT, vendor/exifr):
+// only the header, so it is quick even for RAWs. Keywords and caption are kept in this
+// browser next to the edits; keywords already in a file (XMP, IPTC) are shown until you change them.
+let exifr = null;
+async function readInfo(item) {
+  if (item.info) return item.info;
+  const twin = items.find((i) => i !== item && i.file === item.file && i.info);
+  if (twin) return (item.info = twin.info);
+  try {
+    exifr ??= (await import('../vendor/exifr/full.esm.mjs')).default;
+    // bigger chunks than exifr's default: Canon CR2s need them (it gives up with { errors } otherwise)
+    const opts = { tiff: true, exif: true, xmp: true, iptc: true, icc: false, mergeOutput: true, translateValues: false, firstChunkSize: 262144, chunkSize: 262144 };
+    let t = await exifr.parse(item.file, opts).catch(() => null);
+    if (!t || t.errors) t = await exifr.parse(item.file, { ...opts, xmp: false, iptc: false }).catch(() => null);
+    t ||= {};
+    const time = t.DateTimeOriginal || t.CreateDate || t.ModifyDate;
+    const make = String(t.Make || '').trim(), model = String(t.Model || '').trim();
+    const kws = [t.subject, t.Keywords].flat().filter((k) => typeof k === 'string' && k.trim());
+    item.info = {
+      time: time instanceof Date && !isNaN(time) ? time.getTime() : 0,
+      camera: model.toLowerCase().startsWith(make.split(' ')[0].toLowerCase()) ? model : `${make} ${model}`.trim(),
+      lens: String(t.LensModel || t.Lens || '').trim(), iso: +(Array.isArray(t.ISO) ? t.ISO[0] : t.ISO) || 0,
+      f: +t.FNumber || 0, mm: +t.FocalLength || 0,
+      fileKeywords: [...new Set(kws.map((k) => k.trim()))],
+      fileCaption: typeof t.description === 'string' ? t.description : typeof t.ImageDescription === 'string' ? t.ImageDescription.trim() : '',
+    };
+  } catch { item.info = { time: 0, camera: '', lens: '', iso: 0, f: 0, mm: 0, fileKeywords: [], fileCaption: '' }; }
+  if (!item.info.time) item.info.time = item.file.lastModified || 0;
+  return item.info;
+}
+const tagsOf = (i) => i.tags || { keywords: i.info?.fileKeywords || [], caption: i.info?.fileCaption || '' };
+async function loadLibInfo(list) {
+  for (const i of list) { i.tags = (await loadTags(i.key)) || null; await readInfo(i); }
+  libWords();
+  sortLibrary();
+  applyFilter();
+  syncTags();
+}
+
+// order: folder order is the order the photos were opened in; copies stay with their original
+const ORDER = {
+  time: (a, b) => (a.info?.time || 0) - (b.info?.time || 0),
+  'time-': (a, b) => (b.info?.time || 0) - (a.info?.time || 0),
+  name: (a, b) => byPath.compare(a.file.name, b.file.name),
+  rating: (a, b) => (b.rate?.rejected ? -1 : b.rate?.rating || 0) - (a.rate?.rejected ? -1 : a.rate?.rating || 0),
+  camera: (a, b) => byPath.compare(a.info?.camera || '', b.info?.camera || '') || (a.info?.time || 0) - (b.info?.time || 0),
+};
+const baseOf = (i) => (i.copyNo ? items.find((b) => b.key === i.baseKey) || i : i);
+function sortLibrary() {
+  const how = $('#libsort').value, cmp = ORDER[how];
+  const ord = (i) => baseOf(i).id;
+  const sorted = [...items].sort((a, b) => {
+    if (cmp) {
+      const d = cmp(baseOf(a), baseOf(b));         // a copy sorts with its original
+      if (d) return d;
+    }
+    return ord(a) - ord(b) || (a.copyNo || 0) - (b.copyNo || 0);
+  });
+  items.splice(0, items.length, ...sorted);
+  $('#strip').append(...items.map((i) => i.el));
+  cur?.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+$('#libsort').onchange = () => { store('libsort', $('#libsort').value); sortLibrary(); };
+$('#libsort').value = keep('libsort', 'folder');
+
+// search: every word must match; iso>1600, iso<400, iso:200-800, mm>50, f<2.8 and a year are ranges
+const filmName = (i) => (i.settings.film ? R.filmByKey?.[i.settings.film]?.name || '' : '');
+function matches(i) {
+  const q = $('#libsearch').value.trim().toLowerCase();
+  if (!q) return true;
+  const info = i.info || {}, t = tagsOf(i);
+  const hay = [i.file.name, info.camera, info.lens, filmName(i), ...t.keywords, t.caption, info.iso ? `iso${info.iso}` : ''].join(' \u0001 ').toLowerCase();
+  return q.split(/\s+/).every((w) => {
+    const m = w.match(/^(iso|mm|f)\s*(>=?|<=?|:)\s*([\d.]+)(?:-([\d.]+))?$/);
+    if (m) {
+      const v = { iso: info.iso, mm: info.mm, f: info.f }[m[1]], a = +m[3], b = m[4] ? +m[4] : a;
+      if (!v) return false;
+      return m[2][0] === '>' ? v >= a : m[2][0] === '<' ? v <= a : v >= a && v <= b;
+    }
+    if (/^(19|20)\d\d$/.test(w) && info.time) return new Date(info.time).getFullYear() === +w;
+    return hay.includes(w);
+  });
+}
+$('#libsearch').oninput = () => { clearTimeout(matches.t); matches.t = setTimeout(applyFilter, 150); };
+$('#libsearch').addEventListener('keydown', (e) => e.stopPropagation());     // typing is not a shortcut
+// suggestions: cameras, lenses, films, keywords in the library
+function libWords() {
+  const w = new Set();
+  for (const i of items) {
+    if (i.info?.camera) w.add(i.info.camera);
+    if (i.info?.lens) w.add(i.info.lens);
+    if (filmName(i)) w.add(filmName(i));
+    tagsOf(i).keywords.forEach((k) => w.add(k));
+  }
+  const dl = $('#libwords');
+  dl.textContent = '';
+  for (const v of [...w].sort(byPath.compare)) { const o = document.createElement('option'); o.value = v; dl.append(o); }
+}
+
+// keywords and caption of the photo being edited
+const splitKw = (s) => [...new Set(s.split(/[,;]/).map((k) => k.trim()).filter(Boolean))];
+function syncTags() {
+  if (!cur) return;
+  const t = tagsOf(cur);
+  if (document.activeElement !== $('#kw')) $('#kw').value = t.keywords.join(', ');
+  if (document.activeElement !== $('#caption')) $('#caption').value = t.caption;
+  $('#kwfile').textContent = !cur.tags && (t.keywords.length || t.caption) ? 'From the file' : '';
+  $('#kwsel').disabled = !items.some((i) => i.selected && i !== cur);
+}
+function saveCurTags() {
+  if (!cur) return;
+  cur.tags = { keywords: splitKw($('#kw').value), caption: $('#caption').value.trim() };
+  saveTags(cur.key, cur.tags);
+  $('#kwfile').textContent = '';
+  libWords();
+}
+for (const el of ['#kw', '#caption']) {
+  $(el).addEventListener('change', saveCurTags);
+  $(el).addEventListener('keydown', (e) => e.stopPropagation());
+}
+$('#kwsel').onclick = () => {
+  const add = splitKw($('#kw').value);
+  if (!add.length) return;
+  saveCurTags();
+  const list = items.filter((i) => i.selected && i !== cur);
+  for (const i of list) {
+    const t = tagsOf(i);
+    i.tags = { keywords: [...new Set([...t.keywords, ...add])], caption: t.caption };
+    saveTags(i.key, i.tags);
+  }
+  applyFilter();
+  toast(`Keywords added to ${list.length} photo${list.length === 1 ? '' : 's'}.`);
+};
 onKey = (e) => {
   if (!cur) return;
   if (/^[0-5]$/.test(e.key)) rate(cur, { rating: +e.key, rejected: false });
@@ -1179,6 +1403,7 @@ function updateSelection() {
   $('#selcount').textContent = `${shownN < items.length ? `${shownN} of ` : ''}${items.length} photo${items.length === 1 ? '' : 's'}${n ? `, ${n} selected` : ''}`;
   $('#selall').checked = n > 0 && n === shownN;
   for (const b of ['#autosel', '#pastesel', '#exportsel', '#removesel']) $(b).disabled = !n || (b === '#pastesel' && !clip);
+  $('#kwsel').disabled = !items.some((i) => i.selected && i !== cur);
 }
 
 const cache = [];          // previews kept in memory (most recent last)
@@ -1226,6 +1451,7 @@ async function select(item) {
   for (const b of ['#before', '#export']) $(b).disabled = false;
   showInfo();
   showRating(item);
+  syncTags();
   if (item.img.fallback && !item.warned) { item.warned = true; toast(item.img.fallback, 9000); }
   syncUi();
   updateUndo();
@@ -1761,7 +1987,7 @@ $('#redo').onclick = redo;
 // Copy takes everything; Paste asks which parts (remembered)
 const PASTE_GROUPS = [
   ['film', 'Film look, leak and dust', ['film', 'strength', 'grain', 'halation', 'leak', 'dust', 'fxSeed']],
-  ['light', 'Light (incl. clarity, dehaze, tone curve)', ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'clarity', 'dehaze', 'curve', 'recover']],
+  ['light', 'Light (incl. texture, clarity, dehaze, tone curve)', ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'texture', 'clarity', 'dehaze', 'curve', 'recover']],
   ['color', 'Color (white balance, black & white, mixer, grading)', ['temp', 'tint', 'vibrance', 'saturation', 'bw', 'mix', 'tone', 'grade']],
   ['negative', 'Film negative', ['negative']],
   ['detail', 'Detail (AI denoise, noise reduction, sharpening)', ['aiDenoise', 'nrLuma', 'nrColor', 'sharpen']],
@@ -2024,6 +2250,12 @@ $('#exq').oninput = () => ($('#exqout').textContent = $('#exq').value);
 // phones and tablets: default to a size that fits in their memory
 if (matchMedia('(pointer: coarse)').matches) $('#exsize').value = '4096';
 // export settings are remembered
+const EXT = { jpeg: 'jpg', hdr: 'jpg', avif: 'avif', webp: 'webp', tiff16: 'tif' };
+const EXFMT_NOTE = {
+  hdr: 'An ordinary JPEG that every app shows as usual; on an HDR screen (recent phones, Macs, HDR monitors) in Chrome, Edge, Safari 18+, Android and iOS Photos, its highlights shine up to 4× brighter, as the camera saw them. Best from RAWs. (Ultra HDR / ISO 21496-1 gain map.)',
+  avif: 'About half the size of a JPEG of the same quality. Opens in current browsers, Windows 11, macOS, iOS and Android; not in some older programs. Slower to save: about a second per megapixel.',
+  webp: 'About a third smaller than a JPEG of the same quality. Opens in browsers and most current programs.',
+};
 for (const [id, k] of [['#exup', 'exup'], ['#exsize', 'exsize'], ['#excustom', 'excustom'], ['#exformat', 'exformat'], ['#exsharp', 'exsharp'], ['#exname', 'exname'], ['#exq', 'exq'], ['#exwm', 'exwm'], ['#exwmpos', 'exwmpos'], ['#exwmsize', 'exwmsize'], ['#exwmop', 'exwmop']]) {
   const v = keep(k, null);
   if (v != null) $(id).value = v;
@@ -2035,12 +2267,15 @@ $('#exqout').textContent = $('#exq').value;
 function exportUi() {
   $('#exupnote').hidden = $('#exup').value === '1';
   $('#excustomrow').hidden = $('#exsize').value !== 'custom';
-  $('#exqrow').hidden = $('#exformat').value !== 'jpeg';
+  const fmt = $('#exformat').value;
+  $('#exqrow').hidden = fmt === 'tiff16';
+  $('#exfmtnote').hidden = !EXFMT_NOTE[fmt];
+  $('#exfmtnote').textContent = EXFMT_NOTE[fmt] || '';
   const it = exportList[0];
   if (it) {
     const base = it.file.name.replace(/\.[^.]+$/, ''), film = it.settings.film ? R.filmByKey?.[it.settings.film]?.name || '' : 'no-film';
     const eg = ($('#exname').value || DEFAULT_PATTERN).replace(/\{name\}/g, base).replace(/\{film\}/g, film).replace(/\{date\}/g, new Date().toISOString().slice(0, 10)).replace(/\{n\}/g, '001').replace(/\{copy\}/g, it.copyNo ? `copy${it.copyNo}` : '');
-    $('#exnameeg').textContent = `e.g. ${eg}.${$('#exformat').value === 'jpeg' ? 'jpg' : 'tif'}`;
+    $('#exnameeg').textContent = `e.g. ${eg}.${EXT[$('#exformat').value] || 'jpg'}`;
   }
 }
 // phones: send the photos to the share sheet (Photos, Messages, apps) instead of downloading
@@ -2107,6 +2342,7 @@ $('#exgo').onclick = async (e) => {
       pattern: $('#exname').value.trim() || DEFAULT_PATTERN,
       progress: (f, text) => { prog.value = f; $('#exnote').textContent = text; },
       ensurePreview,
+      tags: tagsOf,
       fix: (item, img) => withFixes(item, img, (done, total, text) => { $('#exnote').textContent = text || `${item.file.name}: AI denoise ${done} of ${total}…`; }),
       share,
     });
@@ -2218,7 +2454,7 @@ $('#vcopy').onclick = async () => {
   await saveEdit(`${baseKey}#${n}`, { ...cur.settings, auto: null });
   const item = await addCopy(base.key === baseKey ? base : { key: baseKey, file: cur.file }, n);
   if (!item.el.isConnected) $('#strip').append(item.el);
-  item.img = cur.img; item.lens = cur.lens;
+  item.img = cur.img; item.lens = cur.lens; item.info = cur.info;
   updateSelection();
   await select(item);
   toast(`Virtual copy ${n}: edit it without changing the original. It is remembered like any photo.`);
