@@ -68,15 +68,78 @@ export async function findMask(image, kind, neg = null, progress) {
   }
   for (let i = 0; i < mw * mh; i++) { a[i * 4 + 3] = 255; if (a[i * 4] > 127) on++; }
   if (on < mw * mh * 0.002) return null;
-  // soften the edge a little (the model works at 1/4 of 512 px)
+  // The model works at 1/4 of 512 px, so its edge is coarse (a soft halo round rooflines).
+  // Scale it up to GUIDE px, keep what it is sure of, and decide each pixel in the band along
+  // the edge by its colour: closer to the sky nearby, or to what is next to it.
   const src = new OffscreenCanvas(mw, mh);
   src.getContext('2d').putImageData(new ImageData(a, mw, mh), 0, 0);
-  const W = pic.w, H = pic.h, cv = new OffscreenCanvas(W, H), ctx = cv.getContext('2d');
-  ctx.imageSmoothingQuality = 'high';
-  if ('filter' in ctx) ctx.filter = `blur(${Math.max(1, Math.round(Math.max(W, H) / 300))}px)`;
-  ctx.drawImage(src, 0, 0, W, H);
+  const g = picture(image, neg, GUIDE), W = g.w, H = g.h;
+  const up = new OffscreenCanvas(W, H), uctx = up.getContext('2d');
+  uctx.imageSmoothingQuality = 'high';
+  uctx.drawImage(src, 0, 0, W, H);
+  const ud = uctx.getImageData(0, 0, W, H).data, pm = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) pm[i] = ud[i * 4] / 255;
+  const q = refineEdge(g.data, pm, W, H, Math.max(6, Math.round(Math.max(W, H) * 6 / mw)));
+  const o = new Uint8ClampedArray(W * H * 4);
+  for (let i = 0; i < W * H; i++) { const v = Math.round(255 * q[i]); o[i * 4] = o[i * 4 + 1] = o[i * 4 + 2] = v; o[i * 4 + 3] = 255; }
+  const cv = new OffscreenCanvas(W, H), ctx = cv.getContext('2d');
+  const tmp = new OffscreenCanvas(W, H);
+  tmp.getContext('2d').putImageData(new ImageData(o, W, H), 0, 0);
+  if ('filter' in ctx) ctx.filter = 'blur(0.7px)';          // just enough to keep the edge from stepping
+  ctx.drawImage(tmp, 0, 0);
   const blob = await cv.convertToBlob({ type: 'image/png' });
   return new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
+}
+const GUIDE = 1024;      // the mask's long side
+
+// I: RGB bytes (w*h*3); p: the model's mask scaled up (0..1); band: half-width of the unsure
+// band in px. Inside the band each pixel gets a = dF² / (dF² + dS²), dS and dF being its colour's
+// distance from the mean colour of the sure sky and of the sure rest within 2*band of it.
+export function refineEdge(I8, p, w, h, band) {
+  const n = w * h, hard = new Float32Array(n);
+  for (let i = 0; i < n; i++) hard[i] = p[i] > 0.5 ? 1 : 0;
+  const frac = boxMean(hard, w, h, band);
+  const S = new Float32Array(n), F = new Float32Array(n);
+  for (let i = 0; i < n; i++) { S[i] = frac[i] > 0.999 ? 1 : 0; F[i] = frac[i] < 0.001 ? 1 : 0; }
+  const R = 2 * band, ch = [0, 1, 2].map((c) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = I8[i * 3 + c]; return o; });
+  const wsum = (m, x) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = m[i] * x[i]; return boxMean(o, w, h, R); };
+  const nS = boxMean(S, w, h, R), nF = boxMean(F, w, h, R);
+  const mS = ch.map((x) => wsum(S, x)), mF = ch.map((x) => wsum(F, x));
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (S[i] || F[i] || nS[i] < 1e-6 || nF[i] < 1e-6) { out[i] = S[i] ? 1 : F[i] ? 0 : hard[i]; continue; }
+    let dS = 0, dF = 0;
+    for (let c = 0; c < 3; c++) {
+      const v = ch[c][i], s = mS[c][i] / nS[i], f = mF[c][i] / nF[i];
+      dS += (v - s) * (v - s); dF += (v - f) * (v - f);
+    }
+    out[i] = dS + dF < 1 ? hard[i] : dF / (dS + dF);
+  }
+  return out;
+}
+
+// mean over a (2r+1)^2 window (clipped at the edges), by running sums: rows, then columns
+function boxMean(src, w, h, r) {
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    let s = 0; const row = y * w;
+    for (let x = 0; x <= Math.min(r, w - 1); x++) s += src[row + x];
+    for (let x = 0; x < w; x++) {
+      tmp[row + x] = s / (Math.min(w - 1, x + r) - Math.max(0, x - r) + 1);
+      if (x + r + 1 < w) s += src[row + x + r + 1];
+      if (x - r >= 0) s -= src[row + x - r];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let y = 0; y <= Math.min(r, h - 1); y++) s += tmp[y * w + x];
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = s / (Math.min(h - 1, y + r) - Math.max(0, y - r) + 1);
+      if (y + r + 1 < h) s += tmp[(y + r + 1) * w + x];
+      if (y - r >= 0) s -= tmp[(y - r) * w + x];
+    }
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ click to select an object
