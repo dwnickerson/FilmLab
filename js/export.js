@@ -157,7 +157,24 @@ function watermark(px, w, h, stride, max, { text, pos = 'br', size = 0.04, opaci
   }
 }
 
-async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, up = 1, say = null, tags = null }) {
+// Instagram keeps a photo as it is when it is 1080 px wide and between 1.91:1 and 3:4
+// (help.instagram.com/1631821640426723); anything else it crops. frame: { width, mode, bg }:
+// mode 'fit' sizes the photo to that width and adds a border only when Instagram would crop it;
+// '3:4' and '4:5' put the whole photo, with a margin, in a frame of that shape.
+export const IG = { width: 1080, wide: 1.91, tall: 3 / 4 };
+export function frameLayout(pw, ph, { width = IG.width, mode = 'fit' } = {}) {
+  const a = pw / ph;
+  let FW = width, FH, margin = 0;
+  if (mode === '3:4' || mode === '4:5') { FH = Math.round(width * (mode === '3:4' ? 4 / 3 : 5 / 4)); margin = Math.round(width * 0.03); }
+  else if (a > IG.wide) FH = Math.round(width / IG.wide);
+  else if (a < IG.tall) FH = Math.round(width / IG.tall);
+  else return { FW: width, FH: Math.round(width / a), w: width, h: Math.round(width / a), x: 0, y: 0 };
+  const s = Math.min((FW - 2 * margin) / pw, (FH - 2 * margin) / ph);
+  const w = Math.round(pw * s), h = Math.round(ph * s);
+  return { FW, FH, w, h, x: Math.round((FW - w) / 2), y: Math.round((FH - h) / 2) };
+}
+
+async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, up = 1, say = null, tags = null, frame = null }) {
   const limit = R.maxTex;
   let img;
   if (isRaw(item.file)) {
@@ -182,8 +199,20 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
     }
   }
   R.setImage(img);
-  const [w, h] = outputSize(item.settings, img.width, img.height, maxLong);
+  let [w, h] = outputSize(item.settings, img.width, img.height, maxLong);
   const amount = [0, 0.45, 0.9][sharpen] || 0;
+  if (frame && format !== 'tiff16' && format !== 'hdr') {
+    const [pw, ph] = outputSize(item.settings, img.width, img.height);
+    const L = frameLayout(pw, ph, frame);
+    const pic = R.render(item.settings, item.lens, { w: L.w, h: L.h, read: true });
+    sharpenOut(pic, L.w, L.h, 4, amount, 255);
+    const px = new Uint8ClampedArray(L.FW * L.FH * 4), bg = frame.bg === 'black' ? 0 : 255;
+    for (let i = 0; i < px.length; i += 4) { px[i] = px[i + 1] = px[i + 2] = bg; px[i + 3] = 255; }
+    for (let y = 0; y < L.h; y++) px.set(pic.subarray(y * L.w * 4, (y + 1) * L.w * 4), ((L.y + y) * L.FW + L.x) * 4);
+    [w, h] = [L.FW, L.FH];
+    if (wm) watermark(px, w, h, 4, 255, wm);
+    return encode8(px, w, h);
+  }
   if (format === 'tiff16') {
     const px = R.render(item.settings, item.lens, { w, h, read: true, float: true });
     sharpenOut(px, w, h, 3, amount, 65535);
@@ -193,6 +222,8 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
   const px = R.render(item.settings, item.lens, { w, h, read: true });
   sharpenOut(px, w, h, 4, amount, 255);
   if (wm) watermark(px, w, h, 4, 255, wm);
+  return encode8(px, w, h);
+  async function encode8(px, w, h) {
   if (format === 'avif') return encodeWasm(px, w, h, quality, 'avif');
   if (format === 'webp') return (await encodeJpeg(px, w, h, quality, 'image/webp')) || encodeWasm(px, w, h, quality, 'webp');
   let jpeg = await encodeJpeg(px, w, h, quality);
@@ -201,10 +232,11 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
   catch { /* camera details are nice to have, not worth failing for */ }
   if (format === 'hdr') return (await hdrJpeg(R, item, jpeg, w, h, quality)) || jpeg;
   return jpeg;
+  }
 }
 
 // share: returns the files (no download, no zip) for the phone's share sheet
-export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, tags = null, up = 1, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null }) {
+export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, tags = null, up = 1, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null, frame = null }) {
   const ext = { tiff16: 'tif', avif: 'avif', webp: 'webp' }[format] || 'jpg';
   const type = { tiff16: 'image/tiff', avif: 'image/avif', webp: 'image/webp' }[format] || 'image/jpeg';
   const files = [], used = new Set();
@@ -214,7 +246,7 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
   for (const [n, item] of list.entries()) {
     progress(n / list.length, list.length > 1 ? `Developing ${n + 1} of ${list.length}: ${item.file.name}` : `Developing ${item.file.name} at full quality…`);
     await ensurePreview(item);
-    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, up, tags: tags?.(item), say: (t) => progress(n / list.length, t) });
+    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, up, frame, tags: tags?.(item), say: (t) => progress(n / list.length, t) });
     const filmName = item.settings.film ? R.filmByKey?.[item.settings.film]?.name : '';
     let name = fileName(item, { pattern, n: n + 1, filmName, ext });
     for (let k = 2; used.has(name); k++) name = fileName(item, { pattern, n: n + 1, filmName, ext }).replace(/(\.\w+)$/, `-${k}$1`);

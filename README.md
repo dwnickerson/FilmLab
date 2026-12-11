@@ -40,6 +40,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **History list:** the last 50 steps of the edit, kept after a reload; tap one to go back (or forward) to it, × deletes one step and keeps the later ones.
 - **Texture** (Light tab): medium-fine detail up or down (a band between sharpening and clarity), with a noise threshold.
 - **White balance in kelvin for RAWs:** the temperature reads and takes kelvin, worked out from the camera's as-shot multipliers and colour matrix (LibRaw) against the Planckian locus; Lightroom presets with a kelvin white balance apply to RAWs.
+- **Instagram export:** 1080 px wide, as shot (a border only when Instagram, which keeps 1.91:1 to 3:4, would crop it) or the whole photo in a white or black 3:4 (1080 × 1440) or 4:5 (1080 × 1350) frame.
 - **Metadata:** exported JPEGs keep the camera, lens, exposure, date and GPS EXIF of the original, and say how they were made: the film look and the edits in plain words go into the EXIF User Comment (e.g. `Filmlab: Kodak Ektar 100; Exposure +0.50 EV`) and into XMP as `filmlab:Film` and `filmlab:Edits`.
 - **Installable and offline:** in Chrome/Edge an **Install** button adds Filmlab as an app (opens photos with *Open with*). After the first visit it works without a network.
 - **Tone curve** (Light tab), **color mixer** with hue, saturation and luminance for 8 colors (Color tab, done in OKLab), and **Pick white**: tap something white or grey to remove a color cast.

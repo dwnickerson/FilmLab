@@ -2547,7 +2547,7 @@ const EXFMT_NOTE = {
   avif: 'About half the size of a JPEG of the same quality. Opens in current browsers, Windows 11, macOS, iOS and Android; not in some older programs. Slower to save: about a second per megapixel.',
   webp: 'About a third smaller than a JPEG of the same quality. Opens in browsers and most current programs.',
 };
-for (const [id, k] of [['#exup', 'exup'], ['#exsize', 'exsize'], ['#excustom', 'excustom'], ['#exformat', 'exformat'], ['#exsharp', 'exsharp'], ['#exname', 'exname'], ['#exq', 'exq'], ['#exwm', 'exwm'], ['#exwmpos', 'exwmpos'], ['#exwmsize', 'exwmsize'], ['#exwmop', 'exwmop']]) {
+for (const [id, k] of [['#exup', 'exup'], ['#exsize', 'exsize'], ['#exig', 'exig'], ['#exigbg', 'exigbg'], ['#excustom', 'excustom'], ['#exformat', 'exformat'], ['#exsharp', 'exsharp'], ['#exname', 'exname'], ['#exq', 'exq'], ['#exwm', 'exwm'], ['#exwmpos', 'exwmpos'], ['#exwmsize', 'exwmsize'], ['#exwmop', 'exwmop']]) {
   const v = keep(k, null);
   if (v != null) $(id).value = v;
   $(id).addEventListener('change', () => { store(k, $(id).value); exportUi(); });
@@ -2558,7 +2558,9 @@ $('#exqout').textContent = $('#exq').value;
 function exportUi() {
   $('#exupnote').hidden = $('#exup').value === '1';
   $('#excustomrow').hidden = $('#exsize').value !== 'custom';
-  const fmt = $('#exformat').value;
+  const fmt = $('#exformat').value, ig = $('#exsize').value === 'ig';
+  $('#exigrow').hidden = !ig;
+  $('#exigbgrow').hidden = !ig;
   $('#exqrow').hidden = fmt === 'tiff16';
   $('#exfmtnote').hidden = !EXFMT_NOTE[fmt];
   $('#exfmtnote').textContent = EXFMT_NOTE[fmt] || '';
@@ -2624,7 +2626,8 @@ $('#exgo').onclick = async (e) => {
   const prog = $('#exprog'); prog.hidden = false; prog.value = 0;
   try {
     const files = await exportItems(R, exportList, {
-      maxLong: ($('#exsize').value === 'custom' ? parseInt($('#excustom').value, 10) : parseInt($('#exsize').value, 10)) || Infinity,
+      maxLong: $('#exsize').value === 'ig' ? 1440 : ($('#exsize').value === 'custom' ? parseInt($('#excustom').value, 10) : parseInt($('#exsize').value, 10)) || Infinity,
+      frame: $('#exsize').value === 'ig' ? { mode: $('#exig').value, bg: $('#exigbg').value } : null,
       quality: parseInt($('#exq').value, 10) / 100,
       format: $('#exformat').value,
       sharpen: parseInt($('#exsharp').value, 10) || 0,

@@ -46,7 +46,7 @@ window.filmlabTheme();
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.8.11</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.8.12</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     <span class="long">Open photos</span><span class="short">Open</span>
@@ -390,7 +390,7 @@ window.filmlabTheme();
 
       <h3>Export</h3>
       <ul>
-        <li><b>Size</b>: full, 4096, 2048 px or any size you type. <b>Format</b>: JPEG, or 16-bit TIFF for printing and further editing.</li>
+        <li><b>Size</b>: full, 4096, 2048 px or any size you type. <b>Instagram</b>: 1080 px wide, the width Instagram keeps. Instagram keeps photos between 1.91:1 (wide) and 3:4 (tall) and crops anything else, so <b>As shot</b> adds a border only to a photo outside that (e.g. a 2:3 portrait gets thin side borders in a 1080 × 1440 frame). <b>Tall frame 3:4</b> (1080 × 1440, the biggest post) and <b>Frame 4:5</b> (1080 × 1350) put the whole photo, uncropped, in a white or black frame. To fill the frame instead, crop to 4:5 or 3:4 on the Crop tab. <b>Format</b>: JPEG, or 16-bit TIFF for printing and further editing.</li>
         <li><b>Output sharpening</b> for screens or print, applied at the exported size.</li>
         <li><b>Watermark</b>: your text (e.g. © Your Name) in a corner or the centre, small to large, half to fully opaque. Leave it empty for none.</li>
         <li><b>Save the look as a .cube LUT</b>: the colour of this edit (film look, light, colour, grading) as a 3D LUT for video editors such as DaVinci Resolve, Premiere or Final Cut. Crop, masks, grain, glow and vignettes are not part of it.</li>
@@ -478,8 +478,19 @@ window.filmlabTheme();
         <option value="0">Full size</option>
         <option value="4096">4096 px long side</option>
         <option value="2048">2048 px long side (sharing)</option>
+        <option value="ig">Instagram (1080 px wide)</option>
         <option value="custom">Custom…</option>
       </select>
+    </label>
+    <label id="exigrow" hidden>Instagram frame
+      <select id="exig">
+        <option value="fit">As shot (a border only where Instagram would crop)</option>
+        <option value="3:4">Tall frame 3:4, 1080 × 1440 (biggest in the feed)</option>
+        <option value="4:5">Frame 4:5, 1080 × 1350</option>
+      </select>
+    </label>
+    <label id="exigbgrow" hidden>Frame color
+      <select id="exigbg"><option value="white">White</option><option value="black">Black</option></select>
     </label>
     <label id="excustomrow" hidden>Long side in pixels
       <input type="number" id="excustom" min="200" max="20000" step="1" value="3000">

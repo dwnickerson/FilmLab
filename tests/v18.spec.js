@@ -148,3 +148,34 @@ test('Remove and forget edits: the photo opens as shot next time', async ({ page
   await expect(page.locator('#histlist li > button:first-child')).toHaveText(['Opened']);
   expect(errors).toEqual([]);
 });
+
+test('Instagram export: 1080 wide, framed so Instagram never crops it', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  const size = async (opts) => {
+    await page.click('#export');
+    await page.selectOption('#exformat', 'jpeg');
+    await page.selectOption('#exsize', 'ig');
+    await page.selectOption('#exig', opts.mode);
+    await page.selectOption('#exigbg', opts.bg || 'white');
+    const dl = page.waitForEvent('download');
+    await page.click('#exgo');
+    const buf = fs.readFileSync(await (await dl).path());
+    await page.keyboard.press('Escape');
+    // SOF0/SOF2 marker: height, width
+    for (let i = 2; i < buf.length;) {
+      const m = buf[i + 1], len = buf.readUInt16BE(i + 2);
+      if (m === 0xc0 || m === 0xc2) return { w: buf.readUInt16BE(i + 7), h: buf.readUInt16BE(i + 5), corner: null };
+      i += 2 + len;
+    }
+  };
+  expect(await size({ mode: 'fit' })).toMatchObject({ w: 1080, h: 720 });
+  expect(await size({ mode: '3:4' })).toMatchObject({ w: 1080, h: 1440 });
+  expect(await size({ mode: '4:5', bg: 'black' })).toMatchObject({ w: 1080, h: 1350 });
+  // a 2:3 portrait is taller than Instagram keeps: as shot, it gets side borders in a 3:4 frame
+  await page.click('.tabs button[data-tab=crop]');
+  await page.click('#rotr');
+  await page.waitForTimeout(500);
+  expect(await size({ mode: 'fit' })).toMatchObject({ w: 1080, h: 1440 });
+  expect(errors).toEqual([]);
+});
