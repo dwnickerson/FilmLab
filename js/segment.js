@@ -92,9 +92,11 @@ export async function findMask(image, kind, neg = null, progress) {
 }
 const GUIDE = 1024;      // the mask's long side
 
-// I: RGB bytes (w*h*3); p: the model's mask scaled up (0..1); band: half-width of the unsure
-// band in px. Inside the band each pixel gets a = dF² / (dF² + dS²), dS and dF being its colour's
-// distance from the mean colour of the sure sky and of the sure rest within 2*band of it.
+// I: RGB bytes (w*h*3); p: the model's mask scaled up (0..1); band: px. Pixels the model is sure
+// of, deeper than band inside the sky or the rest, are the samples. Every pixel near both is then
+// decided by its colour: how likely it is under the colours of the sky around it and of the rest
+// around it (mean and spread per channel, within 2*band), weighed with the model's own guess.
+// The spread matters: a wall in sun and shade varies a lot in brightness, a clear sky little.
 export function refineEdge(I8, p, w, h, band) {
   const n = w * h, hard = new Float32Array(n);
   for (let i = 0; i < n; i++) hard[i] = p[i] > 0.5 ? 1 : 0;
@@ -102,18 +104,24 @@ export function refineEdge(I8, p, w, h, band) {
   const S = new Float32Array(n), F = new Float32Array(n);
   for (let i = 0; i < n; i++) { S[i] = frac[i] > 0.999 ? 1 : 0; F[i] = frac[i] < 0.001 ? 1 : 0; }
   const R = 2 * band, ch = [0, 1, 2].map((c) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = I8[i * 3 + c]; return o; });
-  const wsum = (m, x) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = m[i] * x[i]; return boxMean(o, w, h, R); };
+  const wsum = (m, x, sq) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = m[i] * x[i] * (sq ? x[i] : 1); return boxMean(o, w, h, R); };
   const nS = boxMean(S, w, h, R), nF = boxMean(F, w, h, R);
   const mS = ch.map((x) => wsum(S, x)), mF = ch.map((x) => wsum(F, x));
-  const out = new Float32Array(n);
+  const qS = ch.map((x) => wsum(S, x, true)), qF = ch.map((x) => wsum(F, x, true));
+  const out = new Float32Array(n), FLOOR = 36;          // spread of at least 6 levels per channel
   for (let i = 0; i < n; i++) {
-    if (S[i] || F[i] || nS[i] < 1e-6 || nF[i] < 1e-6) { out[i] = S[i] ? 1 : F[i] ? 0 : hard[i]; continue; }
-    let dS = 0, dF = 0;
+    if (nS[i] < 0.02 || nF[i] < 0.02) { out[i] = S[i] ? 1 : F[i] ? 0 : hard[i]; continue; }
+    let llS = 0, llF = 0;                // log-likelihoods (diagonal Gaussians), up to a constant
     for (let c = 0; c < 3; c++) {
-      const v = ch[c][i], s = mS[c][i] / nS[i], f = mF[c][i] / nF[i];
-      dS += (v - s) * (v - s); dF += (v - f) * (v - f);
+      const v = ch[c][i];
+      const ms = mS[c][i] / nS[i], vs = Math.max(FLOOR, qS[c][i] / nS[i] - ms * ms);
+      const mf = mF[c][i] / nF[i], vf = Math.max(FLOOR, qF[c][i] / nF[i] - mf * mf);
+      llS -= 0.5 * ((v - ms) * (v - ms) / vs + Math.log(vs));
+      llF -= 0.5 * ((v - mf) * (v - mf) / vf + Math.log(vf));
     }
-    out[i] = dS + dF < 1 ? hard[i] : dF / (dS + dF);
+    const pr = Math.min(0.98, Math.max(0.02, p[i]));
+    const z = Math.max(-30, Math.min(30, llS - llF + Math.log(pr / (1 - pr))));
+    out[i] = 1 / (1 + Math.exp(-z));
   }
   return out;
 }
