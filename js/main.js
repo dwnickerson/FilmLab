@@ -4,7 +4,7 @@ import { lensProfile, NO_LENS } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
 import { kelvinOf, setKelvin, slidersFor } from './kelvin.js';
 import { geometry, outputSize, ASPECTS, BORDERS, apply, invert } from './geometry.js';
-import { loadEdit, saveEdit, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, dumpAll, restoreAll, loadCached, saveCached } from './store.js';
+import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, dumpAll, restoreAll, loadCached, saveCached } from './store.js';
 import { readLutFile } from './customlut.js';
 import { exportItems, download, DEFAULT_PATTERN } from './export.js';
 import * as session from './session.js';
@@ -1582,7 +1582,7 @@ function updateSelection() {
   const n = items.filter((i) => i.selected).length, shownN = items.filter((i) => !i.el.hidden).length;
   $('#selcount').textContent = `${shownN < items.length ? `${shownN} of ` : ''}${items.length} photo${items.length === 1 ? '' : 's'}${n ? `, ${n} selected` : ''}`;
   $('#selall').checked = n > 0 && n === shownN;
-  for (const b of ['#autosel', '#pastesel', '#exportsel', '#removesel']) $(b).hidden = !n;
+  for (const b of ['#autosel', '#pastesel', '#exportsel', '#removesel', '#forgetsel']) $(b).hidden = !n;
   $('#pastesel').disabled = !clip;
   $('#selhint').hidden = n > 0 || items.length < 2;
   $('#kwsel').disabled = !items.some((i) => i.selected && i !== cur);
@@ -2378,9 +2378,17 @@ $('#autosel').onclick = async () => {
   busy(null);
   if (cur) { restoreCur(); syncUi(); queueFilmThumbs(); }
 };
-$('#removesel').onclick = () => {
+// Remove: out of the library only (the edits stay in this browser and come back with the file).
+// Remove and forget edits: wipes them too, so the photo opens fresh next time.
+$('#removesel').onclick = () => removeSelected(false);
+$('#forgetsel').onclick = () => {
+  const n = items.filter((x) => x.selected).length;
+  if (n && confirm(`Remove ${n === 1 ? 'this photo' : `these ${n} photos`} and forget ${n === 1 ? 'its' : 'their'} edits, rating, keywords and snapshots? Next time ${n === 1 ? 'it opens' : 'they open'} as shot. This can't be undone.`)) removeSelected(true);
+};
+function removeSelected(forget) {
   for (const i of items.filter((x) => x.selected)) {
     if (i.copyNo) forgetCopy(i);
+    if (forget) { clearTimeout(saveTimers.get(i)); saveTimers.delete(i); forgetPhoto(i.key); }
     i.el.remove(); items.splice(items.indexOf(i), 1);
     if (i === cur) cur = null;
   }
@@ -2388,7 +2396,7 @@ $('#removesel').onclick = () => {
   rememberLibrary();
   if (!cur && items.length) select(items[0]);
   if (!items.length) { $('#library').hidden = true; $('#empty').hidden = false; $('#panel').classList.add('disabled'); canvas.width = canvas.height = 1; $('#info').textContent = ''; drawOverlays(); }
-};
+}
 
 // your own LUTs
 $('#addlut').addEventListener('change', async (e) => {

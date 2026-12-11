@@ -28,6 +28,11 @@ async function tx(mode, fn, store = STORE) {
 export const loadEdit = (key) => tx('readonly', (s) => s.get(key));
 export const saveEdit = (key, settings) => tx('readwrite', (s) => s.put(settings, key));
 export const forgetAll = () => tx('readwrite', (s) => s.clear());
+// one photo's edit, rating, keywords and snapshots, and its cached history and depth map
+export async function forgetPhoto(key) {
+  await tx('readwrite', (s) => { for (const k of [key, 'rating|' + key, 'tags|' + key, 'snaps|' + key]) s.delete(k); });
+  await tx('readwrite', (s) => { for (const k of ['hist|' + key, 'depth|' + key]) s.delete(k); }, CACHE);
+}
 
 // your own LUTs: { key, name, table } (the baked 33^3 table, ~100 KB each)
 export const loadLuts = async () => (await tx('readonly', (s) => s.getAll(), LUTS)) || [];

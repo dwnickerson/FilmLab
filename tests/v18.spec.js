@@ -130,3 +130,21 @@ test('an exported JPEG says which film look and edits it has (EXIF User Comment 
   console.log('film tile:', film, '| comment:', comment);
   expect(errors).toEqual([]);
 });
+
+test('Remove and forget edits: the photo opens as shot next time', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  await page.click('.tabs button[data-tab=crop]');
+  await page.click('button[data-aspect="3:2"]');
+  await page.waitForTimeout(1200);
+  await page.click('#selall');
+  page.once('dialog', (d) => d.accept());
+  await page.click('#forgetsel');
+  await expect(page.locator('#strip .thumb')).toHaveCount(0);
+  await openPhoto(page);
+  await expect(page.locator('#aspects button.on')).toHaveText('Free');
+  await expect(page.locator('.tabs button.edited')).toHaveCount(0);
+  await page.click('.drawerbtn[data-drawer=histlist]');
+  await expect(page.locator('#histlist li > button:first-child')).toHaveText(['Opened']);
+  expect(errors).toEqual([]);
+});

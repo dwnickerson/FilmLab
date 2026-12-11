@@ -46,7 +46,7 @@ window.filmlabTheme();
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.8.8</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.8.9</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     <span class="long">Open photos</span><span class="short">Open</span>
@@ -310,6 +310,7 @@ window.filmlabTheme();
     <button class="btn small" id="contactsel" title="The selected photos (or all shown) as frames on film strips, on one sheet per 36, as a JPEG">Contact sheet</button>
     <button class="btn small" id="vcopy" title="Another version of this photo with its own edits (e.g. one color, one black and white)">Virtual copy</button>
     <button class="btn small" id="removesel" hidden>Remove</button>
+    <button class="btn small" id="forgetsel" hidden title="Take the selected photos out of the library and wipe their edits, rating, keywords and snapshots from this browser, so they open fresh next time">Remove and forget edits</button>
   </div>
   <div id="strip"></div>
 </footer>
@@ -380,6 +381,7 @@ window.filmlabTheme();
         <li><b>AI upscale</b> (in Export): 2× or 4× as big, with fine detail added back by an AI model (Real-ESRGAN) on this device; for small photos, crops and old scans. Up to 36 megapixels; slow on the processor (about a minute per megapixel of the original). Only used when the export is meant to be bigger than the photo.</li>
         <li><b>Export</b> with several selected saves them all as one .zip. On a phone you can choose <b>Share…</b> instead, to send the photos straight to Photos, Messages or another app.</li>
         <li><b>Virtual copy</b> adds another version of the current photo with its own edits, e.g. one in color and one in black and white. It is remembered like any photo; <b>Remove</b> deletes a copy.</li>
+        <li><b>Remove</b> takes the selected photos out of the library; their edits stay in this browser and come back if you open the same file again. <b>Remove and forget edits</b> also wipes their edits, rating, keywords and snapshots, so they open as shot.</li>
         <li><b>Grid</b> (or <kbd>G</kbd>) shows the photos as large pictures, to sort a folder: click one to pick it, rate it with the keys, move with the arrow keys; double-click it, or press <kbd>Enter</kbd> or <kbd>G</kbd>, to edit it.</li>
         <li><b>Contact sheet</b> lays the selected photos (or all shown) on strips of film on white paper, numbered, with the film's name on the edge, 36 to a sheet: a proof sheet to print or send. Saved as a JPEG (several sheets: a .zip).</li>
         <li>Rate photos with the stars (<kbd>1</kbd>–<kbd>5</kbd>, <kbd>0</kbd> clears) or reject them (✕ or <kbd>X</kbd>). <b>Show all</b> filters the library by rating.</li>
