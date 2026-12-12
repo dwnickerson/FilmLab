@@ -295,3 +295,38 @@ test('AVIF, WebP and 16-bit TIFF exports carry the camera details, the film and 
   }
   expect(errors).toEqual([]);
 });
+
+test('camera info line: names tidied, settings written the usual way, nothing for a photo with no EXIF', async ({ page }) => {
+  await page.goto('index.html');
+  const r = await page.evaluate(async () => {
+    const { cameraLine } = await import('./js/export.js');
+    return [
+      cameraLine({ make: 'Fujifilm', model: 'X100', focal: 23, aperture: 9, shutter: 1 / 750, iso: 200 }),
+      cameraLine({ make: 'Canon', model: 'Canon EOS R5', focal: 35.4, aperture: 2.8, shutter: 2, iso: 6400 }),
+      cameraLine({ make: 'NIKON CORPORATION', model: 'NIKON Z 6', aperture: 5.6, shutter: 1 / 125 }),
+      cameraLine({ make: 'SONY', model: 'ILCE-7M3', iso: 100 }),
+      cameraLine({}),
+    ];
+  });
+  expect(r[0]).toEqual({ camera: 'FUJIFILM X100 · 23MM', settings: 'F/9 · 1/750 · ISO 200' });
+  expect(r[1]).toEqual({ camera: 'CANON EOS R5 · 35MM', settings: 'F/2.8 · 2S · ISO 6400' });
+  expect(r[2]).toEqual({ camera: 'NIKON Z 6', settings: 'F/5.6 · 1/125' });
+  expect(r[3]).toEqual({ camera: 'SONY ILCE-7M3', settings: 'ISO 100' });
+  expect(r[4]).toBeNull();
+});
+
+test('camera info on with a photo that has no camera data: a plain border, no error', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  await page.click('#export');
+  await page.selectOption('#exformat', 'jpeg');
+  await page.selectOption('#exsize', 'ig');
+  await page.selectOption('#exig', '4:5');
+  await page.selectOption('#excap', 'off');
+  await page.selectOption('#excam', 'on');
+  const dl = page.waitForEvent('download');
+  await page.click('#exgo');
+  const buf = fs.readFileSync(await (await dl).path());
+  expect(buf[0]).toBe(0xff);
+  expect(errors).toEqual([]);
+});

@@ -138,7 +138,7 @@ function watermark(px, w, h, stride, max, { text, pos = 'br', size = 0.04, opaci
 // mode 'fit' sizes the photo to that width and adds a border only when Instagram would crop it;
 // '3:4' and '4:5' put the whole photo, with a margin, in a frame of that shape.
 export const IG = { width: 1080, wide: 1.91, tall: 3 / 4 };
-export function frameLayout(pw, ph, { width = IG.width, mode = 'fit', caption = false, long = 0 } = {}) {
+export function frameLayout(pw, ph, { width = IG.width, mode = 'fit', caption = false, camera = false, long = 0 } = {}) {
   const a = pw / ph;
   // a caption: a band under the photo, with a margin round it, for any export size
   if (mode === 'caption') {
@@ -148,7 +148,7 @@ export function frameLayout(pw, ph, { width = IG.width, mode = 'fit', caption = 
     return { FW: w + 2 * m, FH: h + m + band, w, h, x: m, y: m, u: long };
   }
   let FW = width, FH, margin = 0;
-  if (caption) {
+  if (caption || camera) {
     const m = Math.round(width * 0.03), band = Math.round(width * 0.08);
     if (mode === '3:4' || mode === '4:5') FH = Math.round(width * (mode === '3:4' ? 4 / 3 : 5 / 4));
     else FH = Math.min(Math.round(width / IG.tall), Math.max(Math.round(width / IG.wide), Math.round((width - 2 * m) / a) + m + band));
@@ -165,28 +165,61 @@ export function frameLayout(pw, ph, { width = IG.width, mode = 'fit', caption = 
   return { FW, FH, w, h, x: Math.round((FW - w) / 2), y: Math.round((FH - h) / 2) };
 }
 
-// The caption under the photo, like the printing on a film's edge: FILMLAB on the left, the
-// film on the right, in capitals, lined up with the photo's edges, in the app's IBM Plex Mono.
-// Amber on a black frame, dark grey on a white one.
-async function drawCaption(px, L, film, black) {
-  const fs = Math.max(10, Math.round(L.u * 0.0205)), font = `500 ${fs}px "IBM Plex Mono", ui-monospace, monospace`;
-  try { await document.fonts?.load(font, 'FILMLAB'); } catch { /* the fallback font will do */ }
+// The camera line from the photo's EXIF: "FUJIFILM X100 · 23MM" and "F/9 · 1/750 · ISO 200".
+// null when the photo has none (a screenshot, a picture from the web).
+export function cameraLine(f = {}) {
+  let make = String(f.make || '').replace(/\b(corporation|corp\.?|co\.,? ?ltd\.?|company|imaging|optical|electronics)\b/gi, '').replace(/[\s,]+$/, '').trim();
+  let model = String(f.model || '').trim();
+  if (make && model.toLowerCase().startsWith(make.split(/\s/)[0].toLowerCase())) make = '';   // "Canon" + "Canon EOS R5"
+  const body = [make, model].filter(Boolean).join(' ');
+  const focal = f.focal > 0 ? `${Math.round(f.focal)}MM` : '';
+  const ap = f.aperture > 0 ? `F/${+f.aperture.toFixed(1)}` : '';
+  const sh = f.shutter > 0 ? (f.shutter < 0.3 ? `1/${Math.round(1 / f.shutter)}` : `${+f.shutter.toFixed(1)}S`) : '';
+  const iso = f.iso > 0 ? `ISO ${Math.round(f.iso)}` : '';
+  const camera = [body, focal].filter(Boolean).join(' · ').toUpperCase(), settings = [ap, sh, iso].filter(Boolean).join(' · ');
+  return camera || settings ? { camera, settings } : null;
+}
+
+// The caption under the photo, like the printing on a film's edge, in capitals, lined up with
+// the photo's edges, in the app's IBM Plex Mono; amber on a black frame, dark grey on a white one.
+//   film caption:          FILMLAB ........................................ FILM
+//   film and camera:       FILMLAB    FUJIFILM X100 · 23MM · F/9 · 1/750 · ISO 200    FILM
+//   camera only:           FUJIFILM X100 · 23MM ........................ F/9 · 1/750 · ISO 200
+async function drawCaption(px, L, film, black, { caption = true, cam = null } = {}) {
+  const both = caption && cam;
+  const size = (k) => Math.max(9, Math.round(L.u * k)), font = (n) => `500 ${n}px "IBM Plex Mono", ui-monospace, monospace`;
+  let fs = size(both ? 0.016 : 0.0205);
+  try { await document.fonts?.load(font(fs), 'FILMLAB'); } catch { /* the fallback font will do */ }
   const c = new OffscreenCanvas(L.FW, L.FH), ctx = c.getContext('2d');
   ctx.putImageData(new ImageData(px, L.FW, L.FH), 0, 0);
   const y = L.y + L.h + Math.round(Math.min(L.u * 0.042, (L.FH - L.y - L.h) / 2));   // just under the photo
+  const ink = black ? '#e8a03c' : '#333333', dim = black ? '#aa7832' : '#787878';
   ctx.textBaseline = 'middle';
-  ctx.font = font;
-  ctx.fillStyle = black ? '#e8a03c' : '#333333';
-  ctx.textAlign = 'left';
-  ctx.fillText('FILMLAB', L.x, y);
-  if (film) {
-    ctx.fillStyle = black ? '#e8a03c' : '#333333';
-    ctx.textAlign = 'right';
-    ctx.fillText(film.toUpperCase(), L.x + L.w, y);
+  const put = (text, x, align, color, n = fs) => { ctx.font = font(n); ctx.textAlign = align; ctx.fillStyle = color; ctx.fillText(text, x, y); };
+  const wid = (text, n = fs) => { ctx.font = font(n); return ctx.measureText(text).width; };
+  const left = caption ? 'FILMLAB' : cam.camera, right = caption ? (film || '').toUpperCase() : cam.settings;
+  if (!caption && (!left || !right)) {                      // camera only, one half missing: it goes on the left
+    put(left || right, L.x, 'left', ink);
+  } else {
+    // camera only: both halves shrink together if they would meet
+    if (!caption) while (fs > size(0.011) && wid(left) + wid(right) + fs * 2 > L.w) fs--;
+    put(left, L.x, 'left', ink);
+    if (right) put(right, L.x + L.w, 'right', ink);
+  }
+  if (both) {
+    // the camera in the middle, smaller (down to 70%) and then without the camera body if it must
+    const room = L.w - wid('FILMLAB') - wid((film || '').toUpperCase()) - fs * 4;
+    const full = [cam.camera, cam.settings].filter(Boolean).join(' · ');
+    let text = full, n = fs;
+    while (n > Math.round(fs * 0.7) && wid(text, n) > room) n--;
+    if (wid(text, n) > room) { text = cam.settings || cam.camera; n = fs; while (n > Math.round(fs * 0.7) && wid(text, n) > room) n--; }
+    if (wid(text, n) <= room) {
+      const lw = wid('FILMLAB'), rw = wid((film || '').toUpperCase());
+      put(text, L.x + lw + (L.w - lw - rw) / 2, 'center', dim, n);   // centred in the space between
+    }
   }
   px.set(ctx.getImageData(0, 0, L.FW, L.FH).data);
 }
-
 // Shrink to exactly ow x oh with a Lanczos-3 filter (the one Photoshop, ImageMagick and
 // Lightroom use for downsizing), in two passes, rows then columns, on the linear halves.
 // The renderer then draws the picture about 1:1. Its own bilinear sampling, asked to shrink
@@ -273,7 +306,9 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
     for (let i = 0; i < px.length; i += 4) { px[i] = px[i + 1] = px[i + 2] = bg; px[i + 3] = 255; }
     for (let y = 0; y < L.h; y++) px.set(pic.subarray(y * L.w * 4, (y + 1) * L.w * 4), ((L.y + y) * L.FW + L.x) * 4);
     [w, h] = [L.FW, L.FH];
-    if (frame.caption || frame.mode === 'caption') await drawCaption(px, L, film, frame.bg === 'black');
+    const cam = frame.camera ? cameraLine(await meta()) : null;
+    const caption = frame.caption !== false && (frame.caption || frame.mode === 'caption');
+    if (caption || cam) await drawCaption(px, L, film, frame.bg === 'black', { caption, cam });
     if (wm) watermark(px, w, h, 4, 255, wm);
     return encode8(px, w, h);
   }
