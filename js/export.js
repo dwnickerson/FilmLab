@@ -192,7 +192,7 @@ export function frameLayout(pw, ph, { width = IG.width, mode = 'fit', caption = 
 
 // The caption under the photo, like the printing on a film's edge: FILMLAB on the left, the
 // film on the right, in capitals, lined up with the photo's edges, in the app's IBM Plex Mono.
-// Amber on a black frame, grey on a white one.
+// Amber on a black frame, dark grey on a white one.
 async function drawCaption(px, L, film, black) {
   const fs = Math.max(10, Math.round(L.u * 0.0205)), font = `500 ${fs}px "IBM Plex Mono", ui-monospace, monospace`;
   try { await document.fonts?.load(font, 'FILMLAB'); } catch { /* the fallback font will do */ }
@@ -201,7 +201,7 @@ async function drawCaption(px, L, film, black) {
   const y = L.y + L.h + Math.round(Math.min(L.u * 0.042, (L.FH - L.y - L.h) / 2));   // just under the photo
   ctx.textBaseline = 'middle';
   ctx.font = font;
-  ctx.fillStyle = black ? '#e8a03c' : '#8a8a8a';
+  ctx.fillStyle = black ? '#e8a03c' : '#333333';
   ctx.textAlign = 'left';
   ctx.fillText('FILMLAB', L.x, y);
   if (film) {
