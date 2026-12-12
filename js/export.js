@@ -175,24 +175,46 @@ export function frameLayout(pw, ph, { width = IG.width, mode = 'fit' } = {}) {
   return { FW, FH, w, h, x: Math.round((FW - w) / 2), y: Math.round((FH - h) / 2) };
 }
 
-// Area-average shrink by a whole factor f. The renderer samples with plain bilinear filtering,
-// which at 3-4 source pixels per output pixel turns fine repeats (brick, fabric, fences) into
-// moiré; shrinking first, averaging every source pixel, leaves it at most ~1.3 per pixel.
-function shrinkHalf(img, f) {
-  const { width: W, height: H, half } = img, w = Math.floor(W / f), h = Math.floor(H / f);
-  const h2f = halfToFloat(), out = new Uint16Array(w * h * 4), acc = new Float32Array(w * 4), n = 1 / (f * f);
-  for (let y = 0; y < h; y++) {
-    acc.fill(0);
-    for (let dy = 0; dy < f; dy++) {
-      const row = (y * f + dy) * W * 4;
-      for (let x = 0; x < w; x++) {
-        let p = row + x * f * 4;
-        for (let dx = 0; dx < f; dx++, p += 4) { acc[x * 4] += h2f[half[p]]; acc[x * 4 + 1] += h2f[half[p + 1]]; acc[x * 4 + 2] += h2f[half[p + 2]]; acc[x * 4 + 3] += h2f[half[p + 3]]; }
-      }
-    }
-    for (let i = 0; i < w * 4; i++) out[y * w * 4 + i] = toHalf(acc[i] * n);
+// Shrink to exactly ow x oh with a Lanczos-3 filter (the one Photoshop, ImageMagick and
+// Lightroom use for downsizing), in two passes, rows then columns, on the linear halves.
+// The renderer then draws the picture about 1:1. Its own bilinear sampling, asked to shrink
+// by 2-4x, turns fine repeats (brick) into moiré and fine print (signs) into a blur.
+function lanczosTaps(n, on) {
+  const sc = n / on, sup = 3 * Math.max(1, sc), taps = [];
+  const L = (x) => { if (x === 0) return 1; if (Math.abs(x) >= 3) return 0; const px = Math.PI * x; return 3 * Math.sin(px) * Math.sin(px / 3) / (px * px); };
+  for (let o = 0; o < on; o++) {
+    const c = (o + 0.5) * sc - 0.5, a = Math.max(0, Math.ceil(c - sup)), b = Math.min(n - 1, Math.floor(c + sup));
+    const idx = [], wt = [];
+    let sum = 0;
+    for (let k = a; k <= b; k++) { const v = L((k - c) / Math.max(1, sc)); idx.push(k); wt.push(v); sum += v; }
+    taps.push({ idx, wt: wt.map((v) => v / sum) });
   }
-  return { ...img, width: w, height: h, half: out, fullW: img.fullW || W, fullH: img.fullH || H };
+  return taps;
+}
+function resampleHalf(img, ow, oh) {
+  const { width: W, height: H, half } = img, h2f = halfToFloat();
+  const tx = lanczosTaps(W, ow), ty = lanczosTaps(H, oh);
+  const mid = new Float32Array(ow * H * 4);
+  for (let y = 0; y < H; y++) {
+    const row = y * W * 4;
+    for (let x = 0; x < ow; x++) {
+      const { idx, wt } = tx[x];
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let t = 0; t < idx.length; t++) { const p = row + idx[t] * 4, w = wt[t]; r += w * h2f[half[p]]; g += w * h2f[half[p + 1]]; b += w * h2f[half[p + 2]]; a += w * h2f[half[p + 3]]; }
+      const q = (y * ow + x) * 4; mid[q] = r; mid[q + 1] = g; mid[q + 2] = b; mid[q + 3] = a;
+    }
+  }
+  const out = new Uint16Array(ow * oh * 4);
+  for (let y = 0; y < oh; y++) {
+    const { idx, wt } = ty[y];
+    for (let x = 0; x < ow; x++) {
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let t = 0; t < idx.length; t++) { const p = (idx[t] * ow + x) * 4, w = wt[t]; r += w * mid[p]; g += w * mid[p + 1]; b += w * mid[p + 2]; a += w * mid[p + 3]; }
+      const q = (y * ow + x) * 4;
+      out[q] = toHalf(Math.max(0, r)); out[q + 1] = toHalf(Math.max(0, g)); out[q + 2] = toHalf(Math.max(0, b)); out[q + 3] = toHalf(Math.min(1, Math.max(0, a)));
+    }
+  }
+  return { ...img, width: ow, height: oh, half: out, fullW: img.fullW || W, fullH: img.fullH || H };
 }
 
 async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, up = 1, say = null, tags = null, frame = null }) {
@@ -223,8 +245,8 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
     // how many source pixels go into one output pixel (across the picture as cropped)
     const [pw, ph] = outputSize(item.settings, img.width, img.height);
     const want = frame && format !== 'tiff16' && format !== 'hdr' ? frameLayout(pw, ph, frame).w : outputSize(item.settings, img.width, img.height, maxLong)[0];
-    const f = Math.floor(pw / want / 1.25);
-    if (f >= 2) img = shrinkHalf(img, f);
+    const k = pw / want;
+    if (k > 1.05) img = resampleHalf(img, Math.max(1, Math.round(img.width / k)), Math.max(1, Math.round(img.height / k)));
   }
   R.setImage(img);
   let [w, h] = outputSize(item.settings, img.width, img.height, maxLong);
