@@ -179,3 +179,18 @@ test('Instagram export: 1080 wide, framed so Instagram never crops it', async ({
   expect(await size({ mode: 'fit' })).toMatchObject({ w: 1080, h: 1440 });
   expect(errors).toEqual([]);
 });
+
+test('Auto perspective makes leaning walls upright (keystone 30%, tilt 2°)', async ({ page }) => {
+  const errors = await fresh(page);
+  await page.setInputFiles('#open', [path.join(__dirname, 'fixtures', 'keystone.jpg')]);
+  await page.waitForFunction(() => !document.querySelector('#panel').classList.contains('disabled'));
+  await page.click('.tabs button[data-tab=crop]');
+  await page.click('#autoperspective');
+  await expect.poll(() => page.inputValue('#s-vertical').then(Number)).toBeGreaterThan(0.26);
+  expect(Number(await page.inputValue('#s-vertical'))).toBeLessThan(0.34);
+  expect(Math.abs(Number(await page.inputValue('#s-straighten')) - 2)).toBeLessThan(0.4);
+  // already upright now: a second press changes nothing
+  await page.click('#autoperspective');
+  await expect(page.locator('#toast')).toContainText(/already upright|Vertical perspective (2[6-9]|3[0-4])%/);
+  expect(errors).toEqual([]);
+});

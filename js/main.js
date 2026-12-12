@@ -2259,6 +2259,81 @@ $('#autostraight').onclick = () => {
   set({ straighten: Math.max(-45, Math.min(45, Math.round(a * 10) / 10)) });
   toast(`Straightened by ${a.toFixed(1)}°. Fine-tune with the Straighten slider.`);
 };
+// Auto perspective (like Lightroom's Upright, Vertical): make lines that are nearly upright truly
+// upright. Edges come from the structure tensor of the uncorrected picture (strong, one clear
+// direction, within 25° of vertical). In the oriented picture, centred, a point (x, y) is drawn at
+// (x, y) / (1 - kv y); an edge running (dx, dy) comes out upright, after Straighten th, when
+//   dx = kv (y dx - x dy) - th dy
+// which is linear in kv and th: fitted by least squares, reweighted so stray edges count less.
+function perspectiveFit(px, w, h, Wo, Ho) {
+  const n = w * h, L = new Float32Array(n);
+  for (let i = 0; i < n; i++) L[i] = 0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2];
+  const xx = new Float32Array(n), xy = new Float32Array(n), yy = new Float32Array(n);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    // Scharr, not Sobel: Sobel reads a line a few degrees off upright as nearer upright than it is
+    // (that alone made the fit 6-7% short); Scharr keeps the angle true
+    const gx = 3 * L[i - w + 1] + 10 * L[i + 1] + 3 * L[i + w + 1] - 3 * L[i - w - 1] - 10 * L[i - 1] - 3 * L[i + w - 1];
+    const gy = 3 * L[i + w - 1] + 10 * L[i + w] + 3 * L[i + w + 1] - 3 * L[i - w - 1] - 10 * L[i - w] - 3 * L[i - w + 1];
+    xx[i] = gx * gx; xy[i] = gx * gy; yy[i] = gy * gy;
+  }
+  const box = (a) => {                // 5x5 mean, twice: about a 2 px Gaussian
+    const t = new Float32Array(n), o = new Float32Array(n);
+    for (let pass = 0; pass < 2; pass++) {
+      const src = pass ? o.slice() : a;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let d = -2; d <= 2; d++) s += src[y * w + Math.min(w - 1, Math.max(0, x + d))]; t[y * w + x] = s / 5; }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0; for (let d = -2; d <= 2; d++) s += t[Math.min(h - 1, Math.max(0, y + d)) * w + x]; o[y * w + x] = s / 5; }
+    }
+    return o;
+  };
+  const Jxx = box(xx), Jxy = box(xy), Jyy = box(yy);
+  const pts = [], energy = [];
+  for (let y = 4; y < h - 4; y += 2) for (let x = 4; x < w - 4; x += 2) {
+    const i = y * w + x, a = Jxx[i], b = Jxy[i], c = Jyy[i], tr = a + c;
+    if (tr <= 0) continue;
+    const dl = Math.sqrt((a - c) * (a - c) + 4 * b * b), coh = dl / tr;
+    if (coh < 0.75) continue;
+    // the edge runs across the main gradient direction
+    const ga = 0.5 * Math.atan2(2 * b, a - c);     // gradient angle
+    let dx = -Math.sin(ga), dy = Math.cos(ga);
+    if (dy < 0) { dx = -dx; dy = -dy; }
+    if (Math.abs(dx) > Math.tan(25 * Math.PI / 180) * dy) continue;
+    pts.push([(x + 0.5 - w / 2) * Wo / w, (y + 0.5 - h / 2) * Ho / h, dx, dy, tr * coh]);
+    energy.push(tr * coh);
+  }
+  if (pts.length < 200) return null;
+  const cut = energy.sort((p, q) => p - q)[Math.floor(energy.length * 0.7)];
+  const use = pts.filter((p) => p[4] >= cut);
+  let kv = 0, th = 0, scale = 0.05;
+  for (let it = 0; it < 6; it++) {
+    let a11 = 0, a12 = 0, a22 = 0, b1 = 0, b2 = 0;
+    for (const [x, y, dx, dy, e] of use) {
+      const u = y * dx - x * dy, v = -dy, r = dx - kv * u - th * v;
+      const t = r / (3 * scale), wt = Math.sqrt(e) * (it && Math.abs(t) < 1 ? (1 - t * t) ** 2 : it ? 0 : 1);
+      a11 += wt * u * u; a12 += wt * u * v; a22 += wt * v * v; b1 += wt * u * dx; b2 += wt * v * dx;
+    }
+    const det = a11 * a22 - a12 * a12;
+    if (!det) return null;
+    kv = (b1 * a22 - b2 * a12) / det; th = (a11 * b2 - a12 * b1) / det;
+    const res = use.map(([x, y, dx, dy]) => Math.abs(dx - kv * (y * dx - x * dy) + th * dy)).sort((p, q) => p - q);
+    scale = Math.max(0.01, res[Math.floor(res.length / 2)] * 1.48);
+  }
+  th = Math.atan(th);
+  return { vertical: kv * (Ho / 2) / 0.45, straighten: th * 180 / Math.PI, n: use.length };
+}
+$('#autoperspective').onclick = () => {
+  if (!cur?.img) return;
+  const s0 = { ...st(), straighten: 0, vertical: 0, horizontal: 0, crop: null, aspect: 'original', cropX: 0, cropY: 0, border: null, film: null, masks: [], spots: [], leak: 0, dust: 0, curve: null };
+  const g = geometry(s0, cur.img.width, cur.img.height);
+  const w = g.aspect >= 1 ? 900 : Math.round(900 * g.aspect), h = g.aspect >= 1 ? Math.round(900 / g.aspect) : 900;
+  const f = perspectiveFit(R.render(s0, cur.lens, { w, h, read: true }), w, h, g.Wo, g.Ho);
+  if (!f) { toast('No clear upright lines (walls, poles, door frames) found.'); return; }
+  const vertical = Math.round(Math.max(-1, Math.min(1, f.vertical)) * 100) / 100;
+  const straighten = Math.round(Math.max(-45, Math.min(45, f.straighten)) * 10) / 10;
+  if (Math.abs(vertical) < 0.01 && Math.abs(straighten) < 0.1) { toast('The upright lines are already upright.'); return; }
+  set({ vertical, horizontal: 0, straighten });
+  toast(`Vertical perspective ${Math.round(vertical * 100)}%, straightened ${straighten.toFixed(1)}°${Math.abs(f.vertical) > 1 ? ' (as far as the slider goes)' : ''}. Fine-tune with the sliders.`);
+};
 $('#reset').onclick = () => {
   if (!cur) return;
   set({ ...DEFAULTS });
