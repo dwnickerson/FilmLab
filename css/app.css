@@ -129,6 +129,8 @@ dialog { background: var(--panel); color: var(--text); border: 1px solid var(--l
 dialog::backdrop { background: rgba(0, 0, 0, .6); }
 dialog form { display: flex; flex-direction: column; gap: 12px; }
 dialog h2 { margin: 0; font-size: 18px; }
+/* the dialog opens with its title focused, so a phone does not pop open the first menu */
+dialog h2:focus { outline: none; }
 dialog label { display: flex; flex-direction: column; gap: 4px; }
 dialog select { font: inherit; padding: 6px; background: var(--btn); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
 #helpdlg { width: min(640px, 94vw); max-height: 88dvh; padding: 0; }
