@@ -5,6 +5,7 @@ import { decodeRaw, decode, isRaw } from './decode.js';
 import { upscale as aiUpscale, upscaleTiles } from './ai.js';
 const UP_MAX = 36e6;          // AI upscale: at most this many pixels out
 import { outputSize } from './geometry.js';
+import { halfToFloat, toHalf } from './half.js';
 import { exifFields, exifSegment, xmpSegment, withExif } from './exif.js';
 import { Zip, ZipPassThrough } from '../vendor/fflate/fflate.js';
 
@@ -174,6 +175,26 @@ export function frameLayout(pw, ph, { width = IG.width, mode = 'fit' } = {}) {
   return { FW, FH, w, h, x: Math.round((FW - w) / 2), y: Math.round((FH - h) / 2) };
 }
 
+// Area-average shrink by a whole factor f. The renderer samples with plain bilinear filtering,
+// which at 3-4 source pixels per output pixel turns fine repeats (brick, fabric, fences) into
+// moiré; shrinking first, averaging every source pixel, leaves it at most ~1.3 per pixel.
+function shrinkHalf(img, f) {
+  const { width: W, height: H, half } = img, w = Math.floor(W / f), h = Math.floor(H / f);
+  const h2f = halfToFloat(), out = new Uint16Array(w * h * 4), acc = new Float32Array(w * 4), n = 1 / (f * f);
+  for (let y = 0; y < h; y++) {
+    acc.fill(0);
+    for (let dy = 0; dy < f; dy++) {
+      const row = (y * f + dy) * W * 4;
+      for (let x = 0; x < w; x++) {
+        let p = row + x * f * 4;
+        for (let dx = 0; dx < f; dx++, p += 4) { acc[x * 4] += h2f[half[p]]; acc[x * 4 + 1] += h2f[half[p + 1]]; acc[x * 4 + 2] += h2f[half[p + 2]]; acc[x * 4 + 3] += h2f[half[p + 3]]; }
+      }
+    }
+    for (let i = 0; i < w * 4; i++) out[y * w * 4 + i] = toHalf(acc[i] * n);
+  }
+  return { ...img, width: w, height: h, half: out, fullW: img.fullW || W, fullH: img.fullH || H };
+}
+
 async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, up = 1, say = null, tags = null, frame = null }) {
   const limit = R.maxTex;
   let img;
@@ -197,6 +218,13 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
       big.baseEV = img.baseEV;
       img = big;
     }
+  }
+  {
+    // how many source pixels go into one output pixel (across the picture as cropped)
+    const [pw, ph] = outputSize(item.settings, img.width, img.height);
+    const want = frame && format !== 'tiff16' && format !== 'hdr' ? frameLayout(pw, ph, frame).w : outputSize(item.settings, img.width, img.height, maxLong)[0];
+    const f = Math.floor(pw / want / 1.25);
+    if (f >= 2) img = shrinkHalf(img, f);
   }
   R.setImage(img);
   let [w, h] = outputSize(item.settings, img.width, img.height, maxLong);
