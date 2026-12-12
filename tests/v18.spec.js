@@ -194,3 +194,51 @@ test('Auto perspective makes leaning walls upright (keystone 30%, tilt 2°)', as
   await expect(page.locator('#toast')).toContainText(/already upright|Vertical perspective (2[6-9]|3[0-4])%/);
   expect(errors).toEqual([]);
 });
+
+test('export caption: "FilmLab" left, the film right, under the photo', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  await page.evaluate(() => [...document.querySelectorAll('#films .film')][3].click());
+  await page.waitForTimeout(400);
+  const shot = async (opts) => {
+    await page.click('#export');
+    await page.selectOption('#exformat', 'jpeg');
+    await page.selectOption('#exsize', opts.size);
+    if (opts.mode) await page.selectOption('#exig', opts.mode);
+    await page.selectOption('#excap', 'on');
+    await page.selectOption('#exigbg', opts.bg || 'white');
+    const dl = page.waitForEvent('download');
+    await page.click('#exgo');
+    const file = await (await dl).path();
+    await page.keyboard.press('Escape');
+    const b64 = fs.readFileSync(file).toString('base64');
+    if (opts.save) fs.writeFileSync(opts.save, Buffer.from(b64, 'base64'));
+    // in the page: size, and dark (or light) text in the band below the photo, left and right
+    return page.evaluate(async ([b64, black]) => {
+      const bm = await createImageBitmap(await (await fetch('data:image/jpeg;base64,' + b64)).blob());
+      const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d');
+      x.drawImage(bm, 0, 0);
+      const W = bm.width, H = bm.height, d = x.getImageData(0, 0, W, H).data;
+      // ink in rows where the middle column is frame, not photo (the photo covers the middle)
+      const bg = (v) => (black ? v < 40 : v > 215), isInk = (v) => (black ? v > 120 : v < 160);
+      const rows = [];
+      for (let y = Math.round(H / 2); y < H; y++) if (bg(d[(y * W + Math.round(W / 2)) * 4]) && bg(d[(y * W + Math.round(W / 2) + 7) * 4])) rows.push(y);
+      const ink = (x0, x1) => { let n = 0; for (const y of rows) for (let xx = Math.round(x0); xx < Math.round(x1); xx++) if (isInk(d[(y * W + xx) * 4])) n++; return n; };
+      return { w: W, h: H, left: ink(0, W / 3), right: ink(W * 2 / 3, W), mid: ink(W * 0.45, W * 0.55) };
+    }, [b64, opts.bg === 'black']);
+  };
+  const a = await shot({ size: '2048', save: test.info().outputPath('caption-2048.jpg') });
+  expect(Math.max(a.w, a.h)).toBe(2048);
+  expect(a.left).toBeGreaterThan(30);
+  expect(a.right).toBeGreaterThan(50);
+  expect(a.mid).toBe(0);
+  const b = await shot({ size: 'ig', mode: '3:4', bg: 'black', save: test.info().outputPath('caption-ig-black.jpg') });
+  expect(b).toMatchObject({ w: 1080, h: 1440 });
+  expect(b.left).toBeGreaterThan(20);
+  const c = await shot({ size: 'ig', mode: 'fit' });
+  expect(c.w).toBe(1080);
+  expect(c.h / c.w).toBeLessThanOrEqual(4 / 3);
+  expect(c.h / c.w).toBeGreaterThanOrEqual(1 / 1.91);
+  expect(c.left).toBeGreaterThan(20);
+  expect(errors).toEqual([]);
+});

@@ -163,9 +163,24 @@ function watermark(px, w, h, stride, max, { text, pos = 'br', size = 0.04, opaci
 // mode 'fit' sizes the photo to that width and adds a border only when Instagram would crop it;
 // '3:4' and '4:5' put the whole photo, with a margin, in a frame of that shape.
 export const IG = { width: 1080, wide: 1.91, tall: 3 / 4 };
-export function frameLayout(pw, ph, { width = IG.width, mode = 'fit' } = {}) {
+export function frameLayout(pw, ph, { width = IG.width, mode = 'fit', caption = false, long = 0 } = {}) {
   const a = pw / ph;
+  // a caption: a band under the photo, with a margin round it, for any export size
+  if (mode === 'caption') {
+    const m = Math.round(long * 0.03), band = Math.round(long * 0.075);
+    const s = Math.min((long - 2 * m) / pw, (long - m - band) / ph);
+    const w = Math.round(pw * s), h = Math.round(ph * s);
+    return { FW: w + 2 * m, FH: h + m + band, w, h, x: m, y: m, u: long };
+  }
   let FW = width, FH, margin = 0;
+  if (caption) {
+    const m = Math.round(width * 0.03), band = Math.round(width * 0.08);
+    if (mode === '3:4' || mode === '4:5') FH = Math.round(width * (mode === '3:4' ? 4 / 3 : 5 / 4));
+    else FH = Math.min(Math.round(width / IG.tall), Math.max(Math.round(width / IG.wide), Math.round((width - 2 * m) / a) + m + band));
+    const s = Math.min((FW - 2 * m) / pw, (FH - m - band) / ph);
+    const w = Math.round(pw * s), h = Math.round(ph * s);
+    return { FW, FH, w, h, x: Math.round((FW - w) / 2), y: m + Math.round((FH - m - band - h) / 2), u: width };
+  }
   if (mode === '3:4' || mode === '4:5') { FH = Math.round(width * (mode === '3:4' ? 4 / 3 : 5 / 4)); margin = Math.round(width * 0.03); }
   else if (a > IG.wide) FH = Math.round(width / IG.wide);
   else if (a < IG.tall) FH = Math.round(width / IG.tall);
@@ -173,6 +188,27 @@ export function frameLayout(pw, ph, { width = IG.width, mode = 'fit' } = {}) {
   const s = Math.min((FW - 2 * margin) / pw, (FH - 2 * margin) / ph);
   const w = Math.round(pw * s), h = Math.round(ph * s);
   return { FW, FH, w, h, x: Math.round((FW - w) / 2), y: Math.round((FH - h) / 2) };
+}
+
+// The caption under the photo: "FilmLab" on the left, the film on the right,
+// lined up with the photo's edges, in the app's own font (IBM Plex Sans).
+async function drawCaption(px, L, film, black) {
+  const fs = Math.max(10, Math.round(L.u * 0.022)), font = (wt) => `${wt} ${fs}px "IBM Plex Sans", system-ui, sans-serif`;
+  try { await document.fonts?.load(font(400), 'FilmLab'); } catch { /* the fallback font will do */ }
+  const c = new OffscreenCanvas(L.FW, L.FH), ctx = c.getContext('2d');
+  ctx.putImageData(new ImageData(px, L.FW, L.FH), 0, 0);
+  const y = L.y + L.h + Math.round(Math.min(L.u * 0.042, (L.FH - L.y - L.h) / 2));   // just under the photo
+  ctx.textBaseline = 'middle';
+  ctx.font = font(400);
+  ctx.fillStyle = black ? '#8f8f8f' : '#8a8a8a';
+  ctx.textAlign = 'left';
+  ctx.fillText('FilmLab', L.x, y);
+  if (film) {
+    ctx.fillStyle = black ? '#e8e8e8' : '#333333';
+    ctx.textAlign = 'right';
+    ctx.fillText(film, L.x + L.w, y);
+  }
+  px.set(ctx.getImageData(0, 0, L.FW, L.FH).data);
 }
 
 // Shrink to exactly ow x oh with a Lanczos-3 filter (the one Photoshop, ImageMagick and
@@ -217,7 +253,7 @@ function resampleHalf(img, ow, oh) {
   return { ...img, width: ow, height: oh, half: out, fullW: img.fullW || W, fullH: img.fullH || H };
 }
 
-async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, up = 1, say = null, tags = null, frame = null }) {
+async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, up = 1, say = null, tags = null, frame = null, film = '' }) {
   const limit = R.maxTex;
   let img;
   if (isRaw(item.file)) {
@@ -244,6 +280,7 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
   {
     // how many source pixels go into one output pixel (across the picture as cropped)
     const [pw, ph] = outputSize(item.settings, img.width, img.height);
+    if (frame?.mode === 'caption') frame = { ...frame, long: Number.isFinite(maxLong) && maxLong > 0 ? maxLong : Math.max(pw, ph) };
     const want = frame && format !== 'tiff16' && format !== 'hdr' ? frameLayout(pw, ph, frame).w : outputSize(item.settings, img.width, img.height, maxLong)[0];
     const k = pw / want;
     if (k > 1.05) img = resampleHalf(img, Math.max(1, Math.round(img.width / k)), Math.max(1, Math.round(img.height / k)));
@@ -260,6 +297,7 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
     for (let i = 0; i < px.length; i += 4) { px[i] = px[i + 1] = px[i + 2] = bg; px[i + 3] = 255; }
     for (let y = 0; y < L.h; y++) px.set(pic.subarray(y * L.w * 4, (y + 1) * L.w * 4), ((L.y + y) * L.FW + L.x) * 4);
     [w, h] = [L.FW, L.FH];
+    if (frame.caption || frame.mode === 'caption') await drawCaption(px, L, film, frame.bg === 'black');
     if (wm) watermark(px, w, h, 4, 255, wm);
     return encode8(px, w, h);
   }
@@ -296,8 +334,8 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
   for (const [n, item] of list.entries()) {
     progress(n / list.length, list.length > 1 ? `Developing ${n + 1} of ${list.length}: ${item.file.name}` : `Developing ${item.file.name} at full quality…`);
     await ensurePreview(item);
-    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, up, frame, tags: tags?.(item), say: (t) => progress(n / list.length, t) });
     const filmName = item.settings.film ? R.filmByKey?.[item.settings.film]?.name : '';
+    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, up, frame, film: filmName || '', tags: tags?.(item), say: (t) => progress(n / list.length, t) });
     let name = fileName(item, { pattern, n: n + 1, filmName, ext });
     for (let k = 2; used.has(name); k++) name = fileName(item, { pattern, n: n + 1, filmName, ext }).replace(/(\.\w+)$/, `-${k}$1`);
     used.add(name);
