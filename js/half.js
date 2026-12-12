@@ -4,9 +4,11 @@ export function toHalf(v) {
   F1[0] = v;
   const i = U1[0];
   const s = (i >>> 16) & 0x8000, e = ((i >>> 23) & 0xff) - 112, m = i & 0x7fffff;
-  if (e <= 0) return s | ((m | 0x800000) >> (1 - e + 13));
+  // rounded to the nearest half (cutting the low bits off made everything 0.04% darker)
+  if (e <= 0) { if (e < -10) return s; const sh = 14 - e; return s | (((m | 0x800000) + (1 << (sh - 1))) >> sh); }
   if (e >= 31) return s | 0x7c00;
-  return s | (e << 10) | (m >> 13);
+  const h = ((e << 10) | (m >> 13)) + ((m >> 12) & 1);   // a carry runs into the exponent, as it should
+  return s | Math.min(h, 0x7c00);
 }
 // half -> float for every 16-bit pattern
 let H2F;

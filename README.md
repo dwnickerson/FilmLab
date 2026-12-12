@@ -77,7 +77,7 @@ You need a browser with WebGL2: any current Chrome, Edge, Firefox or Safari (des
 
 ## Tests
 
-[Playwright](https://playwright.dev) drives a real browser through the app, and [axe-core](https://github.com/dequelabs/axe-core) checks text contrast. You need Node.js. The first time:
+[Playwright](https://playwright.dev) drives a real browser through the app, and [axe-core](https://github.com/dequelabs/axe-core) checks text contrast. [AUDIT.md](AUDIT.md) has the last full check of accuracy, speed and accessibility against outside tools. You need Node.js. The first time:
 
 ```bash
 npm install

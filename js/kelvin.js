@@ -3,7 +3,8 @@
 // LibRaw gives the camera's as-shot multipliers (cam_mul), its XYZ->camera matrix
 // (cam_xyz, Adobe's) and camera->sRGB (rgb_cam). From those: what colour a light of
 // T kelvin comes out as in the developed picture, and so which temp/tint make it neutral.
-// The light's colour: CIE daylight/Planckian locus, Kim et al. (2002) cubic fit, 1667-25000 K.
+// The light's colour: the Planckian (black-body) locus, Kim et al. (2002) cubic fit, 1667-25000 K
+// (checked against exact black-body integration in colour-science: within 0.0003 u'v').
 
 export function planckXY(T) {
   T = Math.min(25000, Math.max(1667, T));

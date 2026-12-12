@@ -214,7 +214,8 @@ dialog .row { justify-content: flex-end; }
 /* hue sliders */
 .slider.hue input { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); border-radius: 4px; height: 8px; }
 /* film sliders: greyed until a look is picked; on computers they stay in view while the looks scroll */
-.slider.off { opacity: .45; }
+/* an effect that is off: the track fades, the words stay readable (WCAG contrast) */
+.slider.off input[type=range] { opacity: .45; }
 #filmhead { display: flex; flex-direction: column; gap: 10px; }
 /* the sliders, the groups and the LUT row stay put; only the film tiles scroll */
 @media (min-width: 821px) and (min-height: 900px) {
@@ -368,3 +369,5 @@ body:has(#busy:not([hidden])) #toast { bottom: 190px; }
 /* a tab that holds an edit */
 .tabs button { position: relative; }
 .tabs button.edited::after { content: ''; position: absolute; top: 5px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+/* the preset buttons are added by the script: their row is kept from the start, so the tabs do not jump down (layout shift) */
+#presets { min-height: 25px; }

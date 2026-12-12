@@ -344,6 +344,11 @@ def main():
         x0, y0 = (i % cols) * GRID * GRID, (i // cols) * GRID
         out[y0:y0 + GRID, x0:x0 + GRID * GRID] = np.frombuffer(t, np.uint8).reshape(GRID, GRID, GRID, 3).transpose(1, 0, 2, 3).reshape(GRID, GRID * GRID, 3)
     Image.fromarray(out).save(DATA / "films.png", optimize=True)
+    try:   # oxipng with zopfli: the same pixels, 11% smaller (pip install pyoxipng; takes minutes)
+        import oxipng
+        oxipng.optimize(DATA / "films.png", level=6, strip=oxipng.StripChunks.safe(), deflate=oxipng.Deflaters.zopfli(15))
+    except ImportError:
+        print("(pip install pyoxipng to make films.png 11% smaller)")
     meta["films"] = films
     (DATA / "films.json").write_text(json.dumps(meta, indent=1))
     print(f"{n} films -> {DATA / 'films.png'} ({(DATA / 'films.png').stat().st_size // 1024} KB)")

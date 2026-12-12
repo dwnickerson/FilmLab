@@ -44,7 +44,14 @@ export function exifSegment(f, w, h) {
   add(ifd0, 272, 2, str(f.model));
   add(ifd0, 274, 3, 1);
   add(ifd0, 305, 2, 'Filmlab');
+  add(ifd0, 282, 5, 72);                      // the tags the EXIF standard requires of a JPEG:
+  add(ifd0, 283, 5, 72);                      // resolution 72 dpi, in inches,
+  add(ifd0, 296, 3, 2);
   add(ifd0, 306, 2, f.time);
+  add(ifd0, 531, 3, 1);                       // YCbCr centred
+  add(exif, 36864, 7, Uint8Array.of(48, 50, 51, 50));   // EXIF version 2.32
+  add(exif, 37121, 7, Uint8Array.of(1, 2, 3, 0));       // components Y Cb Cr
+  add(exif, 40960, 7, Uint8Array.of(48, 49, 48, 48));   // FlashPix version 1.0
   if (f.shutter > 0) add(exif, 33434, 5, f.shutter);
   if (f.aperture > 0) add(exif, 33437, 5, f.aperture);
   if (f.iso > 0) add(exif, 34855, 3, Math.min(65535, Math.round(f.iso)));
@@ -69,6 +76,7 @@ export function exifSegment(f, w, h) {
   const enc = new TextEncoder();
   const bytes = (e) => {
     if (e.type === 2) return enc.encode(e.value + '\0');      // UTF-8, as most readers take it
+    if (e.type === 7 && e.value instanceof Uint8Array) return e.value;
     if (e.type === 7) {                         // User Comment: 8-byte character code, then the text
       const ascii = /^[\x20-\x7e]*$/.test(e.value);
       const body = ascii ? enc.encode(e.value) : new Uint8Array(new Uint16Array([...e.value].flatMap((c) => { const n = c.codePointAt(0); return n > 0xffff ? [0xd800 + ((n - 0x10000) >> 10), 0xdc00 + ((n - 0x10000) & 0x3ff)] : [n]; })).buffer);

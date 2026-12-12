@@ -3,7 +3,7 @@ import { decode, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
 import { lensProfile, NO_LENS } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
 import { kelvinOf, setKelvin, slidersFor } from './kelvin.js';
-import { geometry, outputSize, ASPECTS, BORDERS, apply, invert } from './geometry.js';
+import { geometry, ASPECTS, BORDERS, apply, invert } from './geometry.js';
 import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, dumpAll, restoreAll, loadCached, saveCached } from './store.js';
 import { readLutFile } from './customlut.js';
 import { exportItems, download, DEFAULT_PATTERN } from './export.js';
@@ -70,7 +70,6 @@ const SLIDERS = {
     { key: 'cropY', label: 'Crop position ↑ ↓', min: -1, max: 1, step: 0.01, fmt: pct },
   ],
 };
-const GEOMETRY_KEYS = ['rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'vertical', 'horizontal', 'spots'];
 const sliderEls = {};
 
 for (const [group, list] of Object.entries(SLIDERS)) {
@@ -1058,7 +1057,7 @@ const BRUSH_SLIDERS = [
   { key: 'soft', label: 'Brush softness', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
   { key: 'flow', label: 'Brush strength', min: 0.05, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
 ];
-const brushEls = BRUSH_SLIDERS.map((d) => {
+BRUSH_SLIDERS.forEach((d) => {
   const el = document.createElement('div');
   el.className = 'slider';
   el.innerHTML = `<label for="b-${d.key}">${d.label}</label><output>${d.fmt(brushPrefs[d.key])}</output><input type="range" id="b-${d.key}" min="${d.min}" max="${d.max}" step="${d.step}" value="${brushPrefs[d.key]}">`;
@@ -1632,7 +1631,7 @@ async function select(item) {
   view.zoom = 'fit';
   items.forEach((i) => i.el.classList.toggle('current', i === item));
   item.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  $('#panel').classList.remove('disabled');
+  $('#panel').classList.remove('disabled'); $('#panel').inert = false;
   for (const b of ['#before', '#export']) $(b).disabled = false;
   showInfo();
   showRating(item);
@@ -2470,7 +2469,7 @@ function removeSelected(forget) {
   updateSelection();
   rememberLibrary();
   if (!cur && items.length) select(items[0]);
-  if (!items.length) { $('#library').hidden = true; $('#empty').hidden = false; $('#panel').classList.add('disabled'); canvas.width = canvas.height = 1; $('#info').textContent = ''; drawOverlays(); }
+  if (!items.length) { $('#library').hidden = true; $('#empty').hidden = false; $('#panel').classList.add('disabled'); $('#panel').inert = true; canvas.width = canvas.height = 1; $('#info').textContent = ''; drawOverlays(); }
 }
 
 // your own LUTs
@@ -2986,7 +2985,6 @@ function drawSpotOverlay(svg) {
   spots.forEach((q, i) => {
     const c = cToScreen(q.x, q.y), s2 = cToScreen(q.sx, q.sy), e = cToScreen(q.x + q.r, q.y);
     const rr = Math.max(4, Math.hypot(e[0] - c[0], e[1] - c[1]));
-    const on = i === activeSpot ? ' class="on"' : '';
     out += `<line class="axis" x1="${c[0]}" y1="${c[1]}" x2="${s2[0]}" y2="${s2[1]}"/>`;
     out += `<circle class="ring${i === activeSpot ? ' on' : ''}" cx="${c[0]}" cy="${c[1]}" r="${rr}"/>`;
     out += `<circle class="ring src${i === activeSpot ? ' on' : ''}" cx="${s2[0]}" cy="${s2[1]}" r="${rr}"/>`;

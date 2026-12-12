@@ -128,6 +128,9 @@ test('an exported JPEG says which film look and edits it has (EXIF User Comment 
   expect(xmp).toContain('<filmlab:Film>');
   expect(xmp).toContain('<xmp:CreatorTool>Filmlab</xmp:CreatorTool>');
   console.log('film tile:', film, '| comment:', comment);
+  // the tags the EXIF standard requires of a JPEG (exiftool -validate checks these)
+  const all = await exifr.parse(file, { tiff: true, exif: true, translateValues: false, reviveValues: false });
+  for (const k of ['XResolution', 'YResolution', 'ResolutionUnit', 'YCbCrPositioning', 'ExifVersion', 'ComponentsConfiguration', 'FlashpixVersion']) expect(all[k], k).toBeDefined();
   expect(errors).toEqual([]);
 });
 
@@ -241,4 +244,18 @@ test('export caption: FILMLAB left, the film right, under the photo', async ({ p
   expect(c.h / c.w).toBeGreaterThanOrEqual(1 / 1.91);
   expect(c.left).toBeGreaterThan(20);
   expect(errors).toEqual([]);
+});
+
+test('half floats round to the nearest value (cutting the bits off made pictures 0.04% darker)', async ({ page }) => {
+  await page.goto('index.html');
+  const r = await page.evaluate(async () => {
+    const { toHalf, halfToFloat } = await import('./js/half.js');
+    const h = halfToFloat();
+    let bias = 0, worst = 0;
+    for (let k = 0; k < 50000; k++) { const v = Math.exp((k / 50000) * 18 - 9.5); const e = (h[toHalf(v)] - v) / v; bias += e; worst = Math.max(worst, Math.abs(e)); }
+    return { bias: bias / 50000, worst, big: h[toHalf(1e6)], one: h[toHalf(1)], zero: toHalf(0) };
+  });
+  expect(Math.abs(r.bias)).toBeLessThan(5e-5);
+  expect(r.worst).toBeLessThanOrEqual(2 ** -11 + 1e-9);
+  expect(r).toMatchObject({ big: 65504, one: 1, zero: 0 });
 });
