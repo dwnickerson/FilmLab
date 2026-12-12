@@ -195,7 +195,7 @@ test('Auto perspective makes leaning walls upright (keystone 30%, tilt 2°)', as
   expect(errors).toEqual([]);
 });
 
-test('export caption: "FilmLab" left, the film right, under the photo', async ({ page }) => {
+test('export caption: FILMLAB left, the film right, under the photo', async ({ page }) => {
   const errors = await fresh(page);
   await openPhoto(page);
   await page.evaluate(() => [...document.querySelectorAll('#films .film')][3].click());

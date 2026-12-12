@@ -190,23 +190,24 @@ export function frameLayout(pw, ph, { width = IG.width, mode = 'fit', caption = 
   return { FW, FH, w, h, x: Math.round((FW - w) / 2), y: Math.round((FH - h) / 2) };
 }
 
-// The caption under the photo: "FilmLab" on the left, the film on the right,
-// lined up with the photo's edges, in the app's own font (IBM Plex Sans).
+// The caption under the photo, like the printing on a film's edge: FILMLAB on the left, the
+// film on the right, in capitals, lined up with the photo's edges, in the app's IBM Plex Mono.
+// Amber on a black frame, grey on a white one.
 async function drawCaption(px, L, film, black) {
-  const fs = Math.max(10, Math.round(L.u * 0.022)), font = (wt) => `${wt} ${fs}px "IBM Plex Sans", system-ui, sans-serif`;
-  try { await document.fonts?.load(font(400), 'FilmLab'); } catch { /* the fallback font will do */ }
+  const fs = Math.max(10, Math.round(L.u * 0.0205)), font = `500 ${fs}px "IBM Plex Mono", ui-monospace, monospace`;
+  try { await document.fonts?.load(font, 'FILMLAB'); } catch { /* the fallback font will do */ }
   const c = new OffscreenCanvas(L.FW, L.FH), ctx = c.getContext('2d');
   ctx.putImageData(new ImageData(px, L.FW, L.FH), 0, 0);
   const y = L.y + L.h + Math.round(Math.min(L.u * 0.042, (L.FH - L.y - L.h) / 2));   // just under the photo
   ctx.textBaseline = 'middle';
-  ctx.font = font(400);
-  ctx.fillStyle = black ? '#8f8f8f' : '#8a8a8a';
+  ctx.font = font;
+  ctx.fillStyle = black ? '#e8a03c' : '#8a8a8a';
   ctx.textAlign = 'left';
-  ctx.fillText('FilmLab', L.x, y);
+  ctx.fillText('FILMLAB', L.x, y);
   if (film) {
-    ctx.fillStyle = black ? '#e8e8e8' : '#333333';
+    ctx.fillStyle = black ? '#e8a03c' : '#333333';
     ctx.textAlign = 'right';
-    ctx.fillText(film, L.x + L.w, y);
+    ctx.fillText(film.toUpperCase(), L.x + L.w, y);
   }
   px.set(ctx.getImageData(0, 0, L.FW, L.FH).data);
 }
