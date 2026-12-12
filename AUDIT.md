@@ -32,7 +32,7 @@ A check of the whole app for accuracy, speed, function and accessibility, made w
 
 - **Start-up work:** 550 ms of blocking work on a simulated mid-range phone (building the controls, the graphics setup, the film table image). Making it smaller means loading parts of the app later; worth it only if opening feels slow on your phone.
 - **films.png as lossless WebP** would be 17% smaller than the original (vs 11% now), but needs the format changed in the app and the build tools.
-- **AVIF, WebP and 16-bit TIFF exports carry no EXIF or film name** (JPEG does). Already noted in the README for AVIF/WebP.
+- ~~AVIF, WebP and 16-bit TIFF exports carried no EXIF or film name.~~ Fixed in v1.9.5: they carry the same EXIF and XMP as JPEG (checked with exiftool -validate).
 - **Memory:** a full-size export of a 24 MP RAW peaks around 565 MB. Fine on current phones; a 45–60 MP RAW on an older phone could run out.
 - **Slider speed** can't be measured here (no graphics card); in the software browser each change takes ~0.45 s, which says nothing about a real device. If any slider feels slow on your phone, say which.
 - One upload (R0000651.DNG) arrived empty (0 bytes), so it couldn't be tested; that is the upload, not the app.

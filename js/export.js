@@ -6,7 +6,7 @@ import { upscale as aiUpscale, upscaleTiles } from './ai.js';
 const UP_MAX = 36e6;          // AI upscale: at most this many pixels out
 import { outputSize } from './geometry.js';
 import { halfToFloat, toHalf } from './half.js';
-import { exifFields, exifSegment, xmpSegment, withExif } from './exif.js';
+import { exifFields, exifSegment, exifTiff, xmpSegment, xmpPacket, withExif, tiffFile, webpWithMeta, avifWithMeta } from './exif.js';
 import { Zip, ZipPassThrough } from '../vendor/fflate/fflate.js';
 
 // the browser's own encoder: JPEG everywhere, WebP in Chrome, Edge and Firefox (null where it can't)
@@ -105,31 +105,6 @@ function sharpenOut(px, w, h, stride, amount, max) {
 }
 
 // ---- 16-bit RGB TIFF, uncompressed, little-endian
-function encodeTiff16(px, w, h) {
-  const tags = [], dataLen = w * h * 6;
-  const entries = 14, ifdOff = 8, ifdLen = 2 + entries * 12 + 4;
-  const bpsOff = ifdOff + ifdLen, resOff = bpsOff + 6, swOff = resOff + 16, soft = 'Filmlab\0';
-  const imgOff = (swOff + soft.length + 1) & ~1;
-  const buf = new ArrayBuffer(imgOff + dataLen), v = new DataView(buf);
-  v.setUint16(0, 0x4949); v.setUint16(2, 42, true); v.setUint32(4, ifdOff, true);
-  const tag = (id, type, count, value) => tags.push([id, type, count, value]);
-  tag(256, 4, 1, w); tag(257, 4, 1, h); tag(258, 3, 3, bpsOff); tag(259, 3, 1, 1); tag(262, 3, 1, 2);
-  tag(273, 4, 1, imgOff); tag(277, 3, 1, 3); tag(278, 4, 1, h); tag(279, 4, 1, dataLen);
-  tag(282, 5, 1, resOff); tag(283, 5, 1, resOff + 8); tag(284, 3, 1, 1); tag(296, 3, 1, 2); tag(305, 2, soft.length, swOff);
-  v.setUint16(ifdOff, entries, true);
-  tags.forEach(([id, type, count, value], k) => {
-    const o = ifdOff + 2 + k * 12;
-    v.setUint16(o, id, true); v.setUint16(o + 2, type, true); v.setUint32(o + 4, count, true);
-    if (type === 3 && count === 1) v.setUint16(o + 8, value, true); else v.setUint32(o + 8, value, true);
-  });
-  v.setUint32(ifdOff + 2 + entries * 12, 0, true);
-  for (let i = 0; i < 3; i++) v.setUint16(bpsOff + i * 2, 16, true);
-  v.setUint32(resOff, 300, true); v.setUint32(resOff + 4, 1, true); v.setUint32(resOff + 8, 300, true); v.setUint32(resOff + 12, 1, true);
-  for (let i = 0; i < soft.length; i++) v.setUint8(swOff + i, soft.charCodeAt(i));
-  new Uint16Array(buf, imgOff, w * h * 3).set(px);           // little-endian like the platform (every browser's)
-  return new Blob([buf], { type: 'image/tiff' });
-}
-
 // ---- watermark: text drawn with the browser's 2D canvas, blended into the pixels
 // (stride 4 RGBA8 or 3 RGB16). Size is a fraction of the picture's long side.
 function watermark(px, w, h, stride, max, { text, pos = 'br', size = 0.04, opacity = 0.75 }) {
@@ -306,18 +281,29 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
     const px = R.render(item.settings, item.lens, { w, h, read: true, float: true });
     sharpenOut(px, w, h, 3, amount, 65535);
     if (wm) watermark(px, w, h, 3, 65535, wm);
-    return encodeTiff16(px, w, h);
+    return tiffFile(px, w, h, await meta(), xmpPacket(tags || {}));
   }
   const px = R.render(item.settings, item.lens, { w, h, read: true });
   sharpenOut(px, w, h, 4, amount, 255);
   if (wm) watermark(px, w, h, 4, 255, wm);
   return encode8(px, w, h);
+  async function meta() {
+    try { return { ...(await exifFields(item.file, item.img)), caption: tags?.caption, comment: tags?.comment }; }
+    catch { return { caption: tags?.caption, comment: tags?.comment }; }
+  }
   async function encode8(px, w, h) {
-  if (format === 'avif') return encodeWasm(px, w, h, quality, 'avif');
-  if (format === 'webp') return (await encodeJpeg(px, w, h, quality, 'image/webp')) || encodeWasm(px, w, h, quality, 'webp');
+  // the camera details, the film and the edits go into every format: EXIF and XMP
+  if (format === 'avif' || format === 'webp') {
+    const pic = format === 'avif' ? await encodeWasm(px, w, h, quality, 'avif')
+      : (await encodeJpeg(px, w, h, quality, 'image/webp')) || await encodeWasm(px, w, h, quality, 'webp');
+    try {
+      const ex = exifTiff(await meta(), w, h), x = xmpPacket(tags || {});
+      return format === 'avif' ? await avifWithMeta(pic, ex, x) : await webpWithMeta(pic, ex, x, w, h);
+    } catch { return pic; }      /* camera details are nice to have, not worth failing for */
+  }
   let jpeg = await encodeJpeg(px, w, h, quality);
   // (the HDR JPEG's XMP is the gain map's: a JPEG holds one XMP packet, so keywords stay out of it)
-  try { jpeg = await withExif(jpeg, exifSegment({ ...(await exifFields(item.file, item.img)), caption: tags?.caption, comment: tags?.comment }, w, h), format === 'hdr' ? null : xmpSegment(tags)); }
+  try { jpeg = await withExif(jpeg, exifSegment(await meta(), w, h), format === 'hdr' ? null : xmpSegment(tags)); }
   catch { /* camera details are nice to have, not worth failing for */ }
   if (format === 'hdr') return (await hdrJpeg(R, item, jpeg, w, h, quality)) || jpeg;
   return jpeg;

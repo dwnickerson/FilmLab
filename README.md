@@ -43,7 +43,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Auto perspective:** makes nearly upright lines upright (like Lightroom's Upright, Vertical): edges from a Scharr structure tensor, vertical keystone and level fitted together by reweighted least squares.
 - **Instagram export:** 1080 px wide, as shot (a border only when Instagram, which keeps 1.91:1 to 3:4, would crop it) or the whole photo in a white or black 3:4 (1080 × 1440) or 4:5 (1080 × 1350) frame.
 - **Caption border:** an export option that puts the photo in a white or black border with FILMLAB on the left and the film look on the right, in capitals like a film's edge printing (amber on black, dark grey on white).
-- **Metadata:** exported JPEGs keep the camera, lens, exposure, date and GPS EXIF of the original, and say how they were made: the film look and the edits in plain words go into the EXIF User Comment (e.g. `Filmlab: Kodak Ektar 100; Exposure +0.50 EV`) and into XMP as `filmlab:Film` and `filmlab:Edits`.
+- **Metadata:** exported files (JPEG, AVIF, WebP and 16-bit TIFF) keep the camera, lens, exposure and date EXIF of the original (not its GPS location), and say how they were made: the film look and the edits in plain words go into the EXIF User Comment (e.g. `Filmlab: Kodak Ektar 100; Exposure +0.50 EV`) and into XMP as `filmlab:Film` and `filmlab:Edits`.
 - **Installable and offline:** in Chrome/Edge an **Install** button adds Filmlab as an app (opens photos with *Open with*). After the first visit it works without a network.
 - **Tone curve** (Light tab), **color mixer** with hue, saturation and luminance for 8 colors (Color tab, done in OKLab), and **Pick white**: tap something white or grey to remove a color cast.
 - **Share on phones:** Export → *Share…* sends the photos straight to Photos, Messages or any app (Web Share API).
@@ -180,7 +180,7 @@ python3 tools/build_lensfun.py lensfun
 - **AI upscale** works on the whole picture, even when the export is cropped, so a heavy crop of a big photo may hit the 36 MP limit before it is upscaled; on the processor it takes about a minute per megapixel of the original.
 - **Export colour space** is sRGB only. Filmlab develops in sRGB from the decode on (LibRaw outputs sRGB, the film looks are sRGB tables), so a Display P3 or Adobe RGB file would only relabel sRGB colours; that would need the whole pipeline moved to a wider space.
 - **Camera profiles** (Adobe's DCP "Camera Standard", "Camera Vivid"…) are not supported: there is no open set of them to borrow, and Adobe's are licensed with its software. RAWs use LibRaw's colour matrix for each camera.
-- **AVIF export** encodes in WebAssembly on one processor core: about a second per megapixel (half a minute for a 26 MP photo). AVIF and WebP files carry no EXIF or keywords.
+- **AVIF export** encodes in WebAssembly on one processor core: about a second per megapixel (half a minute for a 26 MP photo).
 - **HDR JPEG** brightens only what the SDR picture rolls off (bright skies, lights, reflections); JPEG originals have little above white, so it helps most with RAWs.
 - **Lens blur** follows the depth model, which works at about 1000 px: fine edges (hair, leaves) can come out soft or with a thin halo.
 - Photos that come back after a reload need room in the browser's storage; when it is full, the rest are left out (a message says so).

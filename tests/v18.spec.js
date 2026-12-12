@@ -259,3 +259,39 @@ test('half floats round to the nearest value (cutting the bits off made pictures
   expect(r.worst).toBeLessThanOrEqual(2 ** -11 + 1e-9);
   expect(r).toMatchObject({ big: 65504, one: 1, zero: 0 });
 });
+
+test('AVIF, WebP and 16-bit TIFF exports carry the camera details, the film and the edits too', async ({ page }) => {
+  test.setTimeout(240000);
+  const errors = await fresh(page);
+  await openPhoto(page);
+  await page.evaluate(() => [...document.querySelectorAll('#films .film')][3].click());
+  await page.waitForTimeout(400);
+  const exifr = (await import(path.resolve(__dirname, '../vendor/exifr/full.esm.mjs'))).default;
+  for (const fmt of ['avif', 'webp', 'tiff16']) {
+    await page.click('#export');
+    await page.selectOption('#exformat', fmt);
+    await page.selectOption('#exsize', '2048');
+    const dl = page.waitForEvent('download', { timeout: 200000 });
+    await page.click('#exgo');
+    const file = await (await dl).path();
+    await page.keyboard.press('Escape');
+    const buf = fs.readFileSync(file), text = buf.toString('latin1');
+    expect(text, fmt).toContain('<filmlab:Film>');                 // XMP
+    expect(text, fmt).toContain('ASCII\0\0\0Filmlab: ');            // EXIF User Comment
+    if (fmt === 'webp') {
+      expect(text.slice(12, 16)).toBe('VP8X');
+      expect(text).toContain('EXIF');
+    } else {
+      const t = await exifr.parse(buf, { userComment: true });
+      expect(t?.Software ?? t?.CreatorTool, fmt).toBe('Filmlab');
+    }
+    // and it is still a picture the browser opens
+    const size = await page.evaluate(async ([b64, type]) => {
+      if (type === 'image/tiff') return 'tiff';
+      const bm = await createImageBitmap(await (await fetch(`data:${type};base64,${b64}`)).blob());
+      return bm.width;
+    }, [buf.toString('base64'), { avif: 'image/avif', webp: 'image/webp', tiff16: 'image/tiff' }[fmt]]);
+    if (fmt !== 'tiff16') expect(size).toBeGreaterThan(100);
+  }
+  expect(errors).toEqual([]);
+});
