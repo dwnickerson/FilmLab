@@ -1,0 +1,89 @@
+# Filmlab: notes for Claude
+
+A browser photo editor (RAW, JPEG, TIFF) with 175 film looks, installable as a PWA. Everything runs on the
+device; nothing is uploaded. No build step: plain ES modules served as static files.
+
+- Live: https://dwnickerson.github.io/FilmLab/ (GitHub Pages from `main`)
+- Repo: dwnickerson/FilmLab, branch `main`
+- What it does: README.md. Accuracy and performance checks: AUDIT.md.
+
+## Rules from the owner (always follow)
+
+1. **Don't write what you can borrow.** If an open-source project or library already does it, use it, vendor it
+   (`vendor/`) or port the method, and credit it in the README's table. Write new code only when there is none.
+2. **Never rewrite git history.** No force-push, rebase of pushed commits, amend of pushed commits or reset of `main`.
+3. **No GPS in exports.** Exported files keep camera, lens, exposure and date EXIF, never location.
+4. **Show mockups before building anything visual**, and ask about choices that aren't settled. Then build
+   exactly what was picked from the mockup. Don't assume a style.
+5. Publish each change (routine below) and say what changed in plain words.
+
+## Publish routine
+
+1. Bump the version in **both** `index.html` (`>v1.9.9</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.9.9'`). The service worker only refreshes when CACHE changes. New files the app
+   needs offline go in `sw.js`'s FILES list.
+2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
+3. `git push origin main`. Pages goes live in a minute or two; check
+   `curl -s https://dwnickerson.github.io/FilmLab/sw.js | grep CACHE` shows the new version.
+4. On a phone the installed app picks up the new version after it is closed and reopened.
+
+## Tests
+
+- `npm install` then `npx playwright test --trace off` (about 6 min, 52 tests; Chromium with software WebGL).
+  It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
+- AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
+- Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
+  rendering unless `localStorage['filmlab.glblur']` is set.
+- Useful outside tools: exiftool (`-validate` on exports), rawpy (check RAW decode), Lighthouse, axe-core.
+
+## Layout
+
+- `index.html`: the whole UI and the help text. `css/app.css`.
+- `js/main.js`: app wiring, library, panels, export dialog, AI hooks (`withFixes`, `depthFor`, `blurOffThread`).
+- `js/renderer.js` + `js/shaders.js`: WebGL 2 develop pipeline (half-float RGBA in, film LUT, masks, grain).
+- `js/decode.js` (LibRaw WASM, browser images, UTIF TIFF), `js/tiff.js`, `js/kelvin.js`, `js/lens.js` (Lensfun).
+- `js/export.js`: `developOne` (decode at export size → AI fixes → upscale → resample → lens blur → render →
+  frame/caption → encode), frames (`frameLayout`, `drawCaption`, `cameraLine`), file naming, zip.
+- `js/exif.js`: EXIF/XMP writers for JPEG, AVIF, WebP and 16-bit TIFF (`exifEntries`, `buildTiff`, `tiffFile`,
+  `webpWithMeta`, `avifWithMeta`).
+- `js/ai.js`: transformers.js / onnxruntime models (NAFNet denoise, MI-GAN removal, Depth Anything V2,
+  SegFormer, SlimSAM, Real-ESRGAN).
+- `js/lensblur.js` (CPU, worker via `blurworker.js`, in strips for big pictures), `js/lensblurgl.js` (GPU, ≤9 MP).
+- `js/store.js` (IndexedDB/OPFS), `js/session.js`, `js/lrpreset.js` (Lightroom presets), `js/customlut.js`,
+  `js/contact.js` (contact sheet), `js/half.js` (float16).
+- `data/films.json` + `data/films.png` (the film LUTs), built by `tools/build_films.py` and
+  `tools/build_extra_films.py`; `data/lensfun.json` by `tools/build_lensfun.py`.
+- `tests/*.spec.js`: Playwright; fixtures in `tests/fixtures`.
+
+## Recent work (v1.9.0 → v1.9.9, December 2026)
+
+- **Caption border** (export): FILMLAB left, film name right, IBM Plex Mono capitals. Amber `#e8a03c` on black,
+  dark grey `#333` on white (the owner picked these from mockups).
+- **Camera info border**: `BODY · 23MM` and `F/9 · 1/750 · ISO 200`; centred between FILMLAB and the film when
+  both are on, or camera left / settings right on its own.
+- iPhone: Export dialog no longer opens the Format menu by itself (the title takes focus).
+- **Full audit** (v1.9.4): see AUDIT.md. RAW decode, kelvin, colour matrices checked against reference tools;
+  accessibility fixed to no axe violations; layout shift cut; films.png recompressed.
+- **Metadata in AVIF, WebP and TIFF** like JPEG (v1.9.5), no GPS.
+- **Lens blur export crash on iPhone** fixed (v1.9.7–1.9.8): blurred at the export size; full size in strips;
+  the picture is handed to the worker, not copied; GPU textures freed after an export. Confirmed working on an
+  iPhone 16 Pro Max. 24 MP full-size export peaks ~524 MB in the page.
+- Icon URLs carry `?v=2` (v1.9.9). Firefox on iPad makes its own Home Screen icon; Safari uses ours.
+
+## Ideas to work on next (none started; mock up and ask first)
+
+- **Scanner support** (owner's idea, scope not decided yet). Ask what they scan with before building.
+  Possible parts:
+  - Apply the table (LUT) kind of ICC profile that scanners write; today only matrix profiles are applied.
+    Borrow from an open CMS: lcms2 has WASM builds.
+  - Raw scanner files: VueScan / SilverFast raw DNG and 16/48-bit TIFF straight into Film negatives.
+  - A scanned strip or sheet split into frames automatically (one photo per frame), building on **Find picture**.
+  - Better negative inversion for scans: per-roll film base, dust removal from an infrared channel when the
+    scan has one.
+  - Driving a scanner from the browser isn't possible (no TWAIN/SANE in browsers); files come from the
+    scanner's own software.
+- Export presets (save a set of export options under a name).
+- Share a look as a link (the edit's settings in the URL).
+- Detect the Fujifilm film simulation from the RAF's maker notes and offer the matching look.
+- From AUDIT.md, left for later: smaller start-up work on phones; films.png as lossless WebP; full-size export
+  of 45–60 MP RAWs on older phones may run out of memory; export only in sRGB.
