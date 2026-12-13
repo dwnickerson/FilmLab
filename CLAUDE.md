@@ -82,6 +82,13 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
     scan has one.
   - Driving a scanner from the browser isn't possible (no TWAIN/SANE in browsers); files come from the
     scanner's own software.
+- **Desktop app** for Linux, Mac and Windows: talked through in December 2026 and **shelved** by the owner (the web
+  app works well; Chrome/Edge already install it as an app). If it comes back: an Electron shell (same Chromium
+  as the tests) loading the same files unchanged, with desktop-only extras behind `window.filmlabNative`. Worth it
+  only for what a browser can't do: real files and sidecars beside the originals, more memory for 45–60 MP
+  exports, multi-threaded WASM (needs COOP/COEP headers GitHub Pages can't send), AI models kept on disk, and
+  driving a scanner (SANE / ImageCapture / WIA). Costs: code signing (Apple $99/year, Windows signing), installers
+  built by GitHub Actions, a release step in the publish routine. Ask first what it's for and who it's for.
 - Export presets (save a set of export options under a name).
 - Share a look as a link (the edit's settings in the URL).
 - Detect the Fujifilm film simulation from the RAF's maker notes and offer the matching look.
