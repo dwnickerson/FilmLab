@@ -242,6 +242,14 @@ dialog .row { justify-content: flex-end; }
 .chips .snap button:first-child { border-radius: 14px 0 0 14px; border-right: 0; }
 .chips .snap button.x { border-radius: 0 14px 14px 0; padding: 3px 8px; }
 #pastegroups { display: grid; gap: 6px; margin: 8px 0; }
+/* Contact sheet: the looks to tick for a film test */
+#ctpick { display: flex; flex-direction: column; gap: 8px; }
+#ctsearch { font: inherit; padding: 6px 8px; background: var(--btn); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+#ctlist { max-height: min(260px, 28dvh); overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+#ctlist .toggle { flex-direction: row; margin: 3px 0; }
+.ctgrp { margin: 2px 0 8px; }
+.ctgrp b { display: block; margin-bottom: 2px; }
+#ctpick .row { align-items: center; }
 /* film tiles take the photo's shape (between 4:5 and 3:2), so portraits keep their heads */
 .film canvas, .film .ph { aspect-ratio: var(--tile-ar, 1.5); object-position: 50% 30%; }
 /* iPhone home bar / rounded corners (the page is laid out edge to edge: viewport-fit=cover) */

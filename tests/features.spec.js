@@ -154,12 +154,60 @@ test('grid view and contact sheet', async ({ page }) => {
   await expect(page.locator('body')).not.toHaveClass(/grid/);
   await expect(page.locator('.thumb.current .name')).toHaveText('IMG_2.jpg');
 
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.click('#contactsel')]);
+  await page.click('#contactsel');
+  await expect(page.locator('#contactdlg')).toBeVisible();
+  await expect(page.locator('#ctwhat')).toHaveValue('photos');
+  await expect(page.locator('#ctlooksrow')).toBeHidden();
+  await expect(page.locator('#ctnote')).toHaveText('3 photos on 1 sheet.');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.click('#ctgo')]);
   expect(dl.suggestedFilename()).toMatch(/^contact-sheet-\d{4}-\d\d-\d\d\.jpg$/);
   const size = await page.evaluate(async (b64) => { const b = await createImageBitmap(await (await fetch('data:image/jpeg;base64,' + b64)).blob()); return [b.width, b.height]; },
     fs.readFileSync(await dl.path()).toString('base64'));
   expect(size).toEqual([3508, 2480]);
   await expect(page.locator('#toast')).toHaveText('Contact sheet of 3 photos.');
+  expect(errors).toEqual([]);
+});
+
+test('film test: one photo in looks ticked in a list, 12 large frames to a sheet, no copies', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  await page.click('#contactsel');
+  await page.selectOption('#ctwhat', 'looks');
+  await expect(page.locator('#ctwhat option[value=looks]')).toHaveText('This photo in different film looks (sample.jpg)');
+  await page.selectOption('#ctlooks', 'fav');
+  await expect(page.locator('#ctnote')).toContainText('No favorites yet');
+  await expect(page.locator('#ctgo')).toBeDisabled();
+  // one group: every black-and-white look, 36 a sheet -> more than one sheet
+  await page.selectOption('#ctlooks', 'group');
+  await page.selectOption('#ctgroup', 'bw');
+  await expect(page.locator('#ctnote')).toContainText(/^\d+ looks on 2 sheets \(in one \.zip\)/);
+  // tick three looks found by search
+  await page.selectOption('#ctlooks', 'pick');
+  await page.fill('#ctsearch', 'portra 400');
+  await expect(page.locator('#ctlist label:not([hidden])').first()).toBeVisible();
+  await page.locator('#ctlist label:not([hidden]) input').first().check();
+  await page.fill('#ctsearch', 'vision3 500t');
+  await page.locator('#ctlist label:not([hidden]) input').first().check();
+  await page.fill('#ctsearch', 'hp5');
+  await page.locator('#ctlist label:not([hidden]) input').first().check();
+  await expect(page.locator('#ctcount')).toHaveText('3 ticked');
+  await page.selectOption('#ctper', '12');
+  await expect(page.locator('#ctnote')).toContainText('3 looks on 1 sheet. Your other edits');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.click('#ctgo')]);
+  expect(dl.suggestedFilename()).toMatch(/^film-test-sample-\d{4}-\d\d-\d\d\.jpg$/);
+  const size = await page.evaluate(async (b64) => { const b = await createImageBitmap(await (await fetch('data:image/jpeg;base64,' + b64)).blob()); return [b.width, b.height]; },
+    fs.readFileSync(await dl.path()).toString('base64'));
+  expect(size).toEqual([3508, 2480]);
+  await expect(page.locator('#toast')).toHaveText('Film test of 3 looks.');
+  // still one photo in the library, and its own edit is unchanged
+  await expect(page.locator('#strip .thumb')).toHaveCount(1);
+  expect(await page.evaluate(() => document.querySelector('#films .film.on')?.title)).toBe('No film');
+  // the choices come back next time
+  await page.click('#contactsel');
+  await expect(page.locator('#ctwhat')).toHaveValue('looks');
+  await expect(page.locator('#ctlooks')).toHaveValue('pick');
+  await expect(page.locator('#ctper')).toHaveValue('12');
+  await expect(page.locator('#ctcount')).toHaveText('3 ticked');
   expect(errors).toEqual([]);
 });
 

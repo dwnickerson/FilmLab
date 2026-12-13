@@ -1,19 +1,32 @@
-// Contact sheet: the photos as frames on strips of film laid on white paper, six to a strip,
-// numbered along the edge with the film's name printed between the sprocket holes,
-// as a proof sheet from the darkroom. One JPEG per page (several pages: a .zip).
+// Contact sheet: the photos as frames on strips of film laid on white paper, numbered along the
+// edge with the film's name printed between the sprocket holes, as a proof sheet from the darkroom.
+// 36 small frames (6 strips of 6) or 12 large ones (3 strips of 4) to a sheet. One JPEG per page
+// (several pages: a .zip). The same code makes the film test: one photo in many looks.
 import { geometry } from './geometry.js';
 
 const PAGE_W = 3508, PAGE_H = 2480;          // A4 landscape at 300 dpi
-const PER_STRIP = 6, STRIPS = 6;
+export const LAYOUTS = { 36: [6, 6], 12: [4, 3] };   // frames a sheet -> [frames a strip, strips]
 const MARGIN = 110, HEAD = 120, GAP = 26;
 const EDGE = 58;                              // film edge above and below the frames
 const FILM = '#141210', HOLE = '#f3f1ea', PRINT = '#e3a04a', PAPER = '#fbfaf6';
+const MAKERS = /^(Kodak|Eastman|Fujifilm|Fujichrome|Fujicolor|Ilford|Agfa|Lomography|Rollei|Polaroid) /;
 
-export const PER_PAGE = PER_STRIP * STRIPS;
+// The film's name as edge print, shortened only when it doesn't fit: first without the maker
+// ("VISION3 250D → 2383 PRINT"), then without a note in brackets, then a print's "print" word.
+export function edgeName(g, name, maxW) {
+  const tries = [name];
+  let n = name.replace(MAKERS, ''); tries.push(n);
+  n = n.replace(/ \([^)]*\)$/, ''); tries.push(n);
+  if (n.includes('→')) tries.push(n.replace(/ print$/i, ''));
+  const up = tries.map((t) => t.toUpperCase());
+  return up.find((t) => g.measureText(t).width <= maxW) || up[up.length - 1];
+}
 
 // list: library items; prepare(item) decodes it (false if it can't be opened);
-// render(item, w, h) -> ImageData of the developed photo at that size
-export async function contactSheets(list, { prepare, render, filmName, title, progress }) {
+// render(item, w, h) -> ImageData of the developed photo at that size; label(item) -> the text
+// after the frame number (default: file name and rating); perSheet: 36 or 12
+export async function contactSheets(list, { prepare, render, filmName, title, progress, label, perSheet = 36 }) {
+  const [PER_STRIP, STRIPS] = LAYOUTS[perSheet] || LAYOUTS[36], PER_PAGE = PER_STRIP * STRIPS;
   const pages = [];
   const nPages = Math.ceil(list.length / PER_PAGE);
   const stripW = PAGE_W - 2 * MARGIN;
@@ -56,15 +69,17 @@ export async function contactSheets(list, { prepare, render, filmName, title, pr
         }
         // edge print: the film above, the frame number and file below
         g.fillStyle = PRINT; g.font = '600 24px ui-monospace, Menlo, Consolas, monospace';
-        const film = (filmName(item) || 'FILMLAB').toUpperCase();
+        const film = edgeName(g, filmName(item) || 'FILMLAB', frameW * 0.62);
         g.fillText(film, cx + 4, y + 8 + 19 + 25, frameW * 0.62);
         g.fillText(`${n}`, cx + 4, y + stripH - 8 - 19 - 10);
         g.fillText(`▸${n}A`, cx + frameW * 0.72, y + 8 + 19 + 25);
         const r = item.rate || {};
         const mark = r.rejected ? ' ✕' : r.rating ? ' ' + '★'.repeat(r.rating) : '';
-        g.fillStyle = '#b9b4a8'; g.font = '22px ui-monospace, Menlo, Consolas, monospace';
-        const name = (item.copyNo ? `${item.file.name} (${item.copyNo})` : item.file.name) + mark;
-        g.fillText(name, cx + 4 + g.measureText(`${n}  `).width * 1.1, y + stripH - 8 - 19 - 10, frameW - 60);
+        const name = label ? label(item) : (item.copyNo ? `${item.file.name} (${item.copyNo})` : item.file.name) + mark;
+        if (name) {
+          g.fillStyle = '#b9b4a8'; g.font = '22px ui-monospace, Menlo, Consolas, monospace';
+          g.fillText(name, cx + 4 + g.measureText(`${n}  `).width * 1.1, y + stripH - 8 - 19 - 10, frameW - 60);
+        }
       }
     }
     pages.push(await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 }));

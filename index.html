@@ -46,7 +46,7 @@ window.filmlabTheme();
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.9.9</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.10.0</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     <span class="long">Open photos</span><span class="short">Open</span>
@@ -308,7 +308,7 @@ window.filmlabTheme();
     <button class="btn small" id="autosel" hidden>Auto selected</button>
     <button class="btn small" id="pastesel" disabled hidden>Paste to selected</button>
     <button class="btn small" id="exportsel" hidden>Export selected</button>
-    <button class="btn small" id="contactsel" title="The selected photos (or all shown) as frames on film strips, on one sheet per 36, as a JPEG">Contact sheet</button>
+    <button class="btn small" id="contactsel" title="The selected photos (or all shown), or this photo in many film looks, as frames on film strips, as a JPEG">Contact sheet</button>
     <button class="btn small" id="vcopy" title="Another version of this photo with its own edits (e.g. one color, one black and white)">Virtual copy</button>
     <button class="btn small" id="removesel" hidden>Remove</button>
     <button class="btn small" id="forgetsel" hidden title="Take the selected photos out of the library and wipe their edits, rating, keywords and snapshots from this browser, so they open fresh next time">Remove and forget edits</button>
@@ -384,7 +384,8 @@ window.filmlabTheme();
         <li><b>Virtual copy</b> adds another version of the current photo with its own edits, e.g. one in color and one in black and white. It is remembered like any photo; <b>Remove</b> deletes a copy.</li>
         <li><b>Remove</b> takes the selected photos out of the library; their edits stay in this browser and come back if you open the same file again. <b>Remove and forget edits</b> also wipes their edits, rating, keywords and snapshots, so they open as shot.</li>
         <li><b>Grid</b> (or <kbd>G</kbd>) shows the photos as large pictures, to sort a folder: click one to pick it, rate it with the keys, move with the arrow keys; double-click it, or press <kbd>Enter</kbd> or <kbd>G</kbd>, to edit it.</li>
-        <li><b>Contact sheet</b> lays the selected photos (or all shown) on strips of film on white paper, numbered, with the film's name on the edge, 36 to a sheet: a proof sheet to print or send. Saved as a JPEG (several sheets: a .zip).</li>
+        <li><b>Contact sheet</b> lays the selected photos (or all shown) on strips of film on white paper, numbered, with the film's name on the edge: a proof sheet to print or send. 36 small frames or 12 large ones to a sheet. Saved as a JPEG (several sheets: a .zip).</li>
+        <li><b>Film test</b>: in <b>Contact sheet</b>, choose <b>This photo in different film looks</b> to see the photo you are on in many looks at once, one look to a frame, with no virtual copies. Use your ★ Favorites, one group, looks you tick, or all of them. Your other edits (exposure, crop, colour…) stay the same on every frame; only the film changes.</li>
         <li>Rate photos with the stars (<kbd>1</kbd>–<kbd>5</kbd>, <kbd>0</kbd> clears) or reject them (✕ or <kbd>X</kbd>). <b>Show all</b> filters the library by rating.</li>
         <li><b>Folder order</b> sorts the library by capture time (oldest or newest first), name, rating or camera; virtual copies stay with their original. <b>Search</b> shows only the photos that match every word you type: file name, camera, lens, film look, keywords or caption (e.g. <i>canon 50mm</i>, <i>portra</i>, <i>beach</i>). Ranges work too: <i>iso&gt;1600</i>, <i>iso&lt;400</i>, <i>iso:200-800</i>, <i>mm&gt;70</i>, <i>f&lt;2.8</i>, and a year such as <i>2024</i>. The camera details are read from each file (only its first part, so it is quick).</li>
       </ul>
@@ -553,6 +554,45 @@ window.filmlabTheme();
     <div class="row">
       <button class="btn" value="cancel" id="excancel">Cancel</button>
       <button class="btn primary" id="exgo" value="go">Export</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="contactdlg">
+  <form method="dialog">
+    <h2 tabindex="-1" autofocus>Contact sheet</h2>
+    <label>On the sheet
+      <select id="ctwhat">
+        <option value="photos">The photos, each with its own edit</option>
+        <option value="looks">This photo in different film looks</option>
+      </select>
+    </label>
+    <label id="ctlooksrow">Looks
+      <select id="ctlooks">
+        <option value="fav">★ Favorites</option>
+        <option value="group">One group…</option>
+        <option value="pick">Pick looks…</option>
+        <option value="all">All looks</option>
+      </select>
+    </label>
+    <label id="ctgrouprow" hidden>Group
+      <select id="ctgroup"></select>
+    </label>
+    <div id="ctpick" hidden>
+      <input type="search" id="ctsearch" placeholder="Search looks" aria-label="Search looks" spellcheck="false" autocomplete="off">
+      <div id="ctlist"></div>
+      <div class="row"><button class="btn small" type="button" id="ctall">All shown</button><button class="btn small" type="button" id="ctnone">None</button><span class="note" id="ctcount"></span></div>
+    </div>
+    <label>Frames per sheet
+      <select id="ctper">
+        <option value="36">36 small (6 strips of 6)</option>
+        <option value="12">12 large (3 strips of 4)</option>
+      </select>
+    </label>
+    <p class="note" id="ctnote"></p>
+    <div class="row">
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn primary" value="go" id="ctgo">Make sheet</button>
     </div>
   </form>
 </dialog>

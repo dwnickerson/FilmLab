@@ -2778,36 +2778,141 @@ function gridRow(e) {
 }
 
 // ------------------------------------------------------------------ contact sheet
-$('#contactsel').onclick = async () => {
-  const sel = items.filter((i) => i.selected), list = sel.length ? sel : items.filter((i) => !i.el.hidden);
+// The photos, each with its own edit, or a film test: the photo you are on in many looks
+// (favorites, one group, looks ticked in a list, or all), everything else in the edit unchanged.
+const ctPrefs = { what: 'photos', looks: 'fav', group: 'neg', per: 36, ...keep('contact', {}) };
+const ctPicked = new Set(keep('contactpick', []));
+const lookKeys = () => [...filmTiles.keys()].filter((k) => k !== '');
+const kindsOf = (k) => filmTiles.get(k)?.btn.dataset.kind.split(' ') || [];
+const lookName = (k) => R.filmByKey?.[k]?.name || k;
+function ctLooks() {
+  const all = lookKeys();
+  switch ($('#ctlooks').value) {
+    case 'fav': return all.filter((k) => favs.has(k));
+    case 'group': return all.filter((k) => kindsOf(k).includes($('#ctgroup').value));
+    case 'pick': return all.filter((k) => ctPicked.has(k));
+    default: return all;
+  }
+}
+const ctPhotos = () => { const sel = items.filter((i) => i.selected); return sel.length ? sel : items.filter((i) => !i.el.hidden); };
+function ctBuildList() {
+  // each look once, under its first group, in the order of the film panel
+  const list = $('#ctlist'); list.textContent = '';
+  for (const [kind, title] of KINDS) {
+    const keys = lookKeys().filter((k) => kindsOf(k)[0] === kind);
+    if (!keys.length) continue;
+    const grp = document.createElement('div'); grp.className = 'ctgrp';
+    const h = document.createElement('b'); h.textContent = title; grp.append(h);
+    for (const k of keys) {
+      const l = document.createElement('label'); l.className = 'toggle';
+      const box = document.createElement('input'); box.type = 'checkbox'; box.value = k; box.checked = ctPicked.has(k);
+      box.onchange = () => { box.checked ? ctPicked.add(k) : ctPicked.delete(k); ctSync(); };
+      l.append(box, ' ' + lookName(k)); l.dataset.find = squash(lookName(k) + ' ' + (R.filmByKey?.[k]?.iso || '') + ' ' + title);
+      grp.append(l);
+    }
+    list.append(grp);
+  }
+}
+function ctFilter() {
+  const q = $('#ctsearch').value.toLowerCase().normalize('NFD').split(/[\s,]+/).map(squash).filter(Boolean);
+  for (const grp of $('#ctlist').children) {
+    let any = false;
+    for (const l of grp.querySelectorAll('label')) { l.hidden = !q.every((w) => l.dataset.find.includes(w)); any ||= !l.hidden; }
+    grp.hidden = !any;
+  }
+}
+function ctSync() {
+  const looks = $('#ctwhat').value === 'looks', per = +$('#ctper').value;
+  $('#ctlooksrow').hidden = !looks;
+  $('#ctgrouprow').hidden = !looks || $('#ctlooks').value !== 'group';
+  $('#ctpick').hidden = !looks || $('#ctlooks').value !== 'pick';
+  $('#ctcount').textContent = `${ctPicked.size} ticked`;
+  const n = looks ? ctLooks().length : ctPhotos().length, sheets = Math.ceil(n / per);
+  const what = looks ? `${n} look${n === 1 ? '' : 's'}` : `${n} photo${n === 1 ? '' : 's'}`;
+  const none = !looks ? 'No photos to put on the sheet.'
+    : $('#ctlooks').value === 'fav' ? 'No favorites yet: star a look (☆) in the Film tab, or pick looks here.' : 'No looks chosen yet.';
+  $('#ctnote').textContent = !n ? none
+    : `${what} on ${sheets} sheet${sheets === 1 ? '' : 's'}${sheets > 1 ? ' (in one .zip)' : ''}.`
+      + (looks ? ' Your other edits (exposure, crop, colour…) stay the same on every frame; only the film changes.' : '');
+  $('#ctgo').disabled = !n;
+}
+for (const id of ['#ctwhat', '#ctlooks', '#ctgroup', '#ctper']) $(id).onchange = ctSync;
+$('#ctsearch').oninput = ctFilter;
+$('#ctall').onclick = () => { for (const b of $('#ctlist').querySelectorAll('input')) if (!b.closest('[hidden]')) { b.checked = true; ctPicked.add(b.value); } ctSync(); };
+$('#ctnone').onclick = () => { ctPicked.clear(); for (const b of $('#ctlist').querySelectorAll('input')) b.checked = false; ctSync(); };
+
+$('#contactsel').onclick = () => {
+  if (!items.length) return;
+  for (const k of [...ctPicked]) if (!filmTiles.has(k)) ctPicked.delete(k);   // a LUT of yours deleted since
+  const photos = ctPhotos(), all = lookKeys();
+  const [optPhotos, optLooks] = $('#ctwhat').options;
+  optPhotos.textContent = `${items.some((i) => i.selected) ? 'The selected photos' : 'The photos shown'}, each with its own edit (${photos.length})`;
+  optLooks.textContent = cur ? `This photo in different film looks (${cur.file.name})` : 'This photo in different film looks (open one first)';
+  optLooks.disabled = !cur;
+  const [oFav, , , oAll] = $('#ctlooks').options;
+  oFav.textContent = `★ Favorites (${all.filter((k) => favs.has(k)).length} looks)`;
+  oAll.textContent = `All ${all.length} looks`;
+  $('#ctgroup').textContent = '';
+  for (const [kind, title] of KINDS) {
+    const n = all.filter((k) => kindsOf(k).includes(kind)).length;
+    if (kind !== 'all' && kind !== 'fav' && n) $('#ctgroup').append(new Option(`${title} (${n})`, kind));
+  }
+  $('#ctwhat').value = cur ? ctPrefs.what : 'photos';
+  $('#ctlooks').value = ctPrefs.looks;
+  $('#ctgroup').value = ctPrefs.group;
+  if (!$('#ctgroup').value) $('#ctgroup').selectedIndex = 0;
+  $('#ctper').value = String(ctPrefs.per);
+  $('#ctsearch').value = '';
+  ctBuildList(); ctSync();
+  const dlg = $('#contactdlg');
+  dlg.returnValue = '';
+  dlg.onclose = () => {
+    if (dlg.returnValue !== 'go') return;
+    Object.assign(ctPrefs, { what: $('#ctwhat').value, looks: $('#ctlooks').value, group: $('#ctgroup').value, per: +$('#ctper').value });
+    store('contact', ctPrefs); store('contactpick', [...ctPicked]);
+    makeContactSheet(ctPrefs.what === 'looks' && cur ? ctLooks() : null, ctPrefs.per);
+  };
+  dlg.showModal();
+};
+
+// looks: film keys for a film test of the photo you are on, or null for the photos themselves
+async function makeContactSheet(looks, perSheet) {
+  const base = cur;
+  const list = looks
+    ? looks.map((film) => Object.assign(Object.create(base), { settings: { ...base.settings, film } }))   // the same photo and decode, another film
+    : ctPhotos();
   if (!list.length) return;
-  const { contactSheets, PER_PAGE } = await import('./contact.js');
+  const { contactSheets } = await import('./contact.js');
   const folder = relPath(list[0].file).includes('/') ? relPath(list[0].file).split('/')[0] : '';
+  const stem = looks ? `film-test-${base.file.name.replace(/\.[^.]+$/, '')}` : 'contact-sheet';
   $('#contactsel').disabled = true;
   try {
     const pages = await contactSheets(list, {
-      title: `FILMLAB CONTACT SHEET${folder ? '   ·   ' + folder.toUpperCase() : ''}`,
+      title: looks ? `FILMLAB FILM TEST   ·   ${base.file.name.toUpperCase()}` : `FILMLAB CONTACT SHEET${folder ? '   ·   ' + folder.toUpperCase() : ''}`,
+      perSheet,
       filmName: (item) => (item.settings.film ? R.filmByKey?.[item.settings.film]?.name : ''),
-      prepare: (item) => ensurePreview(item).then(() => true, () => false),
+      label: looks ? () => '' : undefined,
+      prepare: (item) => ensurePreview(looks ? base : item).then(() => true, () => false),
       render: async (item, w, h) => {
         R.setImage(item.img);
         const px = R.render(item.settings, item.lens, { w, h, read: true });
         return new ImageData(new Uint8ClampedArray(px.buffer), w, h);
       },
-      progress: (f, text) => busy(text),
+      progress: (f, text) => busy(looks ? text.replace('Contact sheet', 'Film test') : text),
     });
     const day = new Date().toISOString().slice(0, 10);
-    if (pages.length === 1) download(pages[0], `contact-sheet-${day}.jpg`);
+    if (pages.length === 1) download(pages[0], `${stem}-${day}.jpg`);
     else {
       const { zipSync } = await import('../vendor/fflate/fflate.js');
       const files = {};
-      for (const [k, b] of pages.entries()) files[`contact-sheet-${day}-${k + 1}.jpg`] = [new Uint8Array(await b.arrayBuffer()), { level: 0 }];
-      download(new Blob([zipSync(files)], { type: 'application/zip' }), `contact-sheets-${day}.zip`);
+      for (const [k, b] of pages.entries()) files[`${stem}-${day}-${k + 1}.jpg`] = [new Uint8Array(await b.arrayBuffer()), { level: 0 }];
+      download(new Blob([zipSync(files)], { type: 'application/zip' }), `${stem.replace('contact-sheet', 'contact-sheets')}-${day}.zip`);
     }
-    toast(`Contact sheet of ${list.length} photo${list.length === 1 ? '' : 's'}${pages.length > 1 ? ` on ${pages.length} sheets (${PER_PAGE} a sheet), in one .zip` : ''}.`);
+    const what = looks ? `Film test of ${list.length} look${list.length === 1 ? '' : 's'}` : `Contact sheet of ${list.length} photo${list.length === 1 ? '' : 's'}`;
+    toast(`${what}${pages.length > 1 ? ` on ${pages.length} sheets (${perSheet} a sheet), in one .zip` : ''}.`);
   } catch (e) { toast('Could not make the contact sheet: ' + e.message); }
   finally { busy(null); $('#contactsel').disabled = false; if (cur?.img) restoreCur(); }
-};
+}
 
 // ------------------------------------------------------------------ virtual copies
 // Another library entry for the same file, with its own edits (key: file key + #n).

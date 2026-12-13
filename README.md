@@ -16,7 +16,8 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **AI upscale** (Export): 2× or 4× with Real-ESRGAN (realesr-general-x4v3), on the device, up to 36 MP.
 - **Open a folder:** on a computer, **Open folder** (or drop a folder on the window) opens every photo in it and in the folders inside, in folder order.
 - **Grid view:** **Grid** (or `G`) shows the library as large pictures to sort a folder: pick, rate, reject, arrow keys; double-click or Enter to edit.
-- **Contact sheet:** the selected photos as numbered frames on strips of film, with the film's name on the edge, 36 to an A4 sheet (JPEG).
+- **Contact sheet:** the selected photos as numbered frames on strips of film, with the film's name on the edge, 36 small or 12 large frames to an A4 sheet (JPEG).
+- **Film test:** a contact sheet of one photo in many film looks, one look to a frame, without making virtual copies: your ★ Favorites, one group, looks you tick, or all of them. Only the film changes; the rest of the edit stays the same.
 - **Lightroom presets:** **+ Import Lightroom presets** takes `.xmp`, `.lrtemplate` or a `.zip` of them and maps their settings onto Filmlab's sliders (light, colour, HSL / B&W mix, tone curve, colour grading, vignettes); what has no match is named.
 - **Film search:** type part of a name, ISO or group (`trix`, `portra 400`, `cinema`) above the groups, or press `/`.
 - **Batch:** open many photos, copy one photo's edits and paste them onto the selected ones, run Auto on all of them, and export them together as a .zip.
