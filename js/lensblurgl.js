@@ -95,6 +95,11 @@ function init() {
 }
 export const glAvailable = () => !!init();
 
+function freeTextures() {
+  for (const t of Object.values(G.tex)) G.gl.deleteTexture(t.t);
+  G.tex = {}; depthSrc = null;
+}
+
 // a texture kept between runs (same name, same size: reused)
 function tex(name, w, h, fmt = 'RGBA16F') {
   const { gl } = G, t = G.tex[name];
@@ -123,7 +128,8 @@ function draw(pr, target, w, h, uniforms, textures) {
 
 let depthSrc = null;
 // half: RGBA halves W x H; depth: { data 0..1, w, h }. Returns new halves, or null if it can't run here.
-export function lensBlurGL(half, W, H, depth, lb) {
+// release: free the textures afterwards (export: a phone needs that memory for the rest of it)
+export function lensBlurGL(half, W, H, depth, lb, release = false) {
   if (W * H > MAX_PX || !init()) return null;
   const maxR = blurRadius(lb, Math.max(W, H));
   if (maxR < 0.5) return half;
@@ -177,6 +183,7 @@ export function lensBlurGL(half, W, H, depth, lb) {
     if (gl.getError() === gl.OUT_OF_MEMORY) throw new Error('out of memory');
     // rows go in top-first and come out top-first: the same order as the halves
     for (let i = 3; i < res.length; i += 4) res[i] = half[i];
+    if (release) freeTextures();
     return res;
   } catch (e) {
     console.warn('Lens blur on the graphics card failed, using the processor:', e.message);

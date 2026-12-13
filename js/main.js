@@ -1691,7 +1691,8 @@ async function withFixes(item, img, progress, { blur = true } = {}) {
 // Lens blur runs in a worker (blurworker.js); where module workers are missing, here
 let blurW = null, blurN = 0;
 const blurJobs = new Map();
-function blurOffThread(half, W, H, depth, lb) {
+// transfer: hand the pixels to the worker instead of copying them (export: saves a whole picture's memory)
+function blurOffThread(half, W, H, depth, lb, transfer = false) {
   try {
     if (!blurW) {
       blurW = new Worker(new URL('./blurworker.js', import.meta.url), { type: 'module' });
@@ -1700,10 +1701,10 @@ function blurOffThread(half, W, H, depth, lb) {
     }
     if (blurW === false) return ai.lensBlur(half, W, H, depth, lb);
   } catch { blurW = false; return ai.lensBlur(half, W, H, depth, lb); }
-  return new Promise((ok) => {
+  return new Promise((ok, fail) => {
     const id = ++blurN;
-    blurJobs.set(id, { ok, fail: () => ok(ai.lensBlur(half, W, H, depth, lb)) });
-    blurW.postMessage({ id, half, W, H, depth, lb });
+    blurJobs.set(id, { ok, fail: () => transfer ? fail(new Error('lens blur failed')) : ok(ai.lensBlur(half, W, H, depth, lb)) });
+    blurW.postMessage({ id, half, W, H, depth, lb }, transfer ? [half.buffer] : []);
   });
 }
 
@@ -2722,8 +2723,9 @@ $('#exgo').onclick = async (e) => {
         const depth = await depthFor(item, img, (done, total, text) => { $('#exnote').textContent = text || ''; });
         $('#exnote').textContent = `${item.file.name}: lens blur…`;
         await new Promise((r) => setTimeout(r, 0));
-        const half = lensBlurGL(img.half, img.width, img.height, depth, lb) || await blurOffThread(img.half, img.width, img.height, depth, lb);
-        return { ...img, half };
+        // only the blurred picture goes on: the unblurred copies (and the graphics card's) are let go
+        const half = lensBlurGL(img.half, img.width, img.height, depth, lb, true) || await blurOffThread(img.half, img.width, img.height, depth, lb, true);
+        return { ...img, half, base: undefined, den: undefined, denP: undefined, preBlur: undefined };
       },
       share,
     });
