@@ -259,10 +259,12 @@ function resampleHalf(img, ow, oh) {
       out[q] = toHalf(Math.max(0, r)); out[q + 1] = toHalf(Math.max(0, g)); out[q + 2] = toHalf(Math.max(0, b)); out[q + 3] = toHalf(Math.min(1, Math.max(0, a)));
     }
   }
-  return { ...img, width: ow, height: oh, half: out, fullW: img.fullW || W, fullH: img.fullH || H };
+  // (not the full-size copies the editor keeps with it: they would stay in memory for nothing)
+  const { base, den, denP, preBlur, ...rest } = img;
+  return { ...rest, width: ow, height: oh, half: out, fullW: img.fullW || W, fullH: img.fullH || H };
 }
 
-async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, up = 1, say = null, tags = null, frame = null, film = '' }) {
+async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, blur = null, up = 1, say = null, tags = null, frame = null, film = '' }) {
   const limit = R.maxTex;
   let img;
   if (isRaw(item.file)) {
@@ -273,7 +275,7 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
     img = await decode(item.file, { maxLong: limit });
   }
   img.baseEV = item.img.baseEV;              // the same metering as the preview, so it looks the same
-  if (fix) await fix(item, img);             // AI denoise and removed objects (main.js)
+  if (fix) await fix(item, img);             // AI denoise and removed objects (main.js); lens blur comes later
   if (up > 1) {
     // only when the export is to be bigger than the picture, and not past UP_MAX or the GPU's limit
     const long = Math.max(img.width, img.height);
@@ -294,6 +296,9 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
     const k = pw / want;
     if (k > 1.05) img = resampleHalf(img, Math.max(1, Math.round(img.width / k)), Math.max(1, Math.round(img.height / k)));
   }
+  // Lens blur at the size being exported: it scales with the picture (the same look), and a
+  // phone has the memory for a 2048 px blur, not for a full-size one first (main.js)
+  if (blur) img = (await blur(item, img)) || img;
   R.setImage(img);
   let [w, h] = outputSize(item.settings, img.width, img.height, maxLong);
   const amount = [0, 0.45, 0.9][sharpen] || 0;
@@ -346,7 +351,7 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
 }
 
 // share: returns the files (no download, no zip) for the phone's share sheet
-export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, tags = null, up = 1, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null, frame = null }) {
+export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, blur = null, tags = null, up = 1, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null, frame = null }) {
   const ext = { tiff16: 'tif', avif: 'avif', webp: 'webp' }[format] || 'jpg';
   const type = { tiff16: 'image/tiff', avif: 'image/avif', webp: 'image/webp' }[format] || 'image/jpeg';
   const files = [], used = new Set();
@@ -357,7 +362,7 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
     progress(n / list.length, list.length > 1 ? `Developing ${n + 1} of ${list.length}: ${item.file.name}` : `Developing ${item.file.name} at full quality…`);
     await ensurePreview(item);
     const filmName = item.settings.film ? R.filmByKey?.[item.settings.film]?.name : '';
-    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, up, frame, film: filmName || '', tags: tags?.(item), say: (t) => progress(n / list.length, t) });
+    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, blur, up, frame, film: filmName || '', tags: tags?.(item), say: (t) => progress(n / list.length, t) });
     let name = fileName(item, { pattern, n: n + 1, filmName, ext });
     for (let k = 2; used.has(name); k++) name = fileName(item, { pattern, n: n + 1, filmName, ext }).replace(/(\.\w+)$/, `-${k}$1`);
     used.add(name);

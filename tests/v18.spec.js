@@ -330,3 +330,26 @@ test('camera info on with a photo that has no camera data: a plain border, no er
   expect(buf[0]).toBe(0xff);
   expect(errors).toEqual([]);
 });
+
+test('lens blur in strips (how a big export fits in a phone) gives exactly the whole-picture result', async ({ page }) => {
+  await page.goto('index.html');
+  const r = await page.evaluate(async () => {
+    const { lensBlur } = await import('./js/lensblur.js');
+    const { toHalf, halfToFloat } = await import('./js/half.js');
+    const W = 500, H = 360, half = new Uint16Array(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; half[i] = toHalf(((x >> 3) + (y >> 3)) & 1 ? 0.9 : 0.05); half[i + 1] = toHalf(x / W); half[i + 2] = toHalf(y / H); half[i + 3] = toHalf(1); }
+    const dd = new Float32Array(60 * 40);
+    for (let y = 0; y < 40; y++) for (let x = 0; x < 60; x++) dd[y * 60 + x] = x > 20 && x < 40 && y > 12 && y < 28 ? 0.85 : y / 40;
+    const depth = { w: 60, h: 40, data: dd }, lb = { amount: 1, focus: 0.85, range: 0.1 };
+    const whole = lensBlur(half, W, H, depth, lb, 1e12), strips = lensBlur(half, W, H, depth, lb, 1.5e6);
+    // the same but for float rounding (the running sums start at another row): one half-float step at most
+    const f = halfToFloat();
+    let worst = 0, n = 0;
+    for (let i = 0; i < whole.length; i++) if (whole[i] !== strips[i]) { n++; worst = Math.max(worst, Math.abs(f[whole[i]] - f[strips[i]]) / Math.max(1e-3, Math.abs(f[whole[i]]))); }
+    return { n, worst, blurred: whole[(10 * W + 10) * 4] !== half[(10 * W + 10) * 4] };
+  });
+  console.log('strips vs whole:', JSON.stringify(r));
+  expect(r.blurred).toBe(true);
+  expect(r.n).toBeLessThan(50);
+  expect(r.worst).toBeLessThanOrEqual(2 ** -10 + 1e-6);
+});

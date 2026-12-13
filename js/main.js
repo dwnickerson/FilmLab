@@ -1652,9 +1652,9 @@ const fixSig = (s) => `${s.aiDenoise || 0}|${!!s.recover}|${(s.removals || []).m
 const slowFixes = (s) => s.lensBlur?.amount > 0 || s.aiDenoise > 0;
 const needsFix = (item) => item?.img && item.img.fixSig !== fixSig(item.settings);
 let fixTok = 0;
-async function withFixes(item, img, progress) {
+async function withFixes(item, img, progress, { blur = true } = {}) {
   if (!img) return img;
-  const s = item.settings, sig = fixSig(s);
+  const s = item.settings, sig = fixSig(s) + (blur ? '' : '|no blur');
   if (img.fixSig === sig) return img;
   const tok = img.fixTok = ++fixTok;
   img.base ??= img.half;
@@ -1676,7 +1676,7 @@ async function withFixes(item, img, progress) {
     if (half === img.base || half === img.den) half = half.slice();
     await ai.applyRemovals(half, img.width, img.height, s.removals);
   }
-  if (s.lensBlur?.amount > 0) {
+  if (blur && s.lensBlur?.amount > 0) {
     const depth = await depthFor(item, img, progress);
     if (img.fixTok !== tok) return img;
     img.preBlur = half; item.depth = depth;       // for the sliders' live preview
@@ -2715,7 +2715,16 @@ $('#exgo').onclick = async (e) => {
       progress: (f, text) => { prog.value = f; $('#exnote').textContent = text; },
       ensurePreview,
       tags: exportTags,
-      fix: (item, img) => withFixes(item, img, (done, total, text) => { $('#exnote').textContent = text || `${item.file.name}: AI denoise ${done} of ${total}…`; }),
+      fix: (item, img) => withFixes(item, img, (done, total, text) => { $('#exnote').textContent = text || `${item.file.name}: AI denoise ${done} of ${total}…`; }, { blur: false }),
+      blur: async (item, img) => {
+        const lb = item.settings.lensBlur;
+        if (!(lb?.amount > 0)) return img;
+        const depth = await depthFor(item, img, (done, total, text) => { $('#exnote').textContent = text || ''; });
+        $('#exnote').textContent = `${item.file.name}: lens blur…`;
+        await new Promise((r) => setTimeout(r, 0));
+        const half = lensBlurGL(img.half, img.width, img.height, depth, lb) || await blurOffThread(img.half, img.width, img.height, depth, lb);
+        return { ...img, half };
+      },
       share,
     });
     if (files) {
