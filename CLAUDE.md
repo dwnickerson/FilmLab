@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.12.3</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.12.3'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.13.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.13.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 7 min, 59 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 7 min, 60 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -134,6 +134,21 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 - The owner's phone: **iPhone 16 Pro Max** (camera RAWs: Sony A7 II, Fujifilm X100). To confirm there: a full-size
   A7 II export.
 
+## v1.13.0: film simulation from the camera
+
+- The owner picked mockup B (of A: a note with a button, B: the tile marked and first, C: applied when the photo
+  opens): for a Fujifilm RAF, the look matching the camera's film simulation goes **first** in the grid, marked
+  **IN CAMERA**. Nothing is applied. In the contact theme the mark is edge printing beside the frame number (`▸ 1A
+  IN CAMERA`, amber, as in the mockup); in the other themes (no film edge), a small dark label on the thumbnail.
+  The tile's title gets ` · set in the camera` (search "camera" finds it). Back in its place for another photo.
+- `fujiSim(buf)` in `js/tiff.js` reads the RAF's maker notes (exifr doesn't read them); tags and values from
+  ExifTool's FujiFilm.pm: Saturation 0x1003 first (B&W/Acros, their filters, Sepia), then 0x1424 (X100-era
+  cameras: 0x1000 Provia, 0x1120 Velvia, 0x1200 Astia; their FilmMode is always 0), then FilmMode 0x1401
+  (Provia, Astia, Velvia, Pro Neg. Std/Hi, Classic Chrome). Looks: the G'MIC X-Trans III set
+  (`gmic-fujixtransiii-fuji-xtrans-iii-*`). Eterna, Classic Neg., Bleach Bypass, Nostalgic Neg., Reala ACE have
+  no look: nothing is marked. `decodeRaw` puts it in `img.meta.sim`; `markCameraLook()` in main.js (from
+  `syncUi`). The owner's X100 file: Provia (all three tags agree). Test: `tests/camera.spec.js`.
+
 ## Ideas to work on next (none started; mock up and ask first)
 
 - **Scanner support** (owner's idea, scope not decided yet). Ask what they scan with before building.
@@ -155,6 +170,5 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   built by GitHub Actions, a release step in the publish routine. Ask first what it's for and who it's for.
 - Export presets (save a set of export options under a name).
 - Share a look as a link (the edit's settings in the URL).
-- Detect the Fujifilm film simulation from the RAF's maker notes and offer the matching look.
 - From AUDIT.md, left for later: smaller start-up work on phones; films.png as lossless WebP; full-size export
   of 45–60 MP RAWs on older phones may run out of memory; export only in sRGB.

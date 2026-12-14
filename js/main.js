@@ -135,10 +135,10 @@ function buildKinds() {
 function buildFilms(films) {
   const grid = $('#films');
   grid.textContent = '';
-  filmTiles.clear();
+  filmTiles.clear(); camTile = null;
   for (const f of [{ key: '', name: 'No film', kind: 'all' }, ...films]) {
     const btn = document.createElement('button');
-    btn.className = 'film'; btn.title = f.name + (f.iso ? ` · ISO ${f.iso}` : '');
+    btn.className = 'film'; btn.title = f.name + (f.iso ? ` · ISO ${f.iso}` : ''); btn.dataset.key = f.key;
     const c = document.createElement('canvas'); c.width = 3; c.height = 2;
     btn.append(c);
     const span = document.createElement('span'); span.textContent = f.name.replace(/^(Kodak|Fujifilm|Fujicolor|Ilford|Agfa|Lomography|Rollei) /, ''); btn.append(span);
@@ -157,6 +157,27 @@ function buildFilms(films) {
   showKinds();
   syncUi();
   queueFilmThumbs();
+}
+// The film simulation set in the camera (Fujifilm RAFs: tiff.js fujiSim): its look goes first in the
+// grid, marked IN CAMERA (on the edge beside the frame number in the contact theme), for the photo on
+// screen; back in its place for another photo. Only marked: nothing is applied (the owner picked this).
+let camTile = null;
+function markCameraLook() {
+  const sim = cur?.img?.meta?.sim, t = (sim && filmTiles.get(sim.film)) || null;
+  if (t === camTile) return;
+  if (camTile) {
+    const { btn } = camTile, keys = [...filmTiles.keys()], next = keys[keys.indexOf(btn.dataset.key) + 1];
+    btn.querySelector('.incam')?.remove();
+    btn.title = btn.title.replace(/ · set in the camera$/, '');
+    $('#films').insertBefore(btn, (next !== undefined && filmTiles.get(next)?.btn) || null);   // back in its place
+  }
+  camTile = t;
+  if (!t) return;
+  const mark = document.createElement('i');
+  mark.className = 'incam'; mark.textContent = 'IN CAMERA';
+  t.btn.append(mark);
+  t.btn.title += ' · set in the camera';
+  $('#films').prepend(t.btn);
 }
 // search: every word must appear in the name, ISO or group, ignoring case, accents, spaces and
 // dashes, so "trix" finds Tri-X and "tmax 400" finds T-MAX 400. It looks in every group.
@@ -608,6 +629,7 @@ function syncUi() {
   $('#fullpic').hidden = !s.crop && !(s.aspect && s.aspect !== 'original');
   sliderEls.cropX.el.hidden = sliderEls.cropY.el.hidden = true;   // older edits only: the frame is dragged now
   for (const [key, t] of filmTiles) t.btn.classList.toggle('on', (s.film || '') === key);
+  markCameraLook();
   // the film's own sliders: always shown, usable once a look is picked
   for (const k of ['strength', 'grain', 'halation']) { sliderEls[k].input.disabled = !s.film; sliderEls[k].el.classList.toggle('off', !s.film); }
   for (const k of ['vigMid', 'vigRound', 'vigFeather']) sliderEls[k].el.classList.toggle('off', !s.vigAmount);

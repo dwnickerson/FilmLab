@@ -85,3 +85,41 @@ export function exposureBias(buf) {
   }
   return 0;
 }
+
+// The film simulation a Fujifilm camera was set to, from the RAF's maker notes, as the key of the
+// matching look (the G'MIC X-Trans III set) and the camera's name for it; null for none, another
+// make, or a simulation with no look here (Eterna, Classic Neg., Bleach Bypass, Nostalgic Neg., Reala ACE…).
+// Tag numbers and values from ExifTool's FujiFilm tags (Phil Harvey): Saturation 0x1003 says black & white
+// (and its filter), 0x1424 holds the colour film on cameras such as the X100 (where FilmMode 0x1401 is
+// always Provia), 0x1401 FilmMode on the others.
+const XT3 = 'gmic-fujixtransiii-fuji-xtrans-iii-';
+const SIM_BW = {
+  0x300: ['mono', 'Monochrome'], 0x301: ['mono-r', 'Monochrome + R filter'], 0x302: ['mono-ye', 'Monochrome + Ye filter'],
+  0x303: ['mono-g', 'Monochrome + G filter'], 0x310: ['sepia', 'Sepia'],
+  0x500: ['acros', 'Acros'], 0x501: ['acros-r', 'Acros + R filter'], 0x502: ['acros-ye', 'Acros + Ye filter'], 0x503: ['acros-g', 'Acros + G filter'],
+};
+const SIM_1424 = { 0x1000: ['provia', 'Provia (Standard)'], 0x1120: ['velvia', 'Velvia (Vivid)'], 0x1200: ['astia', 'Astia (Soft)'] };
+const SIM_MODE = {
+  0x000: ['provia', 'Provia (Standard)'], 0x120: ['astia', 'Astia (Soft)'], 0x200: ['velvia', 'Velvia (Vivid)'], 0x400: ['velvia', 'Velvia'],
+  0x500: ['pro-neg-std', 'Pro Neg. Std'], 0x501: ['pro-neg-hi', 'Pro Neg. Hi'], 0x600: ['classic-chrome', 'Classic Chrome'],
+};
+export function fujiSim(buf) {
+  try {
+    const head = new Uint8Array(buf, 0, Math.min(buf.byteLength, 1 << 20));
+    if (String.fromCharCode(...head.subarray(0, 8)) !== 'FUJIFILM') return null;     // a RAF
+    // the maker notes: "FUJIFILM", then where their IFD starts (from here), little-endian
+    let at = -1;
+    for (let i = 8; i + 12 < head.length; i++) {
+      if (head[i] === 0x46 && head[i + 8] === 12 && head[i + 9] === 0 && String.fromCharCode(...head.subarray(i, i + 8)) === 'FUJIFILM') { at = i; break; }
+    }
+    if (at < 0) return null;
+    const v = new DataView(buf, at), ifd = v.getUint32(8, true), n = v.getUint16(ifd, true), tags = {};
+    for (let k = 0; k < n; k++) {
+      const e = ifd + 2 + 12 * k;
+      if (v.getUint16(e + 2, true) === 3 && v.getUint32(e + 4, true) === 1) tags[v.getUint16(e, true)] = v.getUint16(e + 8, true);
+    }
+    // 0x1424 with a value not known here: FilmMode, unless it is the 0 (Provia) it always is on the X100
+    const sim = SIM_BW[tags[0x1003]] || SIM_1424[tags[0x1424]] || (0x1424 in tags && !tags[0x1401] ? null : SIM_MODE[tags[0x1401]]);
+    return sim ? { film: XT3 + sim[0], name: sim[1] } : null;
+  } catch { return null; }
+}

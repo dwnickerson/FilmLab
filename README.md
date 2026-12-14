@@ -43,6 +43,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **White balance in kelvin for RAWs:** the temperature reads and takes kelvin, worked out from the camera's as-shot multipliers and colour matrix (LibRaw) against the Planckian locus; Lightroom presets with a kelvin white balance apply to RAWs.
 - **Auto perspective:** makes nearly upright lines upright (like Lightroom's Upright, Vertical): edges from a Scharr structure tensor, vertical keystone and level fitted together by reweighted least squares.
 - **Instagram export:** 1080 px wide, as shot (a border only when Instagram, which keeps 1.91:1 to 3:4, would crop it) or the whole photo in a white or black 3:4 (1080 × 1440) or 4:5 (1080 × 1350) frame.
+- **Film simulation from the camera:** a Fujifilm RAF says which film simulation the camera was set to (Provia, Velvia, Astia, Classic Chrome, Pro Neg., Acros, Monochrome with its colour filter, Sepia). Its look goes first among the film looks, marked **IN CAMERA**; tap it to use it.
 - **Caption border:** an export option that puts the photo in a white or black border with FILMLAB on the left and the film look on the right, in capitals like a film's edge printing (amber on black, dark grey on white).
 - **Export preview:** the Export dialog shows the file as it will come out and its size in pixels, updated as the options change; ‹ 1 of N › steps through the files of a bigger export.
 - **Half-frame diptych:** an export layout that puts two photos side by side, each cut to an upright 3:4, as a half-frame camera does, in a black or white border with FILMLAB, the frame numbers (`HALF FRAME · 1 / 1A`) and the film under them. Selected photos go in pairs, in order.
@@ -143,6 +144,7 @@ Very little here is new; the work is in putting existing open pieces together:
 | Lens blur depth | [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2) Small, [ONNX by onnx-community](https://huggingface.co/onnx-community/depth-anything-v2-small), run by Transformers.js. Loaded on first use | Apache-2.0 (the Small model) |
 | AI runtime | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1, from jsDelivr on first use | MIT |
 | Film negative inversion | After darktable's [negadoctor](https://github.com/darktable-org/darktable/blob/master/src/iop/negadoctor.c) (density from the film base, per-layer range) | (method) |
+| Fujifilm film simulation (which maker-note tags hold it, and their values) | [ExifTool](https://exiftool.org)'s FujiFilm tag table by Phil Harvey (`lib/Image/ExifTool/FujiFilm.pm`), read by Filmlab's own small reader in `js/tiff.js` | (facts about the file format) |
 | Dehaze | Dark channel prior, He, Sun and Tang (CVPR 2009) | (method) |
 | Theme fonts (`fonts/`) | IBM Plex Sans and Mono, Archivo, Barlow, Sofia Sans, from [Fontsource](https://fontsource.org) | SIL Open Font License 1.1 |
 | Library camera details, keywords in files | [exifr](https://github.com/MikeKovarik/exifr) 7.1.3 (`vendor/exifr`) | MIT |

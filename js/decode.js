@@ -2,7 +2,7 @@
 // else through the browser. Out comes scene-linear sRGB/Rec.709 light as
 // RGBA half floats, 1.0 = the camera's white.
 import LibRaw from '../vendor/libraw/index.js';
-import { inspectTiff, exposureBias } from './tiff.js';
+import { inspectTiff, exposureBias, fujiSim } from './tiff.js';
 import { toHalf, halfToFloat } from './half.js';
 import { wbData } from './kelvin.js';
 export { toHalf, halfToFloat };
@@ -127,13 +127,14 @@ async function libraw(file, bytes, { full, maxLong, recover }) {
 // already developed, so the result says so (fallback).
 export async function decodeRaw(file, { full = false, maxLong = 2048, recover = false } = {}) {
   let buf = await file.arrayBuffer();
-  const bias = exposureBias(buf);
+  const bias = exposureBias(buf), sim = fujiSim(buf);
   let why;
   try {
     // the file's bytes are handed to LibRaw's worker, not copied; read again if it fails
     const img = await libraw(file, new Uint8Array(buf), { full, maxLong, recover });
     img.recover = recover;
     img.baseEV = BASE_EV - bias;
+    if (sim) img.meta.sim = sim;          // the film simulation set in the camera (Fujifilm): its look is marked
     return img;
   } catch (e) {
     why = e.message;

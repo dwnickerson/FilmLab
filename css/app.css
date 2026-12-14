@@ -102,6 +102,8 @@ body.dragging #viewer { outline: 2px dashed var(--accent); outline-offset: -10px
 @media (pointer: coarse) { .film .star { opacity: .9; font-size: 20px; top: 0; right: 0; padding: 4px 6px; } }
 #presets button.add { border-style: dashed; }
 .film.on span { color: var(--text); }
+/* the film simulation set in the camera (Fujifilm): on the picture here, on the film's edge in the contact theme */
+.film .incam { position: absolute; top: 5px; left: 5px; font: 600 9px var(--num); font-style: normal; letter-spacing: .04em; padding: 1px 4px; border-radius: 3px; background: rgba(0, 0, 0, .65); color: #fff; pointer-events: none; }
 
 .toggle { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 
