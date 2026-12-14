@@ -193,7 +193,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Ideas to work on next (none started; mock up and ask first)
 
-- **Scanner support** (owner's idea, scope not decided yet). Ask what they scan with before building.
+- **Scanner support**: **on hold** (the owner said no for now, December 2026). If it comes back: ask what they scan with
+  before building.
   Possible parts:
   - Apply the table (LUT) kind of ICC profile that scanners write; today only matrix profiles are applied.
     Borrow from an open CMS: lcms2 has WASM builds.
@@ -210,8 +211,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   exports, multi-threaded WASM (needs COOP/COEP headers GitHub Pages can't send), AI models kept on disk, and
   driving a scanner (SANE / ImageCapture / WIA). Costs: code signing (Apple $99/year, Windows signing), installers
   built by GitHub Actions, a release step in the publish routine. Ask first what it's for and who it's for.
-- Export presets (save a set of export options under a name).
-- Share a look as a link (the edit's settings in the URL).
+- Export presets (save a set of export options under a name) and sharing a look as a link (the edit's settings in
+  the URL): **on hold**, the owner said no for now (December 2026). Don't propose them unless the owner brings them up.
 - From AUDIT.md, left for later: smaller start-up work on phones; films.png as lossless WebP; full-size export
   of 45–60 MP RAWs on older phones may run out of memory.
 - **Wide-colour (Display P3) export: decided against** by the owner (December 2026). The pipeline is sRGB from decode
