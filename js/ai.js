@@ -8,6 +8,7 @@
 // WebGPU, otherwise on the processor in a worker. The models download the first time (about 28
 // and 54 MB) and the browser keeps them. The photo itself never leaves the device.
 import { halfToFloat, toHalf } from './half.js';
+import { using } from './idle.js';
 export { lensBlur, depthAt, autoFocus, blurRadius, focusView } from './lensblur.js';
 
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
@@ -100,6 +101,13 @@ function session(name, progress) {
   sessions[name].catch(() => { delete sessions[name]; });
   return sessions[name];
 }
+// let a model go (idle.js): ONNX Runtime frees its session's memory
+function drop(name) {
+  const p = sessions[name];
+  delete sessions[name];
+  p?.then(({ s }) => s.release?.()).catch(() => {});
+}
+const kept = (name, fn) => (...a) => using(name, () => drop(name), () => fn(...a));
 
 const toSrgb = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
 const fromSrgb = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
@@ -140,7 +148,8 @@ export function maskHole(m, W, H, grow) {
 
 // Fills the hole. Returns a patch for the settings:
 // { r: [u0, v0, u1, v1] (picture uv), png (data URL: the filled area, alpha = where it applies), k }
-export async function inpaint(img, holeSpec, progress) {
+export const inpaint = kept('inpaint', inpaintNow);
+async function inpaintNow(img, holeSpec, progress) {
   const { ort, s } = await session('inpaint', progress);
   progress?.('Removing…');
   const { width: W, height: H, half } = img, h2f = halfToFloat();
@@ -352,7 +361,8 @@ async function tiled(img, { ort, s, T, OV, m = 1, q = 1, pre, post, hiKeep, prog
 // ------------------------------------------------------------------ denoise
 // darktable's preparation: sqrt "shadow boost", sRGB, 768 px tiles; back again after
 export const denoiseTiles = (W, H) => starts(W, 768, 64).length * starts(H, 768, 64).length;
-export async function denoise(img, progress) {
+export const denoise = kept('denoise', denoiseNow);
+async function denoiseNow(img, progress) {
   const { ort, s } = await session('denoise', (t) => progress?.(0, 0, t));
   return (await tiled(img, {
     ort, s, T: 768, OV: 64,
@@ -367,7 +377,8 @@ export async function denoise(img, progress) {
 // export in vendor/realesrgan. Always 4x; for 2x each 2 x 2 block is averaged, which keeps the
 // detail and drops the model's artefacts. Returns a new picture, `factor` times as big.
 export const upscaleTiles = (W, H) => starts(W, 192, 16).length * starts(H, 192, 16).length;
-export async function upscale(img, factor, progress) {
+export const upscale = kept('upscale', upscaleNow);
+async function upscaleNow(img, factor, progress) {
   const { ort, s } = await session('upscale', (t) => progress?.(0, 0, t));
   const big = await tiled(img, {
     ort, s, T: 192, OV: 16, m: 4, q: factor,

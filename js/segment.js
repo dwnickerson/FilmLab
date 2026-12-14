@@ -4,6 +4,7 @@
 // plus the ONNX runtime) and the browser keeps them; the photo itself never leaves the device.
 import { halfToFloat } from './decode.js';
 import { negInv } from './renderer.js';
+import { using } from './idle.js';
 
 const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/+esm';
 const MODEL = 'Xenova/segformer-b0-finetuned-ade-512-512';
@@ -52,7 +53,10 @@ function picture(image, neg, long = 512) {
 
 // kind: 'sky' or 'subject'. Returns a grey PNG (data URL) over the whole picture,
 // white where the thing is, or null when there is none.
-export async function findMask(image, kind, neg = null, progress) {
+// let a model go (idle.js): transformers.js frees its ONNX sessions
+const freeSeg = () => { const p = segP; segP = null; p?.then(({ seg }) => seg.dispose()).catch(() => {}); };
+export const findMask = (...a) => using('segment', freeSeg, () => findMaskNow(...a));
+async function findMaskNow(image, kind, neg = null, progress) {
   const { seg, RawImage } = await load(progress);
   const pic = picture(image, neg);
   const out = await seg(new RawImage(pic.data, pic.w, pic.h, 3));
@@ -169,7 +173,9 @@ const embedded = new WeakMap();      // picture -> { raw, inputs, emb, w, h }
 
 // points: [[u, v, 1 (this) or 0 (not this)], ...] in picture uv. Returns the object's mask:
 // { png (grey data URL, white = the object, over the whole picture), data (0/1 per px), w, h } or null
-export async function objectAt(image, neg, points, progress) {
+const freeSam = () => { const p = samP; samP = null; p?.then(({ model }) => model.dispose()).catch(() => {}); };
+export const objectAt = (...a) => using('sam', freeSam, () => objectAtNow(...a));
+async function objectAtNow(image, neg, points, progress) {
   const { T, model, proc } = await loadSam(progress);
   let e = embedded.get(image);
   if (!e || e.half !== image.half) {
@@ -212,7 +218,9 @@ async function greyPng(data, w, h, blurPx) {
 // { data: Float32Array 0 (far) .. 1 (near), w, h } over the whole picture.
 const DEPTH = 'onnx-community/depth-anything-v2-small';
 let depthP = null;
-export async function depthOf(image, neg, progress) {
+const freeDepth = () => { const p = depthP; depthP = null; p?.then(({ run }) => run.dispose()).catch(() => {}); };
+export const depthOf = (...a) => using('depth', freeDepth, () => depthOfNow(...a));
+async function depthOfNow(image, neg, progress) {
   depthP ??= (async () => {
     const T = await import(LIB);
     const run = await T.pipeline('depth-estimation', DEPTH, {

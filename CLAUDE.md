@@ -19,8 +19,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Publish routine
 
-1. Bump the version in **both** `index.html` (`>v1.12.2</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.12.2'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.12.3</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.12.3'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -49,7 +49,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 - `js/exif.js`: EXIF/XMP writers for JPEG, AVIF, WebP and 16-bit TIFF (`exifEntries`, `buildTiff`, `tiffFile`,
   `webpWithMeta`, `avifWithMeta`).
 - `js/ai.js`: transformers.js / onnxruntime models (NAFNet denoise, MI-GAN removal, Depth Anything V2,
-  SegFormer, SlimSAM, Real-ESRGAN).
+  SegFormer, SlimSAM, Real-ESRGAN). `js/idle.js`: every model is let go after a minute unused (v1.12.3).
 - `js/lensblur.js` (CPU, worker via `blurworker.js`, in strips for big pictures), `js/lensblurgl.js` (GPU, ≤9 MP).
 - `js/store.js` (IndexedDB/OPFS), `js/session.js`, `js/lrpreset.js` (Lightroom presets), `js/customlut.js`,
   `js/contact.js` (contact sheet), `js/half.js` (float16).
@@ -120,6 +120,17 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   tile buffer; `export.js` sharpens with three rows (`sharpenOut`, same pixels), lets go of the JPEG's pixels
   once the canvas has them (`ArrayBuffer.transfer(0)`), and uses the zoomed-in full size (`item.full.base`)
   instead of decoding again (not with lens blur, whose worker takes the pixels). Test: `tests/memory.spec.js`.
+- v1.12.3: **AI models let go after a minute unused** (the owner said yes): `js/idle.js` `using(name, release,
+  run)` counts uses and starts a 60 s timer when none is running, so a long denoise or taps one after another
+  are never cut off. Release: ONNX Runtime `session.release()` (ai.js: inpaint, denoise, upscale), transformers.js
+  `pipeline.dispose()` / `model.dispose()` (segment.js: sky/subject, depth, SlimSAM; checked against the 4.3.2 and
+  1.31.1 sources). The next use loads from the browser's cache in a second or two. ONNX Runtime's own WASM memory
+  can't shrink, so not all of it comes back. Not measured: no models here (Hugging Face and jsDelivr are blocked).
+- Not done, on purpose: dropping other photos' previews during a big export. The app already keeps only the 4
+  most recent previews (`cache` in `ensurePreview`), so it would save ≤ ~90 MB and cost a decode when going back.
+  The bigger batch cost is the zip: every exported file is held in memory until the zip is saved.
+- The owner's phone: **iPhone 16 Pro Max** (camera RAWs: Sony A7 II, Fujifilm X100). To confirm there: a full-size
+  A7 II export.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
@@ -143,11 +154,5 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 - Export presets (save a set of export options under a name).
 - Share a look as a link (the edit's settings in the URL).
 - Detect the Fujifilm film simulation from the RAF's maker notes and offer the matching look.
-- **Memory use**, the rest of the plan (v1.12.2 did the first part, see above): (5) unload AI sessions (`ai.js`
-  `sessions`) after use (owner to say yes: a second or two to reload); (6) drop other photos' previews during a big
-  export (~22 MB each for 24 MP). Packing to half floats inside LibRaw's worker (old step 4) was dropped: the
-  worker runs in the page's process, so its copy and the packed picture would be there at the same moment.
-  Still open: confirm on the owner's phone (ask which one; the RAWs measured were a Sony A7 II ARW and a
-  Fujifilm X100 RAF).
 - From AUDIT.md, left for later: smaller start-up work on phones; films.png as lossless WebP; full-size export
   of 45–60 MP RAWs on older phones may run out of memory; export only in sRGB.
