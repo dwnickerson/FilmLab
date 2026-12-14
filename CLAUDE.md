@@ -213,4 +213,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 - Export presets (save a set of export options under a name).
 - Share a look as a link (the edit's settings in the URL).
 - From AUDIT.md, left for later: smaller start-up work on phones; films.png as lossless WebP; full-size export
-  of 45–60 MP RAWs on older phones may run out of memory; export only in sRGB.
+  of 45–60 MP RAWs on older phones may run out of memory.
+- **Wide-colour (Display P3) export: decided against** by the owner (December 2026). The pipeline is sRGB from decode
+  on and the film looks are sRGB tables, so it would mean moving the whole pipeline to a wider space for a gain only
+  on photos without a film look. Don't propose it again unless the owner brings it up.
