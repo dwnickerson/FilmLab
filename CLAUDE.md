@@ -19,8 +19,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Publish routine
 
-1. Bump the version in **both** `index.html` (`>v1.12.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.12.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.12.1</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.12.1'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -101,6 +101,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   resampling or lens blur, pixels back instead of a file; `exportSize` works out the real file's size.
   `exportJobs` is shared with `exportItems`; `exOpts()` in main.js with the Export button. Redrawn 120 ms after
   an option changes, a token drops stale ones. Test: `tests/v112.spec.js`.
+- v1.12.1: no grey box around the preview (the owner found it ugly beside a tall picture): just the picture,
+  centred, with a thin outline so a white border shows on the white dialog.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
