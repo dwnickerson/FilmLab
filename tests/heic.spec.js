@@ -51,3 +51,17 @@ test('HEIC: opens in the app, with a thumbnail and the camera from its EXIF', as
   await expect(page.locator('#strip .thumb:visible')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('HEIC from an iPhone 16 (iOS 27): its 52-byte ftyp box, nine brands ending in tmap, still has its EXIF read', async ({ page }) => {
+  const errors = await fresh(page);
+  const r = await page.evaluate(async () => {
+    const exifr = (await import('./vendor/exifr/full.esm.mjs')).default;
+    const d = await import('./js/decode.js');
+    const file = new File([await (await fetch('tests/fixtures/sample-ftyp52.heic')).blob()], 'IMG_0001.HEIC');
+    const t = await exifr.parse(file, { tiff: true, mergeOutput: true }).catch((e) => ({ err: e.message }));
+    const img = await d.decode(file, { maxLong: 600 });
+    return { make: t.Make, model: t.Model, err: t.err, size: [img.fullW, img.fullH] };
+  });
+  expect(r).toEqual({ make: 'Apple', model: 'iPhone 16 Pro Max', err: undefined, size: [1200, 800] });
+  expect(errors).toEqual([]);
+});

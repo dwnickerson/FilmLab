@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.16.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.16.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.16.1</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.16.1'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 7 min, 67 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 7 min, 68 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -174,7 +174,15 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   objects (the C functions want `h.$$.ptr`), its enums are objects (pass libheif's numbers), and a returned
   `struct heif_error` is a first pointer argument. exifr fix (vendor/exifr/README.md): the iloc base offset.
   `.heic .heif .hif` in ACCEPT. Test: `tests/heic.spec.js` (fixtures made with pillow-heif: sample.heic with a
-  thumbnail and Apple EXIF, p3.heic (nclx), p3icc.heic (ICC)). Not tried with a real iPhone HEIC yet.
+  thumbnail and Apple EXIF, p3.heic (nclx), p3icc.heic (ICC)).
+- v1.16.1, **checked with the owner's real iPhone 16 Pro Max HEIC** (24 MP, 4284 × 5712, Display P3 ICC, a 416 px
+  thumbnail, HDR gain map and mattes, iOS 27): decoded upright in ~2 s at full size (software here), thumbnail in 48 ms;
+  colour against Pillow + LittleCMS (P3 ICC → sRGB, relative colorimetric) at ¼ size on the same grid: mean 0.26 of
+  255, max 6 (out-of-gamut colours), 4 pixels in 1.5 M over 5. Found and fixed: exifr refused its 52-byte ftyp box
+  (limit 50) → "Unknown file format", no camera details (vendor/exifr/README.md, second change). Test fixture
+  `sample-ftyp52.heic`: sample.heic with the iPhone's ftyp and the iloc offsets moved. The owner's photo is not in the
+  repo (a person in it). Getting an original off the iPhone: the Claude app turns pictures into small JPEGs even as
+  files; a .zip from the Files app (Compress) comes through untouched. The HDR gain map is not used (SDR only).
 
 ## v1.16.0: JPEG XL linear DNGs (iPhone ProRAW saved as JPEG XL)
 
