@@ -5,6 +5,7 @@ import { decodeRaw, decode, isRaw } from './decode.js';
 import { upscale as aiUpscale, upscaleTiles } from './ai.js';
 const UP_MAX = 36e6;          // AI upscale: at most this many pixels out
 import { outputSize } from './geometry.js';
+import { edgeName } from './contact.js';
 import { halfToFloat, toHalf } from './half.js';
 import { exifFields, exifSegment, exifTiff, xmpSegment, xmpPacket, withExif, tiffFile, webpWithMeta, avifWithMeta } from './exif.js';
 import { Zip, ZipPassThrough } from '../vendor/fflate/fflate.js';
@@ -185,7 +186,8 @@ export function cameraLine(f = {}) {
 //   film caption:          FILMLAB ........................................ FILM
 //   film and camera:       FILMLAB    FUJIFILM X100 · 23MM · F/9 · 1/750 · ISO 200    FILM
 //   camera only:           FUJIFILM X100 · 23MM ........................ F/9 · 1/750 · ISO 200
-async function drawCaption(px, L, film, black, { caption = true, cam = null } = {}) {
+//   half-frame diptych:    FILMLAB .......... HALF FRAME · 3 / 3A .......... FILM (or FILM / FILM)
+async function drawCaption(px, L, film, black, { caption = true, cam = null, mid = null, films = null } = {}) {
   const both = caption && cam;
   const size = (k) => Math.max(9, Math.round(L.u * k)), font = (n) => `500 ${n}px "IBM Plex Mono", ui-monospace, monospace`;
   let fs = size(both ? 0.016 : 0.0205);
@@ -197,7 +199,14 @@ async function drawCaption(px, L, film, black, { caption = true, cam = null } = 
   ctx.textBaseline = 'middle';
   const put = (text, x, align, color, n = fs) => { ctx.font = font(n); ctx.textAlign = align; ctx.fillStyle = color; ctx.fillText(text, x, y); };
   const wid = (text, n = fs) => { ctx.font = font(n); return ctx.measureText(text).width; };
-  const left = caption ? 'FILMLAB' : cam.camera, right = caption ? (film || '').toUpperCase() : cam.settings;
+  let right = caption ? (film || '').toUpperCase() : cam.settings;
+  if (films?.length) {
+    // two halves on different films: both names, each shortened (as on the contact sheet) if they don't fit
+    ctx.font = font(fs);
+    const each = (L.w * 0.42 - ctx.measureText(' / ').width * (films.length - 1)) / films.length;
+    right = films.map((f) => edgeName(ctx, f, each)).join(' / ');
+  }
+  const left = caption ? 'FILMLAB' : cam.camera;
   if (!caption && (!left || !right)) {                      // camera only, one half missing: it goes on the left
     put(left || right, L.x, 'left', ink);
   } else {
@@ -205,6 +214,19 @@ async function drawCaption(px, L, film, black, { caption = true, cam = null } = 
     if (!caption) while (fs > size(0.011) && wid(left) + wid(right) + fs * 2 > L.w) fs--;
     put(left, L.x, 'left', ink);
     if (right) put(right, L.x + L.w, 'right', ink);
+  }
+  if (mid) {
+    // the frame numbers in the middle, smaller (down to 70%) or only the numbers if they must
+    const lw = wid(left), rw = wid(right), room = L.w - lw - rw - fs * 4;
+    let text = mid[0], n = fs;
+    while (n > Math.round(fs * 0.7) && wid(text, n) > room) n--;
+    if (wid(text, n) > room && mid[1]) { text = mid[1]; n = fs; while (n > Math.round(fs * 0.7) && wid(text, n) > room) n--; }
+    if (wid(text, n) <= room) {
+      // under the gap between the photos; between the two ends of the line if it would touch them there
+      const tw = wid(text, n), c = L.x + L.w / 2;
+      const fits = c - tw / 2 >= L.x + lw + fs * 2 && c + tw / 2 <= L.x + L.w - rw - fs * 2;
+      put(text, fits ? c : L.x + lw + (L.w - lw - rw) / 2, 'center', ink, n);
+    }
   }
   if (both) {
     // the camera in the middle, smaller (down to 70%) and then without the camera body if it must
@@ -264,7 +286,39 @@ function resampleHalf(img, ow, oh) {
   return { ...rest, width: ow, height: oh, half: out, fullW: img.fullW || W, fullH: img.fullH || H };
 }
 
-async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, blur = null, up = 1, say = null, tags = null, frame = null, film = '' }) {
+// A half-frame diptych: two photos side by side, each cut to an upright 3:4 (its own crop, or the
+// middle of it), in a black or white border with the caption line under them, as half-frame
+// cameras put two pictures in one 35 mm frame. Sizes are shares of U, the width of a pair.
+const DIP = { m: 0.045, gap: 0.012, band: 0.085, half: (1 - 2 * 0.045 - 0.012) / 2 };
+const halfOf = (item) => Object.assign(Object.create(item), { settings: { ...item.settings, aspect: 'halfframe', border: null } });
+
+async function developOne(R, item, opts) {
+  let { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, blur = null, up = 1, say = null, tags = null, frame = null, film = '', halfFrame = null, pixels = false } = opts;   // (frame is filled in below)
+  if (halfFrame && format !== 'tiff16' && format !== 'hdr') {
+    // halfFrame: { pair: the second photo or null (the last of an odd number), bg, n, films }
+    const halves = [item, halfFrame.pair].filter(Boolean).map(halfOf);
+    // one half's size: from the export size (the width of the pair), else the smaller photo's own 3:4 piece
+    let hw = Number.isFinite(maxLong) && maxLong > 0 ? Math.round(maxLong * DIP.half)
+      : Math.min(...halves.map((h) => outputSize(h.settings, h.img.fullW || h.img.width, h.img.fullH || h.img.height)[0]));
+    hw = Math.max(16, Math.min(hw, Math.floor(R.maxTex * 3 / 4)));
+    const hh = Math.round(hw * 4 / 3), U = hw / DIP.half;
+    const m = Math.round(U * DIP.m), gap = Math.round(U * DIP.gap), band = Math.round(U * DIP.band);
+    const W = 2 * m + halves.length * hw + (halves.length - 1) * gap, H = m + hh + band;
+    const c = new OffscreenCanvas(W, H), g = c.getContext('2d');
+    g.fillStyle = halfFrame.bg === 'black' ? '#000' : '#fff'; g.fillRect(0, 0, W, H);
+    for (const [k, h] of halves.entries()) {
+      const pic = await developOne(R, h, { ...opts, halfFrame: null, frame: null, wm: null, pixels: true, maxLong: hh });
+      const t = new OffscreenCanvas(pic.w, pic.h); t.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pic.px.buffer, pic.px.byteOffset, pic.w * pic.h * 4), pic.w, pic.h), 0, 0);
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(t, m + k * (hw + gap), m, hw, hh);     // (the same size, unless a photo is smaller than asked)
+    }
+    const px = new Uint8ClampedArray(g.getImageData(0, 0, W, H).data.buffer);
+    const L = { FW: W, FH: H, x: m, y: m, w: W - 2 * m, h: hh, u: U * 0.88 };
+    const n = halfFrame.n, mid = halfFrame.pair ? [`HALF FRAME · ${n} / ${n}A`, `${n} / ${n}A`] : [`HALF FRAME · ${n}`, `${n}`];
+    await drawCaption(px, L, '', halfFrame.bg === 'black', { caption: true, mid, films: halfFrame.films });
+    if (wm) watermark(px, W, H, 4, 255, wm);
+    return encode8(px, W, H);
+  }
   const limit = R.maxTex;
   let img;
   if (isRaw(item.file)) {
@@ -325,6 +379,7 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
   }
   const px = R.render(item.settings, item.lens, { w, h, read: true });
   sharpenOut(px, w, h, 4, amount, 255);
+  if (pixels) return { px, w, h };          // one half of a diptych: put together by the caller
   if (wm) watermark(px, w, h, 4, 255, wm);
   return encode8(px, w, h);
   async function meta() {
@@ -351,20 +406,29 @@ async function developOne(R, item, { maxLong, quality, format = 'jpeg', sharpen 
 }
 
 // share: returns the files (no download, no zip) for the phone's share sheet
-export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, blur = null, tags = null, up = 1, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null, frame = null }) {
+// layout 'halfframe': the photos in pairs, in order (1 and 2, 3 and 4…), one diptych a file;
+// an odd last photo goes on its own, in the same border
+export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, blur = null, tags = null, up = 1, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null, frame = null, layout = 'single', bg = 'black' }) {
+  const pairs = layout === 'halfframe' && list.length > 1 && format !== 'tiff16' && format !== 'hdr';
+  const jobs = pairs ? Array.from({ length: Math.ceil(list.length / 2) }, (_, k) => [list[2 * k], list[2 * k + 1] || null]) : list.map((i) => [i, null]);
   const ext = { tiff16: 'tif', avif: 'avif', webp: 'webp' }[format] || 'jpg';
   const type = { tiff16: 'image/tiff', avif: 'image/avif', webp: 'image/webp' }[format] || 'image/jpeg';
   const files = [], used = new Set();
-  const zipping = list.length > 1 && !share;
+  const zipping = jobs.length > 1 && !share;
   const parts = [];
   const zip = zipping ? new Zip((err, chunk) => { if (err) throw err; parts.push(chunk); }) : null;
-  for (const [n, item] of list.entries()) {
-    progress(n / list.length, list.length > 1 ? `Developing ${n + 1} of ${list.length}: ${item.file.name}` : `Developing ${item.file.name} at full quality…`);
+  for (const [n, [item, pair]] of jobs.entries()) {
+    const what = pair ? `${item.file.name} + ${pair.file.name}` : item.file.name;
+    progress(n / jobs.length, jobs.length > 1 ? `Developing ${n + 1} of ${jobs.length}: ${what}` : `Developing ${what} at full quality…`);
     await ensurePreview(item);
-    const filmName = item.settings.film ? R.filmByKey?.[item.settings.film]?.name : '';
-    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, blur, up, frame, film: filmName || '', tags: tags?.(item), say: (t) => progress(n / list.length, t) });
-    let name = fileName(item, { pattern, n: n + 1, filmName, ext });
-    for (let k = 2; used.has(name); k++) name = fileName(item, { pattern, n: n + 1, filmName, ext }).replace(/(\.\w+)$/, `-${k}$1`);
+    if (pair) await ensurePreview(pair);
+    const nameOf = (i) => (i.settings.film ? R.filmByKey?.[i.settings.film]?.name || '' : '');
+    const filmName = nameOf(item);
+    const halfFrame = pairs ? { pair, bg, n: n + 1, films: [...new Set([item, pair].filter(Boolean).map(nameOf).filter(Boolean))] } : null;
+    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, blur, up, frame, film: filmName || '', tags: tags?.(item), halfFrame, say: (t) => progress(n / jobs.length, t) });
+    const named = () => fileName(item, { pattern, n: n + 1, filmName, ext }).replace(/(\.\w+)$/, pairs ? '-halfframe$1' : '$1');
+    let name = named();
+    for (let k = 2; used.has(name); k++) name = named().replace(/(\.\w+)$/, `-${k}$1`);
     used.add(name);
     if (zipping) {
       const entry = new ZipPassThrough(name);

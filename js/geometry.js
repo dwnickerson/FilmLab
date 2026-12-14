@@ -31,7 +31,8 @@ export function geometry(st, W, H) {
   const rc = Array.isArray(st.crop) ? st.crop : [0, 0, 1, 1];
   const Rw = Math.max(8, (rc[2] - rc[0]) * Wo), Rh = Math.max(8, (rc[3] - rc[1]) * Ho);
   const Rx = ((rc[0] + rc[2]) / 2 - 0.5) * Wo, Ry = ((rc[1] + rc[3]) / 2 - 0.5) * Ho;
-  let ratio = ASPECTS[st.aspect] ?? null;
+  // 'halfframe' (export only, not a crop button): an upright 3:4 piece, one half of a half-frame diptych
+  let ratio = st.aspect === 'halfframe' ? 3 / 4 : ASPECTS[st.aspect] ?? null;
   if (ratio === null) ratio = Rw / Rh;
   else if (Rw < Rh && ratio > 1) ratio = 1 / ratio;           // presets follow the picture's orientation
   let cw, ch;

@@ -1,0 +1,77 @@
+// v1.10: half-frame diptych export (two photos side by side, each an upright 3:4, in a border with a caption).
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+const { fresh } = require('./helpers');
+
+// width, height and a few pixels of a JPEG, decoded by the browser
+const look = (page, buf) => page.evaluate(async (b64) => {
+  const b = await createImageBitmap(await (await fetch('data:image/jpeg;base64,' + b64)).blob());
+  const c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d');
+  g.drawImage(b, 0, 0);
+  const at = (x, y) => [...g.getImageData(x, y, 1, 1).data.slice(0, 3)];
+  // the caption band under the photos: is there amber (black border) or dark grey (white border) text in it?
+  const band = g.getImageData(0, Math.round(b.height * 0.86), b.width, Math.round(b.height * 0.12)).data;
+  let amber = 0, grey = 0;
+  for (let i = 0; i < band.length; i += 4) {
+    const [r, gg, bl] = [band[i], band[i + 1], band[i + 2]];
+    if (r > 150 && gg > 80 && gg < 190 && bl < 110) amber++;
+    if (r < 110 && Math.abs(r - gg) < 12 && Math.abs(gg - bl) < 12) grey++;
+  }
+  return { w: b.width, h: b.height, corner: at(2, 2), amber, grey };
+}, buf.toString('base64'));
+
+test('half-frame diptych: photos in pairs, black or white border, caption, an odd one on its own', async ({ page }) => {
+  const errors = await fresh(page);
+  await page.setInputFiles('#openfolder', path.join(__dirname, 'fixtures', 'folder'));
+  await expect(page.locator('#strip .thumb')).toHaveCount(3, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+
+  // one photo: no layout choice
+  await page.click('#export');
+  await expect(page.locator('#exlayoutrow')).toBeHidden();
+  await page.click('#excancel');
+
+  // three photos: two diptychs in a .zip, the last photo on its own
+  await page.click('#selall');
+  await page.click('#exportsel');
+  await expect(page.locator('#exlayoutrow')).toBeVisible();
+  await page.selectOption('#exformat', 'jpeg');
+  await page.selectOption('#exsize', '2048');
+  await page.selectOption('#exlayout', 'halfframe');
+  await page.selectOption('#exigbg', 'black');
+  await expect(page.locator('#exlayoutnote')).toContainText('2 diptychs, the last photo on its own');
+  await expect(page.locator('#excaprow')).toBeHidden();
+  await expect(page.locator('#exigbgrow')).toBeVisible();
+  // 16-bit TIFF can't be a diptych: the choice is off and says why
+  await page.selectOption('#exformat', 'tiff16');
+  await expect(page.locator('#exlayout')).toBeDisabled();
+  await expect(page.locator('#exlayoutnote')).toHaveText('A half-frame diptych can be saved as JPEG, AVIF or WebP.');
+  await page.selectOption('#exformat', 'jpeg');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), page.click('#exgo')]);
+  const { unzipSync } = await import('../vendor/fflate/fflate.js');
+  const files = unzipSync(fs.readFileSync(await dl.path()));
+  const names = Object.keys(files);
+  expect(names).toHaveLength(2);
+  for (const n of names) expect(n).toMatch(/-halfframe\.jpg$/);
+  const pair = await look(page, Buffer.from(files[names[0]])), single = await look(page, Buffer.from(files[names[1]]));
+  expect(Math.abs(pair.w - 2048)).toBeLessThanOrEqual(2);            // the size is the width of the pair
+  expect(pair.h).toBeGreaterThan(pair.w * 0.66); expect(pair.h).toBeLessThan(pair.w * 0.76);
+  expect(single.h).toBe(pair.h);                                     // the odd one: one half, same height
+  expect(single.w).toBeLessThan(pair.w * 0.6);
+  expect(Math.max(...pair.corner)).toBeLessThan(20);                 // black border
+  expect(pair.amber).toBeGreaterThan(200);                           // amber caption text
+
+  // two photos and a white border: one file, not a zip
+  await page.locator('#strip .thumb').nth(2).locator('input').uncheck();
+  await page.click('#exportsel');
+  await expect(page.locator('#exlayout')).toHaveValue('halfframe');  // remembered
+  await expect(page.locator('#exlayoutnote')).toContainText('1 diptych.');
+  await page.selectOption('#exigbg', 'white');
+  const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), page.click('#exgo')]);
+  expect(dl2.suggestedFilename()).toMatch(/-halfframe\.jpg$/);
+  const white = await look(page, fs.readFileSync(await dl2.path()));
+  expect(Math.min(...white.corner)).toBeGreaterThan(235);            // white border
+  expect(white.grey).toBeGreaterThan(200);                           // dark grey caption text
+  expect(errors).toEqual([]);
+});

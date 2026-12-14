@@ -19,8 +19,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Publish routine
 
-1. Bump the version in **both** `index.html` (`>v1.10.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.10.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.11.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.11.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -29,7 +29,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 6 min, 55 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 6 min, 56 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -79,6 +79,15 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   are the same item with another `film` (`Object.create`), so no virtual copies. Choices kept in localStorage
   (`contact`, `contactpick`).
 
+## v1.11.0: half-frame diptych
+
+- Export **Layout** (`#exlayout`, shown for 2+ photos, JPEG/AVIF/WebP): pairs in order, an odd last one alone.
+  The owner picked mockup C: black or white border (the existing Frame color, `#exigbg`), caption line FILMLAB
+  left, `HALF FRAME · n / nA` in the middle (centred under the gap when it fits), the film(s) right, IBM Plex
+  Mono, amber on black / `#333` on white. Each half is the photo with `aspect: 'halfframe'` (an export-only
+  upright 3:4 in `geometry.js`) and no border; `developOne` with `halfFrame` renders both (`pixels: true`) and
+  puts them together (`DIP` sizes, shares of the pair's width). Size = width of the pair. Test: `tests/v110.spec.js`.
+
 ## Ideas to work on next (none started; mock up and ask first)
 
 - **Scanner support** (owner's idea, scope not decided yet). Ask what they scan with before building.
@@ -101,5 +110,15 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 - Export presets (save a set of export options under a name).
 - Share a look as a link (the edit's settings in the URL).
 - Detect the Fujifilm film simulation from the RAF's maker notes and offer the matching look.
+- **Memory use** (talked through, shelved until the owner sends real RAWs to measure before and after; ask which
+  phone and camera). Where a 24 MP full-size export's ~525–565 MB goes: the picture as half floats (192 MB) kept
+  by `R.image` / `img` through readback and encode; LibRaw's 16-bit RGB copied to the page (144 MB) alongside
+  it while packing; the 8-bit readback (96 MB); `sharpenOut`'s full `px.slice()` (96 MB, 144 MB for TIFF); the
+  encoder canvas (96 MB); the RAW bytes copied twice (`buf.slice(0)`). Plan, safest first: (1) let go of the
+  picture once it's on the GPU (dehaze's `atmosphere()` reads it: measure first); (2) sharpen with three rows,
+  not a copy; (3) no second copy of the file; (4) pack to half floats inside the LibRaw worker (changes the
+  vendored worker: note it in the README); (5) unload AI sessions (`ai.js` `sessions`) after use (owner to say
+  yes: a second or two to reload); (6) drop other photos' previews during a big export. Estimate: 24 MP
+  ~300 MB, 60 MP ~1.3 GB → ~750 MB. LibRaw itself needs ~8 bytes/pixel in its worker: the floor.
 - From AUDIT.md, left for later: smaller start-up work on phones; films.png as lossless WebP; full-size export
   of 45–60 MP RAWs on older phones may run out of memory; export only in sRGB.
