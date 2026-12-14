@@ -482,13 +482,39 @@ function exportSize(R, [item, pair], { maxLong, frame = null, format = 'jpeg', u
   return outputSize(item.settings, sw, sh, maxLong);
 }
 
-export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, blur = null, tags = null, up = 1, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null, frame = null, layout = 'single', bg = 'black' }) {
+// Each file's extension and type, and the file names an export makes, in order (one per photo or
+// diptych): worked out before the export, for the Save dialog's suggested name
+export const formatFile = (format) => ({ ext: { tiff16: 'tif', avif: 'avif', webp: 'webp' }[format] || 'jpg', type: { tiff16: 'image/tiff', avif: 'image/avif', webp: 'image/webp' }[format] || 'image/jpeg' });
+export function exportNames(R, list, { layout = 'single', format = 'jpeg', pattern } = {}) {
   const pairs = layout === 'halfframe' && list.length > 1 && format !== 'tiff16' && format !== 'hdr';
-  const jobs = exportJobs(list, { layout, format });
-  const ext = { tiff16: 'tif', avif: 'avif', webp: 'webp' }[format] || 'jpg';
-  const type = { tiff16: 'image/tiff', avif: 'image/avif', webp: 'image/webp' }[format] || 'image/jpeg';
-  const files = [], used = new Set();
-  const zipping = jobs.length > 1 && !share;
+  const { ext } = formatFile(format), used = new Set();
+  return exportJobs(list, { layout, format }).map(([item], n) => {
+    const named = () => fileName(item, { pattern, n: n + 1, filmName: filmOf(R, item), ext }).replace(/(\.\w+)$/, pairs ? '-halfframe$1' : '$1');
+    let name = named();
+    for (let k = 2; used.has(name); k++) name = named().replace(/(\.\w+)$/, `-${k}$1`);
+    used.add(name);
+    return name;
+  });
+}
+
+// Into a folder the person picked (File System Access, Chrome/Edge): never over a file already there
+async function saveInto(dir, name, blob) {
+  let n = name;
+  for (let k = 2; await dir.getFileHandle(n).then(() => true, () => false); k++) n = name.replace(/(\.\w+)$/, `-${k}$1`);
+  const w = await (await dir.getFileHandle(n, { create: true })).createWritable();
+  await w.write(blob);
+  await w.close();
+  return n;
+}
+
+// dir: a folder to save the files into (separate files, no zip); file: the one file the Save dialog
+// named. Returns the files for share, { saved: [names] } for a folder or a file, null for a download.
+export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, blur = null, tags = null, up = 1, share = false, dir = null, file = null, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null, frame = null, layout = 'single', bg = 'black' }) {
+  const pairs = layout === 'halfframe' && list.length > 1 && format !== 'tiff16' && format !== 'hdr';
+  const jobs = exportJobs(list, { layout, format }), names = exportNames(R, list, { layout, format, pattern });
+  const { type } = formatFile(format);
+  const files = [], saved = [];
+  const zipping = jobs.length > 1 && !share && !dir;
   const parts = [];
   const zip = zipping ? new Zip((err, chunk) => { if (err) throw err; parts.push(chunk); }) : null;
   for (const [n, [item, pair]] of jobs.entries()) {
@@ -499,11 +525,13 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
     const filmName = filmOf(R, item);
     const halfFrame = pairs ? halfFrameOf(R, [item, pair], n + 1, bg) : null;
     const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, blur, up, frame, film: filmName || '', tags: tags?.(item), halfFrame, say: (t) => progress(n / jobs.length, t) });
-    const named = () => fileName(item, { pattern, n: n + 1, filmName, ext }).replace(/(\.\w+)$/, pairs ? '-halfframe$1' : '$1');
-    let name = named();
-    for (let k = 2; used.has(name); k++) name = named().replace(/(\.\w+)$/, `-${k}$1`);
-    used.add(name);
-    if (zipping) {
+    const name = names[n];
+    if (dir) saved.push(await saveInto(dir, name, blob));
+    else if (file) {
+      const w = await file.createWritable();
+      await w.write(blob); await w.close();
+      saved.push(file.name);
+    } else if (zipping) {
       const entry = new ZipPassThrough(name);
       zip.add(entry);
       entry.push(new Uint8Array(await blob.arrayBuffer()), true);
@@ -511,11 +539,11 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
   }
   progress(1, 'Done');
   if (share) return files;
+  if (dir || file) return { saved };
   if (zipping) {
     zip.end();
     download(new Blob(parts, { type: 'application/zip' }), `filmlab-${new Date().toISOString().slice(0, 10)}.zip`);
   } else download(files[0], files[0].name);
   return null;
 }
-
 export { download };

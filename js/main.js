@@ -4,9 +4,9 @@ import { lensProfile, NO_LENS } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
 import { kelvinOf, setKelvin, slidersFor } from './kelvin.js';
 import { geometry, ASPECTS, BORDERS, apply, invert } from './geometry.js';
-import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, dumpAll, restoreAll, loadCached, saveCached } from './store.js';
+import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, dumpAll, restoreAll, loadCached, saveCached, loadExportDir, saveExportDir } from './store.js';
 import { readLutFile } from './customlut.js';
-import { exportItems, exportJobs, previewExport, download, DEFAULT_PATTERN } from './export.js';
+import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN } from './export.js';
 import * as session from './session.js';
 import * as ai from './ai.js';
 import { lensBlurGL, glAvailable, MAX_PX as GL_MAX_PX } from './lensblurgl.js';
@@ -2686,10 +2686,85 @@ function exportUi() {
 // phones: send the photos to the share sheet (Photos, Messages, apps) instead of downloading
 const probe = new File([new Uint8Array(1)], 'x.jpg', { type: 'image/jpeg' });
 const canShare = !!navigator.canShare?.({ files: [probe] });
-if (canShare) {
+// Where the files go. Chrome/Edge on a computer (File System Access): the Downloads folder, a folder
+// picked once and remembered, or the Save dialog each time (the owner picked both, mockups A and B).
+// iPhone: Share, whose Save to Files asks for the folder, or Download (Files ▸ Downloads): mockup C.
+const canPickDir = !!(window.showDirectoryPicker && window.showSaveFilePicker);
+const onIos = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let exportDir = null;              // the remembered folder (FileSystemDirectoryHandle)
+function destOptions() {
+  const o = [];
+  if (canShare) o.push(['share', onIos ? 'Share… (Save to Files, Photos, Messages)' : 'Share… (Photos, Messages, apps)']);
+  o.push(['download', canPickDir ? 'Downloads folder' : onIos ? 'Download (Files ▸ Downloads)' : 'Download']);
+  if (canPickDir) {
+    if (exportDir) o.push(['folder', `Folder: ${exportDir.name}`]);
+    o.push(['choose', exportDir ? 'Choose another folder…' : 'Choose a folder…'], ['ask', 'Ask where, each time']);
+  }
+  const sel = $('#exdest'), keepV = keep('exdest', matchMedia('(pointer: coarse)').matches && canShare ? 'share' : 'download');
+  sel.textContent = '';
+  for (const [v, t] of o) sel.append(new Option(t, v));
+  sel.value = o.some(([v]) => v === keepV) && keepV !== 'choose' ? keepV : 'download';
+  destNote();
+}
+function destNote() {
+  const v = $('#exdest').value, n = $('#exdestnote');
+  n.textContent = '';
+  if (v === 'folder') {
+    const b = document.createElement('b'); b.textContent = exportDir.name;
+    n.append('Into ', b, ', as separate files (no zip). Filmlab remembers the folder; the browser may ask once a visit to allow it.');
+  } else if (v === 'ask') n.textContent = 'Your computer’s Save dialog opens when you export: a file name and folder for one photo, a folder for several (separate files, no zip).';
+  else if (onIos && canShare) {
+    const b = document.createElement('b'); b.textContent = 'Save to Files';
+    n.append('To choose the folder: ', b, ' in the Share sheet. Download always goes to Files ▸ Downloads.');
+  }
+  n.hidden = !n.textContent;
+}
+async function chooseExportDir() {
+  try { exportDir = await window.showDirectoryPicker({ id: 'filmlab-export', mode: 'readwrite', startIn: 'pictures' }); }
+  catch { return false; }            // cancelled
+  await saveExportDir(exportDir).catch(() => {});
+  return true;
+}
+if (canShare || canPickDir) {
   $('#exdestrow').hidden = false;
-  $('#exdest').value = keep('exdest', matchMedia('(pointer: coarse)').matches ? 'share' : 'download');
-  $('#exdest').onchange = () => store('exdest', $('#exdest').value);
+  $('#exdestlabel').textContent = canPickDir ? 'Save to' : 'Send to';
+  destOptions();
+  let was = $('#exdest').value;
+  $('#exdest').onchange = async () => {
+    if ($('#exdest').value === 'choose') {
+      const ok = await chooseExportDir();
+      if (ok) store('exdest', 'folder');
+      destOptions();
+      $('#exdest').value = ok ? 'folder' : was;
+    }
+    was = $('#exdest').value;
+    store('exdest', was);
+    destNote();
+  };
+  if (canPickDir) loadExportDir().then((h) => { if (h?.kind === 'directory') { exportDir = h; destOptions(); was = $('#exdest').value; } }).catch(() => {});
+}
+// Before anything slow, while the click still counts as one (browsers only show pickers and
+// permission questions straight after a tap): the folder or file to save into. null: cancelled.
+async function exportTarget() {
+  const v = $('#exdestrow').hidden ? 'download' : $('#exdest').value;
+  if (v === 'folder' && exportDir) {
+    const mode = { mode: 'readwrite' };
+    const ok = (v) => v === undefined || v === 'granted';       // no permission API (OPFS): allowed
+    if (!ok(await exportDir.queryPermission?.(mode)) && !ok(await exportDir.requestPermission?.(mode))) {
+      $('#exnote').textContent = `Filmlab may not save into ${exportDir.name}. Allow it, or choose another folder.`;
+      return null;
+    }
+    return { dir: exportDir };
+  }
+  if (v === 'ask') {
+    const o = exOpts(), names = exportNames(R, exportList, { layout: o.layout, format: o.format, pattern: $('#exname').value.trim() || DEFAULT_PATTERN });
+    try {
+      if (names.length > 1) return { dir: await window.showDirectoryPicker({ id: 'filmlab-export', mode: 'readwrite', startIn: 'pictures' }) };
+      const { ext, type } = formatFile(o.format);
+      return { file: await window.showSaveFilePicker({ id: 'filmlab-export', startIn: 'pictures', suggestedName: names[0], types: [{ description: ext.toUpperCase() + ' picture', accept: { [type]: ['.' + ext] } }] }) };
+    } catch { return null; }       // cancelled
+  }
+  return {};
 }
 let shareFiles = null;
 async function shareNow() {
@@ -2786,7 +2861,9 @@ dlg.addEventListener('close', () => { expv.token++; clearTimeout(expv.timer); })
 $('#exgo').onclick = async (e) => {
   e.preventDefault();
   if (shareFiles) { shareNow(); return; }
-  const share = canShare && $('#exdest').value === 'share';
+  const share = canShare && !$('#exdestrow').hidden && $('#exdest').value === 'share';
+  const target = await exportTarget();
+  if (!target) return;               // the picker was cancelled, or no permission for the folder
   $('#exgo').disabled = true;
   const prog = $('#exprog'); prog.hidden = false; prog.value = 0;
   expv.token++;               // no preview while exporting: the graphics card is busy with the real thing
@@ -2811,8 +2888,14 @@ $('#exgo').onclick = async (e) => {
         const half = lensBlurGL(img.half, img.width, img.height, depth, lb, true) || await blurOffThread(img.half, img.width, img.height, depth, lb, true);
         return { ...img, half, base: undefined, den: undefined, denP: undefined, preBlur: undefined };
       },
-      share,
+      share, ...target,
     });
+    if (files?.saved) {
+      dlg.close();
+      const where = target.dir?.name ? ` to ${target.dir.name}` : '';
+      toast(files.saved.length > 1 ? `Saved ${files.saved.length} photos${where}. Your originals are untouched.` : `Saved ${files.saved[0]}${where}. Your originals are untouched.`);
+      return;
+    }
     if (files) {
       // the browser only opens the share sheet straight after a tap, so ask for one
       shareFiles = files;

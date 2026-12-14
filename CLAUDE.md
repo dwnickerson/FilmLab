@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.13.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.13.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.14.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.14.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 7 min, 60 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 7 min, 62 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -148,6 +148,17 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   (`gmic-fujixtransiii-fuji-xtrans-iii-*`). Eterna, Classic Neg., Bleach Bypass, Nostalgic Neg., Reala ACE have
   no look: nothing is marked. `decodeRaw` puts it in `img.meta.sim`; `markCameraLook()` in main.js (from
   `syncUi`). The owner's X100 file: Provia (all three tags agree). Test: `tests/camera.spec.js`.
+
+## v1.14.0: where exports are saved
+
+- The owner picked mockups A and B for computers, C for the iPhone. The Export dialog's **Save to** menu (Chrome/Edge,
+  File System Access): **Downloads folder**, **Folder: NAME** (picked with **Choose a folder…**, the handle kept in
+  IndexedDB, `saveExportDir`/`loadExportDir` in store.js, session store, not in backups; permission asked again on a
+  new visit, inside the Export click), **Ask where, each time** (`showSaveFilePicker` named as the file would be, for
+  one file; `showDirectoryPicker` for several). Into a folder: separate files, no zip, never over a file already there
+  (`saveInto`: name-2, -3…). iPhone (no pickers): **Send to** Share… / Download (Files ▸ Downloads) with the note
+  "To choose the folder: Save to Files in the Share sheet". `exportTarget()` in main.js, `exportItems({dir, file})`
+  and `exportNames` in export.js. Test: `tests/v114.spec.js` (pickers stood in for by OPFS folders).
 
 ## Ideas to work on next (none started; mock up and ask first)
 

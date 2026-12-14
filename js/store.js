@@ -43,6 +43,10 @@ export const deleteLut = (key) => tx('readwrite', (s) => s.delete(key), LUTS);
 export const loadSession = () => tx('readonly', (s) => s.get('library'), SESSION);
 export const saveSession = (v) => tx('readwrite', (s) => s.put(v, 'library'), SESSION);
 
+// the folder exports are saved into (a FileSystemDirectoryHandle, Chrome/Edge), kept with the session, not in backups
+export const loadExportDir = () => tx('readonly', (s) => s.get('exportdir'), SESSION);
+export const saveExportDir = (h) => tx('readwrite', (s) => s.put(h, 'exportdir'), SESSION);
+
 // ratings and reject flags: { rating 0-5, rejected }, next to the edits
 export const loadRating = async (key) => (await tx('readonly', (s) => s.get('rating|' + key))) || { rating: 0, rejected: false };
 export const saveRating = (key, r) => tx('readwrite', (s) => s.put(r, 'rating|' + key));
