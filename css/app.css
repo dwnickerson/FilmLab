@@ -379,3 +379,10 @@ body:has(#busy:not([hidden])) #toast { bottom: 190px; }
 .tabs button.edited::after { content: ''; position: absolute; top: 5px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 /* the preset buttons are added by the script: their row is kept from the start, so the tabs do not jump down (layout shift) */
 #presets { min-height: 25px; }
+/* export preview: the file as it will come out, above the options */
+#expv { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+#expvc { display: block; width: 100%; height: min(240px, 28dvh); object-fit: contain; background: var(--well); border-radius: 6px; }
+#expv figcaption { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--dim); min-height: 28px; }
+#expvnav { display: flex; align-items: center; gap: 6px; }
+#expvnav button { font: inherit; font-size: 18px; line-height: 1; min-width: 32px; min-height: 28px; background: var(--btn); color: var(--text); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+#expvnav button:disabled { opacity: .35; cursor: default; }

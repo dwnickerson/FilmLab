@@ -298,18 +298,24 @@ export function halfFrameFilms(names) {
 }
 const halfOf = (item) => Object.assign(Object.create(item), { settings: { ...item.settings, aspect: 'halfframe', border: null } });
 
+// one half's size: from the export size (the width of the pair), else the smaller photo's own 3:4 piece
+function dipSize(R, halves, maxLong) {
+  let hw = Number.isFinite(maxLong) && maxLong > 0 ? Math.round(maxLong * DIP.half)
+    : Math.min(...halves.map((h) => outputSize(h.settings, h.img.fullW || h.img.width, h.img.fullH || h.img.height)[0]));
+  hw = Math.max(16, Math.min(hw, Math.floor(R.maxTex * 3 / 4)));
+  const hh = Math.round(hw * 4 / 3), U = hw / DIP.half;
+  const m = Math.round(U * DIP.m), gap = Math.round(U * DIP.gap), band = Math.round(U * DIP.band);
+  return { hw, hh, U, m, gap, W: 2 * m + halves.length * hw + (halves.length - 1) * gap, H: m + hh + band };
+}
+
+// preview: the same layout from the picture already open (item.img, with its AI fixes), at the
+// size asked, and the pixels back instead of a file: for the preview in the Export dialog
 async function developOne(R, item, opts) {
-  let { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, blur = null, up = 1, say = null, tags = null, frame = null, film = '', halfFrame = null, pixels = false } = opts;   // (frame is filled in below)
+  let { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, blur = null, up = 1, say = null, tags = null, frame = null, film = '', halfFrame = null, pixels = false, preview = false } = opts;   // (frame is filled in below)
   if (halfFrame && format !== 'tiff16' && format !== 'hdr') {
     // halfFrame: { pair: the second photo or null (the last of an odd number), bg, n, films }
     const halves = [item, halfFrame.pair].filter(Boolean).map(halfOf);
-    // one half's size: from the export size (the width of the pair), else the smaller photo's own 3:4 piece
-    let hw = Number.isFinite(maxLong) && maxLong > 0 ? Math.round(maxLong * DIP.half)
-      : Math.min(...halves.map((h) => outputSize(h.settings, h.img.fullW || h.img.width, h.img.fullH || h.img.height)[0]));
-    hw = Math.max(16, Math.min(hw, Math.floor(R.maxTex * 3 / 4)));
-    const hh = Math.round(hw * 4 / 3), U = hw / DIP.half;
-    const m = Math.round(U * DIP.m), gap = Math.round(U * DIP.gap), band = Math.round(U * DIP.band);
-    const W = 2 * m + halves.length * hw + (halves.length - 1) * gap, H = m + hh + band;
+    const { hw, hh, U, m, gap, W, H } = dipSize(R, halves, maxLong);
     const c = new OffscreenCanvas(W, H), g = c.getContext('2d');
     g.fillStyle = halfFrame.bg === 'black' ? '#000' : '#fff'; g.fillRect(0, 0, W, H);
     for (const [k, h] of halves.entries()) {
@@ -323,20 +329,21 @@ async function developOne(R, item, opts) {
     const n = halfFrame.n, mid = halfFrame.pair ? [`HALF FRAME · ${n} / ${n}A`, `${n} / ${n}A`] : [`HALF FRAME · ${n}`, `${n}`];
     await drawCaption(px, L, '', halfFrame.bg === 'black', { caption: true, mid, films: halfFrame.films });
     if (wm) watermark(px, W, H, 4, 255, wm);
-    return encode8(px, W, H);
+    return preview ? { px, w: W, h: H } : encode8(px, W, H);
   }
   const limit = R.maxTex;
   let img;
-  if (isRaw(item.file)) {
+  if (preview) img = item.img;
+  else if (isRaw(item.file)) {
     // for a smaller export the quick half-size decode has pixels enough
     const half = !item.img.fallback && Number.isFinite(maxLong) && maxLong * 1.15 <= Math.max(item.img.fullW, item.img.fullH) / 2;
     img = await decodeRaw(item.file, { full: !half, maxLong: Math.min(limit, half ? limit : Infinity), recover: !!item.settings.recover });
   } else {
     img = await decode(item.file, { maxLong: limit });
   }
-  img.baseEV = item.img.baseEV;              // the same metering as the preview, so it looks the same
-  if (fix) await fix(item, img);             // AI denoise and removed objects (main.js); lens blur comes later
-  if (up > 1) {
+  if (!preview) img.baseEV = item.img.baseEV;   // the same metering as the preview, so it looks the same
+  if (fix && !preview) await fix(item, img);   // AI denoise and removed objects (main.js); lens blur comes later
+  if (up > 1 && !preview) {
     // only when the export is to be bigger than the picture, and not past UP_MAX or the GPU's limit
     const long = Math.max(img.width, img.height);
     let f = up;
@@ -354,11 +361,11 @@ async function developOne(R, item, opts) {
     if (frame?.mode === 'caption') frame = { ...frame, long: Number.isFinite(maxLong) && maxLong > 0 ? maxLong : Math.max(pw, ph) };
     const want = frame && format !== 'tiff16' && format !== 'hdr' ? frameLayout(pw, ph, frame).w : outputSize(item.settings, img.width, img.height, maxLong)[0];
     const k = pw / want;
-    if (k > 1.05) img = resampleHalf(img, Math.max(1, Math.round(img.width / k)), Math.max(1, Math.round(img.height / k)));
+    if (k > 1.05 && !preview) img = resampleHalf(img, Math.max(1, Math.round(img.width / k)), Math.max(1, Math.round(img.height / k)));
   }
   // Lens blur at the size being exported: it scales with the picture (the same look), and a
   // phone has the memory for a 2048 px blur, not for a full-size one first (main.js)
-  if (blur) img = (await blur(item, img)) || img;
+  if (blur && !preview) img = (await blur(item, img)) || img;
   R.setImage(img);
   let [w, h] = outputSize(item.settings, img.width, img.height, maxLong);
   const amount = [0, 0.45, 0.9][sharpen] || 0;
@@ -375,9 +382,9 @@ async function developOne(R, item, opts) {
     const caption = frame.caption !== false && (frame.caption || frame.mode === 'caption');
     if (caption || cam) await drawCaption(px, L, film, frame.bg === 'black', { caption, cam });
     if (wm) watermark(px, w, h, 4, 255, wm);
-    return encode8(px, w, h);
+    return preview ? { px, w, h } : encode8(px, w, h);
   }
-  if (format === 'tiff16') {
+  if (format === 'tiff16' && !preview) {
     const px = R.render(item.settings, item.lens, { w, h, read: true, float: true });
     sharpenOut(px, w, h, 3, amount, 65535);
     if (wm) watermark(px, w, h, 3, 65535, wm);
@@ -387,6 +394,7 @@ async function developOne(R, item, opts) {
   sharpenOut(px, w, h, 4, amount, 255);
   if (pixels) return { px, w, h };          // one half of a diptych: put together by the caller
   if (wm) watermark(px, w, h, 4, 255, wm);
+  if (preview) return { px, w, h };
   return encode8(px, w, h);
   async function meta() {
     try { return { ...(await exifFields(item.file, item.img)), caption: tags?.caption, comment: tags?.comment }; }
@@ -414,9 +422,48 @@ async function developOne(R, item, opts) {
 // share: returns the files (no download, no zip) for the phone's share sheet
 // layout 'halfframe': the photos in pairs, in order (1 and 2, 3 and 4…), one diptych a file;
 // an odd last photo goes on its own, in the same border
+// The files an export makes: [photo, null] each, or [photo, its pair] for half-frame diptychs
+export function exportJobs(list, { layout = 'single', format = 'jpeg' } = {}) {
+  const pairs = layout === 'halfframe' && list.length > 1 && format !== 'tiff16' && format !== 'hdr';
+  return pairs ? Array.from({ length: Math.ceil(list.length / 2) }, (_, k) => [list[2 * k], list[2 * k + 1] || null]) : list.map((i) => [i, null]);
+}
+const filmOf = (R, i) => (i.settings.film ? R.filmByKey?.[i.settings.film]?.name || '' : '');
+const halfFrameOf = (R, [item, pair], n, bg) => ({ pair, bg, n, films: halfFrameFilms([item, pair].filter(Boolean).map((i) => filmOf(R, i))) });
+
+// The preview of file k of an export (its pictures must be open: item.img), about `long` px:
+// { px, w, h } RGBA, and the size the real file will have
+export async function previewExport(R, jobs, k, opts, long = 1000) {
+  const job = jobs[k], dip = !!job[1] || (opts.layout === 'halfframe' && jobs.length > 1 && opts.format !== 'tiff16' && opts.format !== 'hdr');
+  const ig = opts.frame && opts.frame.mode !== 'caption';
+  const o = { format: opts.format, sharpen: opts.sharpen, wm: opts.watermark, frame: dip ? null : opts.frame, preview: true,
+    maxLong: ig ? opts.maxLong : long, film: filmOf(R, job[0]), halfFrame: dip ? halfFrameOf(R, job, k + 1, opts.bg) : null };
+  const pic = await developOne(R, job[0], o);
+  return { ...pic, size: exportSize(R, job, opts, dip) };
+}
+// the width and height the exported file will have
+function exportSize(R, [item, pair], { maxLong, frame = null, format = 'jpeg', up = 1 }, dip) {
+  const flat = format === 'tiff16' || format === 'hdr';
+  if (dip && !flat) { const { W, H } = dipSize(R, [item, pair].filter(Boolean).map(halfOf), maxLong); return [W, H]; }
+  const limit = R.maxTex;
+  let sw = item.img.fullW || item.img.width, sh = item.img.fullH || item.img.height;
+  const c = Math.min(1, limit / Math.max(sw, sh)); sw = Math.round(sw * c); sh = Math.round(sh * c);
+  if (up > 1) {   // as developOne: only when the export is to be bigger than the picture
+    let f = up;
+    while (f > 1 && (sw * sh * f * f > UP_MAX || Math.max(sw, sh) * f > limit)) f /= 2;
+    if (f > 1 && maxLong > Math.max(sw, sh) * 1.05) { sw *= f; sh *= f; }
+  }
+  if (frame && !flat) {
+    const [pw, ph] = outputSize(item.settings, sw, sh);
+    const fr = frame.mode === 'caption' ? { ...frame, long: Number.isFinite(maxLong) && maxLong > 0 ? maxLong : Math.max(pw, ph) } : frame;
+    const L = frameLayout(pw, ph, fr);
+    return [L.FW, L.FH];
+  }
+  return outputSize(item.settings, sw, sh, maxLong);
+}
+
 export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, blur = null, tags = null, up = 1, share = false, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null, frame = null, layout = 'single', bg = 'black' }) {
   const pairs = layout === 'halfframe' && list.length > 1 && format !== 'tiff16' && format !== 'hdr';
-  const jobs = pairs ? Array.from({ length: Math.ceil(list.length / 2) }, (_, k) => [list[2 * k], list[2 * k + 1] || null]) : list.map((i) => [i, null]);
+  const jobs = exportJobs(list, { layout, format });
   const ext = { tiff16: 'tif', avif: 'avif', webp: 'webp' }[format] || 'jpg';
   const type = { tiff16: 'image/tiff', avif: 'image/avif', webp: 'image/webp' }[format] || 'image/jpeg';
   const files = [], used = new Set();
@@ -428,9 +475,8 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
     progress(n / jobs.length, jobs.length > 1 ? `Developing ${n + 1} of ${jobs.length}: ${what}` : `Developing ${what} at full quality…`);
     await ensurePreview(item);
     if (pair) await ensurePreview(pair);
-    const nameOf = (i) => (i.settings.film ? R.filmByKey?.[i.settings.film]?.name || '' : '');
-    const filmName = nameOf(item);
-    const halfFrame = pairs ? { pair, bg, n: n + 1, films: halfFrameFilms([item, pair].filter(Boolean).map(nameOf)) } : null;
+    const filmName = filmOf(R, item);
+    const halfFrame = pairs ? halfFrameOf(R, [item, pair], n + 1, bg) : null;
     const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, blur, up, frame, film: filmName || '', tags: tags?.(item), halfFrame, say: (t) => progress(n / jobs.length, t) });
     const named = () => fileName(item, { pattern, n: n + 1, filmName, ext }).replace(/(\.\w+)$/, pairs ? '-halfframe$1' : '$1');
     let name = named();

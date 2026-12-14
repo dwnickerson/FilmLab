@@ -6,7 +6,7 @@ import { kelvinOf, setKelvin, slidersFor } from './kelvin.js';
 import { geometry, ASPECTS, BORDERS, apply, invert } from './geometry.js';
 import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, dumpAll, restoreAll, loadCached, saveCached } from './store.js';
 import { readLutFile } from './customlut.js';
-import { exportItems, download, DEFAULT_PATTERN } from './export.js';
+import { exportItems, exportJobs, previewExport, download, DEFAULT_PATTERN } from './export.js';
 import * as session from './session.js';
 import * as ai from './ai.js';
 import { lensBlurGL, glAvailable, MAX_PX as GL_MAX_PX } from './lensblurgl.js';
@@ -2651,6 +2651,7 @@ function exportUi() {
   $('#excamrow').hidden = flat || dip;
   $('#exigbgrow').hidden = flat || !(dip || ig || $('#excap').value === 'on' || $('#excam').value === 'on');
   $('#exqrow').hidden = fmt === 'tiff16';
+  if ($('#exprog').hidden) previewSoon();
   $('#exfmtnote').hidden = !EXFMT_NOTE[fmt];
   $('#exfmtnote').textContent = EXFMT_NOTE[fmt] || '';
   const it = exportList[0];
@@ -2682,8 +2683,10 @@ function openExport(list) {
   $('#exgo').disabled = false;
   $('#exgo').textContent = 'Export';
   shareFiles = null;
-  exportUi();
+  expv.k = 0;
+  $('#expvc').width = 0; $('#expvsize').textContent = '';
   dlg.showModal();
+  exportUi();
 }
 // two or more photos ticked: Export takes them all (as Export selected does), so a diptych can be made from here
 $('#export').onclick = () => { const sel = items.filter((i) => i.selected); if (sel.length > 1) openExport(sel); else if (cur) openExport([cur]); };
@@ -2708,24 +2711,69 @@ $('#excube').onclick = () => {
   finally { restoreCur(); }
 };
 $('#exportsel').onclick = () => openExport(items.filter((i) => i.selected));
+// the options that change what the pictures look like (shared by the export and its preview)
+function exOpts() {
+  const ig = $('#exsize').value === 'ig', dip = exportList.length > 1 && $('#exlayout').value === 'halfframe';
+  const cap = $('#excap').value === 'on', cam = $('#excam').value === 'on';
+  return {
+    maxLong: ig ? (dip ? 1080 : 1440) : ($('#exsize').value === 'custom' ? parseInt($('#excustom').value, 10) : parseInt($('#exsize').value, 10)) || Infinity,
+    layout: exportList.length > 1 ? $('#exlayout').value : 'single',
+    bg: $('#exigbg').value,
+    frame: ig ? { mode: $('#exig').value, bg: $('#exigbg').value, caption: cap, camera: cam }
+      : cap || cam ? { mode: 'caption', bg: $('#exigbg').value, caption: cap, camera: cam } : null,
+    format: $('#exformat').value,
+    sharpen: parseInt($('#exsharp').value, 10) || 0,
+    up: parseInt($('#exup').value, 10) || 1,
+    watermark: $('#exwm').value.trim() ? { text: $('#exwm').value.trim(), pos: $('#exwmpos').value, size: parseFloat($('#exwmsize').value), opacity: parseFloat($('#exwmop').value) } : null,
+  };
+}
+
+// Preview at the top of the dialog: the file as it will come out (from the picture on screen, so
+// quick), its size in pixels, and ‹ 1 of N › through the files an export makes
+const expv = { k: 0, token: 0, timer: 0 };
+function exJobs() { const o = exOpts(); return exportJobs(exportList, { layout: o.layout, format: o.format }); }
+function previewSoon() { clearTimeout(expv.timer); expv.timer = setTimeout(drawPreview, 120); }
+function drawPreview() { expv.busy = (expv.busy || Promise.resolve()).then(previewNow); return expv.busy; }
+async function previewNow() {
+  if (!dlg.open || !exportList.length || !$('#exprog').hidden) return;
+  const token = ++expv.token, jobs = exJobs();
+  expv.k = Math.min(expv.k, jobs.length - 1);
+  $('#expvnav').hidden = jobs.length < 2;
+  $('#expvn').textContent = `${expv.k + 1} of ${jobs.length}`;
+  $('#expvprev').disabled = expv.k === 0;
+  $('#expvnext').disabled = expv.k === jobs.length - 1;
+  try {
+    for (const i of jobs[expv.k]) if (i) await ensurePreview(i);
+    if (token !== expv.token) return;
+    const pic = await previewExport(R, jobs, expv.k, exOpts(), Math.round(Math.min(1200, 600 * devicePixelRatio)));
+    if (token !== expv.token) return;
+    const c = $('#expvc');
+    c.width = pic.w; c.height = pic.h;
+    c.getContext('2d').putImageData(new ImageData(pic.px instanceof Uint8ClampedArray ? pic.px : new Uint8ClampedArray(pic.px.buffer, pic.px.byteOffset, pic.px.length), pic.w, pic.h), 0, 0);
+    $('#expvsize').textContent = `${pic.size[0]} × ${pic.size[1]} px`;
+  } catch (err) {
+    if (token === expv.token) $('#expvsize').textContent = 'No preview: ' + err.message;
+  } finally {
+    if (token === expv.token && cur?.img) restoreCur();
+  }
+}
+$('#expvprev').onclick = () => { expv.k = Math.max(0, expv.k - 1); drawPreview(); };
+$('#expvnext').onclick = () => { expv.k++; drawPreview(); };
+dlg.addEventListener('close', () => { expv.token++; clearTimeout(expv.timer); });
+
 $('#exgo').onclick = async (e) => {
   e.preventDefault();
   if (shareFiles) { shareNow(); return; }
   const share = canShare && $('#exdest').value === 'share';
   $('#exgo').disabled = true;
   const prog = $('#exprog'); prog.hidden = false; prog.value = 0;
+  expv.token++;               // no preview while exporting: the graphics card is busy with the real thing
+  clearTimeout(expv.timer);
   try {
+    await expv.busy;
     const files = await exportItems(R, exportList, {
-      maxLong: $('#exsize').value === 'ig' ? (exportList.length > 1 && $('#exlayout').value === 'halfframe' ? 1080 : 1440) : ($('#exsize').value === 'custom' ? parseInt($('#excustom').value, 10) : parseInt($('#exsize').value, 10)) || Infinity,
-      layout: exportList.length > 1 ? $('#exlayout').value : 'single',
-      bg: $('#exigbg').value,
-      frame: $('#exsize').value === 'ig' ? { mode: $('#exig').value, bg: $('#exigbg').value, caption: $('#excap').value === 'on', camera: $('#excam').value === 'on' }
-        : $('#excap').value === 'on' || $('#excam').value === 'on' ? { mode: 'caption', bg: $('#exigbg').value, caption: $('#excap').value === 'on', camera: $('#excam').value === 'on' } : null,
+      ...exOpts(),
       quality: parseInt($('#exq').value, 10) / 100,
-      format: $('#exformat').value,
-      sharpen: parseInt($('#exsharp').value, 10) || 0,
-      up: parseInt($('#exup').value, 10) || 1,
-      watermark: $('#exwm').value.trim() ? { text: $('#exwm').value.trim(), pos: $('#exwmpos').value, size: parseFloat($('#exwmsize').value), opacity: parseFloat($('#exwmop').value) } : null,
       pattern: $('#exname').value.trim() || DEFAULT_PATTERN,
       progress: (f, text) => { prog.value = f; $('#exnote').textContent = text; },
       ensurePreview,
