@@ -19,6 +19,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Publish routine
 
+0. `git pull origin main` first: another session may have published since this one started (it happened in
+   December 2026: two v1.12.1s). Take the next free version number.
 1. Bump the version in **both** `index.html` (`>v1.12.3</span>` in `.ver`) and `sw.js`
    (`const CACHE = 'filmlab-1.12.3'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
