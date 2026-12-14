@@ -2685,7 +2685,8 @@ function openExport(list) {
   exportUi();
   dlg.showModal();
 }
-$('#export').onclick = () => cur && openExport([cur]);
+// two or more photos ticked: Export takes them all (as Export selected does), so a diptych can be made from here
+$('#export').onclick = () => { const sel = items.filter((i) => i.selected); if (sel.length > 1) openExport(sel); else if (cur) openExport([cur]); };
 // the edit's colour as a .cube LUT (video editors), sRGB / Rec.709 in and out
 function cubeText(table, title, N = 33) {
   const lines = [`TITLE "${title.replace(/"/g, "'")}"`, '# Made with Filmlab: the colour of one edit (no crop, masks, grain, glow or vignettes).',

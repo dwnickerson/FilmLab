@@ -64,7 +64,8 @@ test('half-frame diptych: photos in pairs, black or white border, caption, an od
 
   // two photos and a white border: one file, not a zip
   await page.locator('#strip .thumb').nth(2).locator('input').uncheck();
-  await page.click('#exportsel');
+  await page.click('#export');                                       // the top Export button takes the ticked photos too
+  await expect(page.locator('#exportn')).toHaveText('2 photos');
   await expect(page.locator('#exlayout')).toHaveValue('halfframe');  // remembered
   await expect(page.locator('#exlayoutnote')).toContainText('1 diptych.');
   await page.selectOption('#exigbg', 'white');
