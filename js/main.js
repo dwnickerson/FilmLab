@@ -1365,7 +1365,7 @@ async function openFiles(list, { folder = false, restore = null } = {}) {
   // Lightroom presets dropped or opened on their own: import them
   if (!folder && list.length && [...list].every((f) => /\.(xmp|lrtemplate|zip)$/i.test(f.name))) { importPresets([...list]); return; }
   // by name too: Firefox gives files picked from a folder no type
-  const isImage = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|avif|heic|heif|gif|bmp)$/i.test(f.name);
+  const isImage = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|avif|heic|heif|hif|gif|bmp)$/i.test(f.name);
   let files = [...list].filter((f) => !f.name.startsWith('.') && (isRaw(f) || isTiff(f) || isImage(f)));
   if (folder) files.sort((a, b) => byPath.compare(relPath(a), relPath(b)));
   if (!files.length) { if (!restore) toast(folder ? 'No photos Filmlab can open in that folder.' : 'Those files are not photos Filmlab can open.'); return; }

@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.14.1</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.14.1'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.15.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.15.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 7 min, 62 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 7 min, 65 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -163,6 +163,18 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 - v1.14.1: at the first edit, `keepStorage()` in main.js asks `navigator.storage.persist()` once (Safari clears a
   site's data after 7 days without a visit, Home Screen app excepted; Chrome under disk pressure). Chrome and Safari
   decide by themselves, Firefox asks. Test: `tests/v115.spec.js`.
+
+## v1.15.0: HEIC / HEIF where the browser can't (Chrome, Edge, Firefox off Apple)
+
+- `decodeHeif` in decode.js: the browser first (Safari), else libheif (vendor/libheif, libheif-js 1.23.7's
+  `libheif-wasm` build, LGPL, unchanged) in `js/heifworker.js`, one picture at a time, the worker let go after a
+  minute (`using('heif', …)`). The library thumbnail is the small picture the file carries (`thumb: true`).
+  Colour: an ICC profile (preferred) through `parseIcc` as for TIFFs, else the nclx description: primaries 12
+  (Display P3, iPhones) or 9 (BT.2020) by matrix to sRGB, sRGB curve. libheif-js gotchas: its handles are embind
+  objects (the C functions want `h.$$.ptr`), its enums are objects (pass libheif's numbers), and a returned
+  `struct heif_error` is a first pointer argument. exifr fix (vendor/exifr/README.md): the iloc base offset.
+  `.heic .heif .hif` in ACCEPT. Test: `tests/heic.spec.js` (fixtures made with pillow-heif: sample.heic with a
+  thumbnail and Apple EXIF, p3.heic (nclx), p3icc.heic (ICC)). Not tried with a real iPhone HEIC yet.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

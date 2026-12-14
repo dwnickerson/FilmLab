@@ -5,6 +5,7 @@ import LibRaw from '../vendor/libraw/index.js';
 import { inspectTiff, exposureBias, fujiSim } from './tiff.js';
 import { toHalf, halfToFloat } from './half.js';
 import { wbData } from './kelvin.js';
+import { using } from './idle.js';
 export { toHalf, halfToFloat };
 
 export const RAW_EXT = new Set(['cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'raf', 'dng', 'orf', 'rw2', 'pef', 'srw',
@@ -12,7 +13,7 @@ export const RAW_EXT = new Set(['cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf',
 export const isRaw = (file) => RAW_EXT.has(file.name.split('.').pop().toLowerCase());
 // Both cases: some file pickers (e.g. Flatpak/portal ones on Linux) match the pattern
 // case-sensitively, which hid camera files named like R0000737.DNG
-export const ACCEPT = [...RAW_EXT, 'tif', 'tiff'].flatMap((e) => ['.' + e, '.' + e.toUpperCase()]).join(',') + ',image/*';
+export const ACCEPT = [...RAW_EXT, 'tif', 'tiff', 'heic', 'heif', 'hif'].flatMap((e) => ['.' + e, '.' + e.toUpperCase()]).join(',') + ',image/*';
 
 // float -> half, for the 65536 16-bit levels and the 256 8-bit sRGB levels
 let HALF16, HALF8;
@@ -272,7 +273,57 @@ function applyMatrix(half, M) {
   }
 }
 
-export const decode = (file, opts) => (isRaw(file) ? decodeRaw(file, opts) : isTiff(file) ? decodeTiff(file, opts) : decodeBitmap(file, opts));
+// HEIC / HEIF (iPhone photos): the browser when it can (Safari), otherwise libheif (LGPL, vendor/libheif)
+// in a worker, kept while photos are being read and let go after a minute unused. libheif gives the
+// file's own values, so its colour profile is applied here: an ICC profile as for TIFFs, or the HEIF
+// colour description (nclx): Display P3 (iPhones) or BT.2020 primaries to sRGB, an sRGB-like curve.
+export const isHeif = (file) => /\.(heic|heif|hif)$/i.test(file.name) || /^image\/hei[cf]/i.test(file.type);
+let heifW = null;
+function heifPixels(buf, thumb = false) {
+  return using('heif', () => { heifW?.terminate(); heifW = null; }, () => new Promise((ok, fail) => {
+    const w = heifW ??= new Worker(new URL('./heifworker.js', import.meta.url));
+    w.onmessage = ({ data }) => (data.error ? fail(new Error(data.error)) : ok(data));
+    w.onerror = (e) => { heifW = null; w.terminate(); fail(new Error(e.message || 'the HEIC decoder could not start')); };
+    w.postMessage({ buf, thumb }, [buf]);
+  }));
+}
+let heifQueue = Promise.resolve();     // one picture at a time through the worker
+const heifOne = (buf, thumb) => (heifQueue = heifQueue.then(() => heifPixels(buf, thumb), () => heifPixels(buf, thumb)));
+const NCLX_M = {
+  12: [1.2249401, -0.2249404, 0, -0.0420569, 1.0420571, 0, -0.0196376, -0.0786361, 1.0982735],   // Display P3
+  9: [1.6604910, -0.5876411, -0.0728499, -0.1245505, 1.1328999, -0.0083494, -0.0181508, -0.1005789, 1.1187297], // BT.2020
+};
+function heifColour(r) {
+  try { if (r.icc) { const icc = parseIcc(r.icc); if (icc) return icc; } } catch { /* fall through */ }
+  const M = NCLX_M[r.nclx?.primaries];
+  return M ? { trc: null, M } : null;
+}
+export async function decodeHeif(file, { maxLong = 2048 } = {}) {
+  try { return await decodeBitmap(file, { maxLong }); } catch { /* not in this browser */ }
+  const r = await heifOne(await file.arrayBuffer());
+  const c = heifColour(r);
+  const packed = pack(r.data, r.width, r.height, 4, maxLong, c?.trc ? iccTable(c.trc, 256) : half8());
+  if (c?.M) applyMatrix(packed.half, c.M);
+  return { ...packed, raw: false, fullW: r.width, fullH: r.height, meta: {}, baseEV: 0 };
+}
+// a small picture for the library: the one the file carries, colour-managed, as a canvas
+async function heifThumb(file, size) {
+  const r = await heifOne(await file.arrayBuffer(), true);
+  const c = heifColour(r);
+  const packed = pack(r.data, r.width, r.height, 4, size, c?.trc ? iccTable(c.trc, 256) : half8());
+  if (c?.M) applyMatrix(packed.half, c.M);
+  return halfCanvas(packed);
+}
+function halfCanvas(img) {
+  const h2f = halfToFloat(), px = new Uint8ClampedArray(img.width * img.height * 4);
+  const enc = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+  for (let i = 0; i < px.length; i++) px[i] = (i & 3) === 3 ? 255 : enc(Math.min(1, Math.max(0, h2f[img.half[i]])));
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  c.getContext('2d').putImageData(new ImageData(px, img.width, img.height), 0, 0);
+  return c;
+}
+
+export const decode = (file, opts) => (isRaw(file) ? decodeRaw(file, opts) : isTiff(file) ? decodeTiff(file, opts) : isHeif(file) ? decodeHeif(file, opts) : decodeBitmap(file, opts));
 
 // A small picture for the library strip: the RAW's embedded JPEG when it has one
 export async function thumbnail(file, size = 240) {
@@ -290,13 +341,12 @@ export async function thumbnail(file, size = 240) {
   }
   if (isTiff(file)) {                 // most browsers can't make a bitmap from a TIFF
     try { await createImageBitmap(file); } catch {
-      const img = await decodeTiff(file, { maxLong: size });
-      const h2f = halfToFloat(), px = new Uint8ClampedArray(img.width * img.height * 4);
-      const enc = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
-      for (let i = 0; i < px.length; i++) px[i] = (i & 3) === 3 ? 255 : enc(Math.min(1, Math.max(0, h2f[img.half[i]])));
-      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
-      c.getContext('2d').putImageData(new ImageData(px, img.width, img.height), 0, 0);
-      return c;
+      return halfCanvas(await decodeTiff(file, { maxLong: size }));
+    }
+  }
+  if (isHeif(file)) {                 // only Safari makes a bitmap from a HEIC
+    try { (await createImageBitmap(file)).close(); } catch {
+      try { return await heifThumb(file, size); } catch { return null; }
     }
   }
   try {

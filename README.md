@@ -4,7 +4,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 
 - **Private:** photos are decoded and developed on your own device. Nothing is uploaded.
 - **Non-destructive:** your originals are only ever read. Edits are slider values, remembered in this browser (IndexedDB) and re-applied when you open the same file again. Export writes a new JPEG.
-- **RAW, JPEG and TIFF:** Canon, Nikon, Sony, Fujifilm (incl. X-Trans), Olympus, Panasonic, Pentax, Ricoh, DNG (phones) and more, via LibRaw. JPEG/PNG/WebP via the browser. 8- and 16-bit TIFF via UTIF.
+- **RAW, JPEG and TIFF:** Canon, Nikon, Sony, Fujifilm (incl. X-Trans), Olympus, Panasonic, Pentax, Ricoh, DNG (phones) and more, via LibRaw. JPEG/PNG/WebP via the browser. 8- and 16-bit TIFF via UTIF. HEIC/HEIF (iPhone photos, Fujifilm HIF) via the browser where it can (Safari), otherwise libheif, with the file's colour profile (Display P3) applied.
 - **Auto:** one switch sets exposure, highlights, shadows, contrast, whites, blacks, vibrance and lens correction; click it again to undo just those (sliders you moved since keep your change). There is a separate **Auto white balance** button.
 - **Lens correction:** automatic, from the Lensfun database (distortion, vignetting, color fringing) for about 1,500 lenses, plus manual sliders.
 - **Themes** (⚙ Settings): Contact sheet (white proof paper, red grease pencil, the looks as negative frames), Viewing booth (neutral grey with the photo on an 18% grey surround), Safelight, Orange mask and Classic. Auto follows the device's light or dark mode.
@@ -148,10 +148,11 @@ Very little here is new; the work is in putting existing open pieces together:
 | Fujifilm film simulation (which maker-note tags hold it, and their values) | [ExifTool](https://exiftool.org)'s FujiFilm tag table by Phil Harvey (`lib/Image/ExifTool/FujiFilm.pm`), read by Filmlab's own small reader in `js/tiff.js` | (facts about the file format) |
 | Dehaze | Dark channel prior, He, Sun and Tang (CVPR 2009) | (method) |
 | Theme fonts (`fonts/`) | IBM Plex Sans and Mono, Archivo, Barlow, Sofia Sans, from [Fontsource](https://fontsource.org) | SIL Open Font License 1.1 |
-| Library camera details, keywords in files | [exifr](https://github.com/MikeKovarik/exifr) 7.1.3 (`vendor/exifr`) | MIT |
+| Library camera details, keywords in files | [exifr](https://github.com/MikeKovarik/exifr) 7.1.3 (`vendor/exifr`; one fix for HEIC, see its README) | MIT |
 | AVIF and WebP export | [jSquash](https://github.com/jamsinclair/jSquash) `@jsquash/avif` 2.1.1 (libavif) and `@jsquash/webp` 1.5.0 (libwebp), the single-threaded encoders (`vendor/jsquash`, see its README). WebP uses the browser's own encoder where it has one | Apache-2.0 |
 | HDR JPEG (gain map container) | [gainmap-js](https://github.com/MONOGRID/gainmap-js) 3.7.5 by MONOGRID, its JPEG/MPF/XMP assembler (`vendor/gainmap-js`); the gain map itself is rendered by Filmlab's shader | MIT |
 | Kelvin | Planckian locus: Kim et al., *Design of advanced color temperature control system for HDTV applications* (2002) cubic fit | (method) |
+| HEIC / HEIF decoding (browsers without it) | [libheif](https://github.com/strukturag/libheif) with libde265, as built by [libheif-js](https://github.com/catdad-experiments/libheif-js) 1.23.7 (`vendor/libheif`, in a worker) | LGPL-3.0 |
 | TIFF decoding | [UTIF2](https://github.com/photopea/UTIF.js) 4.1.0 with [pako](https://github.com/nodeca/pako) inflate (`vendor/utif`) | MIT |
 
 The film looks are *in the style of* each film, mostly made by eye; the spektrafilm ones are modelled from the makers' data sheets. None is a measurement of real film. Film names are descriptive only; this project is not affiliated with Kodak, Fujifilm, Ilford, Agfa, CineStill or others.
