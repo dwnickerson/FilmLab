@@ -130,6 +130,19 @@ export async function decodeRaw(file, { full = false, maxLong = 2048, recover = 
   let buf = await file.arrayBuffer();
   const bias = exposureBias(buf), sim = fujiSim(buf);
   let why;
+  // a linear DNG with JPEG XL tiles (iPhone ProRAW saved as JPEG XL): developed here, LibRaw can't read it
+  const pre = (() => { try { return inspectTiff(buf); } catch { return null; } })();
+  if (pre?.compression === 52546 && pre.raw?.[262] === 34892) {
+    try {
+      const img = await decodeLinearJxl(buf, pre, { maxLong });
+      img.recover = false;
+      img.baseEV = BASE_EV - bias;
+      return img;
+    } catch (e) {
+      why = e.message;
+      buf = await file.arrayBuffer();
+    }
+  }
   try {
     // the file's bytes are handed to LibRaw's worker, not copied; read again if it fails
     const img = await libraw(file, new Uint8Array(buf), { full, maxLong, recover });
@@ -271,6 +284,77 @@ function applyMatrix(half, M) {
     half[p + 1] = toHalf(Math.max(0, M[3] * r + M[4] * g + M[5] * b));
     half[p + 2] = toHalf(Math.max(0, M[6] * r + M[7] * g + M[8] * b));
   }
+}
+
+// A linear DNG (demosaiced: PhotometricInterpretation LinearRaw) whose tiles are JPEG XL. The tiles are
+// decoded in js/dngworker.js (jxl-oxide); the colour is set up here as dcraw/LibRaw set it up for a DNG, so
+// the picture comes out as LibRaw would give the same file uncompressed: black level off, the as-shot white
+// balance (1 / AsShotNeutral, the smallest multiplier 1), the camera matrix for D65 (ColorMatrix with
+// CameraCalibration and AnalogBalance) to linear sRGB, rows normalised so a neutral stays neutral.
+const XYZ_RGB = [[0.412453, 0.357580, 0.180423], [0.212671, 0.715160, 0.072169], [0.019334, 0.119193, 0.950227]];
+function inv3(m) {
+  const [a, b, c, d, e, f, g, h, i] = m.flat(), A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C;
+  if (!det) throw new Error('the DNG colour matrix cannot be inverted');
+  return [[A / det, (c * h - b * i) / det, (b * f - c * e) / det], [B / det, (a * i - c * g) / det, (c * d - a * f) / det], [C / det, (b * g - a * h) / det, (a * e - b * d) / det]];
+}
+function linearDngColour(t) {
+  const m3 = (a) => (Array.isArray(a) && a.length >= 9 ? [a.slice(0, 3), a.slice(3, 6), a.slice(6, 9)] : null);
+  // the matrix for D65 (CalibrationIlluminant 21), else the second, else the first
+  const k = t[50779] === 21 && t[50722] ? 2 : t[50778] === 21 && t[50721] ? 1 : t[50722] ? 2 : 1;
+  const cm = m3(t[k === 2 ? 50722 : 50721]);
+  if (!cm) throw new Error('the DNG has no colour matrix');
+  const cc = m3(t[k === 2 ? 50724 : 50723]) || [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const ab = Array.isArray(t[50727]) ? t[50727] : [1, 1, 1];
+  const ccab = cc.map((r, i) => r.map((v) => v * ab[i]));
+  const camXyz = [0, 1, 2].map((c) => [0, 1, 2].map((i) => ccab[c][0] * cm[0][i] + ccab[c][1] * cm[1][i] + ccab[c][2] * cm[2][i]));
+  const camRgb = camXyz.map((r) => [0, 1, 2].map((j) => r[0] * XYZ_RGB[0][j] + r[1] * XYZ_RGB[1][j] + r[2] * XYZ_RGB[2][j]));
+  const norm = camRgb.map((r) => { const n = r[0] + r[1] + r[2]; return r.map((v) => v / n); });
+  const rgbCam = inv3(norm);
+  const asn = Array.isArray(t[50728]) && t[50728].every((v) => v > 0) ? t[50728] : [1, 1, 1];
+  const mul = asn.map((v) => 1 / v);
+  return { camXyz, rgbCam, mul };
+}
+let dngW = null;
+function linearJxlPixels(job, transfer) {
+  return using('dngjxl', () => { dngW?.terminate(); dngW = null; }, () => new Promise((ok, fail) => {
+    const w = dngW ??= new Worker(new URL('./dngworker.js', import.meta.url), { type: 'module' });
+    w.onmessage = ({ data }) => (data.error ? fail(new Error(data.error)) : ok(data));
+    w.onerror = (e) => { dngW = null; w.terminate(); fail(new Error(e.message || 'the JPEG XL decoder could not start')); };
+    w.postMessage(job, transfer);
+  }));
+}
+async function decodeLinearJxl(buf, info, { maxLong }) {
+  const t = info.raw, W = t[256], H = t[257], spp = t[277] || 1;
+  if (!W || !H || (spp !== 3 && spp !== 1)) throw new Error('an unusual linear DNG');
+  const list = (x) => [].concat(x ?? []);
+  let tiles;
+  if (t[322] && t[324]) {                     // tiles, across then down
+    const tw = t[322], th = t[323], across = Math.ceil(W / tw), offs = list(t[324]), lens = list(t[325]);
+    tiles = offs.map((off, i) => ({ x: (i % across) * tw, y: Math.floor(i / across) * th, off, len: lens[i] }));
+  } else {                                     // strips
+    const rows = t[278] || H, offs = list(t[273]), lens = list(t[279]);
+    tiles = offs.map((off, i) => ({ x: 0, y: i * rows, off, len: lens[i] }));
+  }
+  if (tiles.some((x) => !x.len || x.off + x.len > buf.byteLength)) throw new Error('the DNG is cut short');
+  const per = (x, d) => { const a = list(x); return [0, 1, 2].map((c) => a[Math.min(c, a.length - 1)] ?? d); };
+  const black = per(t[50714], 0), white = per(t[50717], 65535);
+  const lin = Array.isArray(t[50712]) ? Uint16Array.from(t[50712]) : null;
+  const { camXyz, rgbCam, mul } = linearDngColour(t);
+  const dmin = Math.min(...mul);
+  // LibRaw-Wasm takes the black level off but scales by the white level itself (checked against it with the
+  // same DNG uncompressed: a uniform WhiteLevel / (WhiteLevel - BlackLevel) apart otherwise), so the same here
+  const scale = mul.map((m, c) => (m / dmin) * 65535 / Math.max(1, white[c]));
+  const orient = info.ifd0?.[274] || t[274] || 1;
+  const r = await linearJxlPixels({ buf, W, H, tiles, spp, black, scale, lin, rgbCam: rgbCam.flat(), orient }, [buf]);
+  const packed = pack(r.data, r.width, r.height, 3, maxLong, half16());
+  const e = info.tags || {};
+  const meta = {
+    make: info.make, model: info.model, lens: String(e[42036] || '').trim(), lensMake: String(e[42035] || '').trim(),
+    focal: +e[37386] || 0, aperture: +e[33437] || 0, iso: +[].concat(e[34855] ?? 0)[0] || 0, shutter: +e[33434] || 0, focal35: +e[41989] || 0,
+    time: null,
+    wb: wbData({ color_data: { cam_mul: [...mul, 0], cam_xyz: camXyz, rgb_cam: rgbCam } }),
+  };
+  return { ...packed, raw: true, fullW: r.width, fullH: r.height, meta, flip: 0 };
 }
 
 // HEIC / HEIF (iPhone photos): the browser when it can (Safari), otherwise libheif (LGPL, vendor/libheif)

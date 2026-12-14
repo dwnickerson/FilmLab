@@ -28,9 +28,12 @@ export function inspectTiff(buf) {
         const at = bytes <= 4 ? e + 8 : u32(e + 8);
         const read = (k) => (type === 3 ? u16(at + k * 2) : type === 1 ? v.getUint8(at + k) : u32(at + k * 4));
         if (type === 2) tags[tag] = str(at, count);
-        else if ((type === 5 || type === 10) && count === 1 && at + 8 <= buf.byteLength) {   // (S)RATIONAL
-          const den = type === 10 ? v.getInt32(at + 4, le) : u32(at + 4);
-          tags[tag] = den ? (type === 10 ? v.getInt32(at, le) : u32(at)) / den : 0;
+        else if ((type === 5 || type === 10) && count >= 1 && at + 8 * Math.min(count, 64) <= buf.byteLength) {   // (S)RATIONAL
+          const rat = (k) => {
+            const den = type === 10 ? v.getInt32(at + k * 8 + 4, le) : u32(at + k * 8 + 4);
+            return den ? (type === 10 ? v.getInt32(at + k * 8, le) : u32(at + k * 8)) / den : 0;
+          };
+          tags[tag] = count === 1 ? rat(0) : Array.from({ length: Math.min(count, 64) }, (_, k) => rat(k));   // e.g. DNG colour matrices
         }
         else if (type === 1 || type === 3 || type === 4 || type === 13) {   // BYTE: e.g. DNGVersion
           if (at + bytes > buf.byteLength) continue;
@@ -63,6 +66,7 @@ export function inspectTiff(buf) {
   return {
     make: first[271] || '', model: first[272] || '', dng: first[50706] !== undefined,
     bias: ifds.find((t) => typeof t[37380] === 'number')?.[37380],   // EXIF ExposureBiasValue
+    raw: rawIfd || null, ifd0: first,     // the raw picture's tags and IFD0's (a linear DNG is developed from them)
     compression: rawIfd ? rawIfd[259] : undefined,
     compressionName: rawIfd ? (COMPRESSION[rawIfd[259]] || `type ${rawIfd[259]}`) : undefined,
     preview: valid[0] || null,

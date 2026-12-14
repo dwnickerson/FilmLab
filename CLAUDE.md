@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.15.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.15.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.16.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.16.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 7 min, 65 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 7 min, 67 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -175,6 +175,21 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   `struct heif_error` is a first pointer argument. exifr fix (vendor/exifr/README.md): the iloc base offset.
   `.heic .heif .hif` in ACCEPT. Test: `tests/heic.spec.js` (fixtures made with pillow-heif: sample.heic with a
   thumbnail and Apple EXIF, p3.heic (nclx), p3icc.heic (ICC)). Not tried with a real iPhone HEIC yet.
+
+## v1.16.0: JPEG XL linear DNGs (iPhone ProRAW saved as JPEG XL)
+
+- `decodeRaw` looks first (`inspectTiff`, which now reads lists of rationals and returns `raw`/`ifd0` tags): compression
+  52546 with PhotometricInterpretation 34892 (LinearRaw) → `decodeLinearJxl` in decode.js; tiles decoded in
+  `js/dngworker.js` (module worker) by jxl-oxide-wasm 0.12.6 (vendor/jxl-oxide), whose PNG output is read with fflate's
+  `unzlibSync` and the PNG row filters (`png16`). Development as dcraw/LibRaw do a linear DNG: LinearizationTable,
+  BlackLevel off, as-shot WB (1/AsShotNeutral, smallest 1), ColorMatrix for D65 (CalibrationIlluminant 21) with
+  CameraCalibration and AnalogBalance → rows normalised → inverse = rgb_cam; then the Orientation applied (LibRaw
+  output is upright). **LibRaw-Wasm scales by WhiteLevel, not WhiteLevel − BlackLevel**: matched, so the JPEG XL file and
+  the same file uncompressed through LibRaw agree to rounding (worst 0.0005). `meta.wb` for kelvin. Not done: Bayer
+  (CFA) JPEG XL DNGs (still the browser / embedded preview fallback), highlight recovery for these, previews decode
+  the whole file. Test: `tests/dngjxl.spec.js` (fixtures `linear.dng` / `linear-jxl.dng` made with tifffile).
+  Not tried with a real iPhone ProRAW JPEG XL file yet. Running downloaded scripts in node with eval was refused by the
+  session's safety check; vendor and load files instead.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
