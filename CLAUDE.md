@@ -19,8 +19,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Publish routine
 
-1. Bump the version in **both** `index.html` (`>v1.11.1</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.11.1'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.11.2</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.11.2'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -29,7 +29,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 6 min, 56 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 6 min, 57 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -89,6 +89,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   puts them together (`DIP` sizes, shares of the pair's width). Size = width of the pair. Test: `tests/v110.spec.js`.
 - v1.11.1: the top **Export** button takes the ticked photos when 2+ are ticked (the owner looked for the
   diptych there), otherwise the photo on screen.
+- v1.11.2: caption films by `halfFrameFilms`: the same film once, none when neither has one, otherwise both
+  in order with `NO FILM` for a half without one (the owner picked this).
 
 ## Ideas to work on next (none started; mock up and ask first)
 

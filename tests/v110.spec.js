@@ -76,3 +76,13 @@ test('half-frame diptych: photos in pairs, black or white border, caption, an od
   expect(white.grey).toBeGreaterThan(200);                           // dark grey caption text
   expect(errors).toEqual([]);
 });
+
+test('half-frame caption names: one film, none, or each half in order', async ({ page }) => {
+  await page.goto('index.html');
+  const out = await page.evaluate(async () => {
+    const { halfFrameFilms } = await import('./js/export.js');
+    return [halfFrameFilms(['Kodak Gold 200', 'Kodak Gold 200']), halfFrameFilms(['', '']), halfFrameFilms(['', 'Kodak Gold 200']),
+      halfFrameFilms(['Kodak Portra 400', 'Kodak Ektar 100']), halfFrameFilms(['Ilford HP5 Plus 400']), halfFrameFilms([''])];
+  });
+  expect(out).toEqual([['Kodak Gold 200'], [], ['No film', 'Kodak Gold 200'], ['Kodak Portra 400', 'Kodak Ektar 100'], ['Ilford HP5 Plus 400'], []]);
+});

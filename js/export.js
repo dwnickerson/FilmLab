@@ -290,6 +290,12 @@ function resampleHalf(img, ow, oh) {
 // middle of it), in a black or white border with the caption line under them, as half-frame
 // cameras put two pictures in one 35 mm frame. Sizes are shares of U, the width of a pair.
 const DIP = { m: 0.045, gap: 0.012, band: 0.085, half: (1 - 2 * 0.045 - 0.012) / 2 };
+// The film names under a diptych: one name when both halves are on the same film, none when neither
+// has one, otherwise each half's in order, left then right, "No film" for a half without one.
+export function halfFrameFilms(names) {
+  if (new Set(names).size === 1) return names[0] ? [names[0]] : [];
+  return names.map((n) => n || 'No film');
+}
 const halfOf = (item) => Object.assign(Object.create(item), { settings: { ...item.settings, aspect: 'halfframe', border: null } });
 
 async function developOne(R, item, opts) {
@@ -424,7 +430,7 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
     if (pair) await ensurePreview(pair);
     const nameOf = (i) => (i.settings.film ? R.filmByKey?.[i.settings.film]?.name || '' : '');
     const filmName = nameOf(item);
-    const halfFrame = pairs ? { pair, bg, n: n + 1, films: [...new Set([item, pair].filter(Boolean).map(nameOf).filter(Boolean))] } : null;
+    const halfFrame = pairs ? { pair, bg, n: n + 1, films: halfFrameFilms([item, pair].filter(Boolean).map(nameOf)) } : null;
     const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, blur, up, frame, film: filmName || '', tags: tags?.(item), halfFrame, say: (t) => progress(n / jobs.length, t) });
     const named = () => fileName(item, { pattern, n: n + 1, filmName, ext }).replace(/(\.\w+)$/, pairs ? '-halfframe$1' : '$1');
     let name = named();
