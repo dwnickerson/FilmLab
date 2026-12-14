@@ -19,8 +19,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Publish routine
 
-1. Bump the version in **both** `index.html` (`>v1.12.1</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.12.1'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.12.2</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.12.2'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -29,11 +29,13 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 6 min, 58 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 7 min, 59 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
   rendering unless `localStorage['filmlab.glblur']` is set.
+- **Memory:** `node tools/memory.js <photo> [jpeg|tiff16…] [label] [sharpening]` with a server on 4173 gives the
+  peak memory of a full-size export (page process and GPU process, from /proc). Repeats within ~5–30 MB.
 - Useful outside tools: exiftool (`-validate` on exports), rawpy (check RAW decode), Lighthouse, axe-core.
 
 ## Layout
@@ -104,6 +106,21 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 - v1.12.1: no grey box around the preview (the owner found it ugly beside a tall picture): just the picture,
   centred, with a thin outline so a white border shows on the white dialog.
 
+## v1.12.2: export memory (measured with the owner's RAWs)
+
+- Measured with `tools/memory.js` on the owner's Sony A7 II ARW (24 MP) and Fujifilm X100 RAF (12 MP), full-size
+  export, sharpening for screens. Peaks, page process (page + GPU process):
+  A7 II JPEG 1,037 → ~808 MB (1,450 → 1,100); A7 II 16-bit TIFF 1,460 → 1,060 MB (1,880 → 1,380);
+  X100 JPEG 640 → 540 MB (900 → 750); A7 II JPEG zoomed in at 100% first: 1,277 → 629 MB and 9.1 → 4.1 s.
+  Every exported file byte-identical to before (JPEG, TIFF, Dehaze, zoomed).
+- What changed: `decode.js` frees LibRaw's worker before packing and hands it the file's bytes (no copy);
+  `renderer.js` uploads big pictures in 4 MB bands (`tex`: one call staged all 192 MB in memory shared with the
+  GPU process, and Chrome kept most of it), `letGo(st)` drops the page's copy once it's on the GPU (Dehaze's
+  haze colour worked out first; `atmFor` keeps the last one when there are no pixels), and readback reuses one
+  tile buffer; `export.js` sharpens with three rows (`sharpenOut`, same pixels), lets go of the JPEG's pixels
+  once the canvas has them (`ArrayBuffer.transfer(0)`), and uses the zoomed-in full size (`item.full.base`)
+  instead of decoding again (not with lens blur, whose worker takes the pixels). Test: `tests/memory.spec.js`.
+
 ## Ideas to work on next (none started; mock up and ask first)
 
 - **Scanner support** (owner's idea, scope not decided yet). Ask what they scan with before building.
@@ -126,15 +143,11 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 - Export presets (save a set of export options under a name).
 - Share a look as a link (the edit's settings in the URL).
 - Detect the Fujifilm film simulation from the RAF's maker notes and offer the matching look.
-- **Memory use** (talked through, shelved until the owner sends real RAWs to measure before and after; ask which
-  phone and camera). Where a 24 MP full-size export's ~525–565 MB goes: the picture as half floats (192 MB) kept
-  by `R.image` / `img` through readback and encode; LibRaw's 16-bit RGB copied to the page (144 MB) alongside
-  it while packing; the 8-bit readback (96 MB); `sharpenOut`'s full `px.slice()` (96 MB, 144 MB for TIFF); the
-  encoder canvas (96 MB); the RAW bytes copied twice (`buf.slice(0)`). Plan, safest first: (1) let go of the
-  picture once it's on the GPU (dehaze's `atmosphere()` reads it: measure first); (2) sharpen with three rows,
-  not a copy; (3) no second copy of the file; (4) pack to half floats inside the LibRaw worker (changes the
-  vendored worker: note it in the README); (5) unload AI sessions (`ai.js` `sessions`) after use (owner to say
-  yes: a second or two to reload); (6) drop other photos' previews during a big export. Estimate: 24 MP
-  ~300 MB, 60 MP ~1.3 GB → ~750 MB. LibRaw itself needs ~8 bytes/pixel in its worker: the floor.
+- **Memory use**, the rest of the plan (v1.12.2 did the first part, see above): (5) unload AI sessions (`ai.js`
+  `sessions`) after use (owner to say yes: a second or two to reload); (6) drop other photos' previews during a big
+  export (~22 MB each for 24 MP). Packing to half floats inside LibRaw's worker (old step 4) was dropped: the
+  worker runs in the page's process, so its copy and the packed picture would be there at the same moment.
+  Still open: confirm on the owner's phone (ask which one; the RAWs measured were a Sony A7 II ARW and a
+  Fujifilm X100 RAF).
 - From AUDIT.md, left for later: smaller start-up work on phones; films.png as lossless WebP; full-size export
   of 45–60 MP RAWs on older phones may run out of memory; export only in sRGB.

@@ -11,13 +11,17 @@ import { exifFields, exifSegment, exifTiff, xmpSegment, xmpPacket, withExif, tif
 import { Zip, ZipPassThrough } from '../vendor/fflate/fflate.js';
 
 // the browser's own encoder: JPEG everywhere, WebP in Chrome, Edge and Firefox (null where it can't)
-async function encodeJpeg(px, w, h, quality, type = 'image/jpeg') {
+// free: px is not needed afterwards, so it is let go once the canvas has its own copy (a whole
+// picture's memory less while the encoder works; ArrayBuffer.transfer, where the browser has it)
+async function encodeJpeg(px, w, h, quality, type = 'image/jpeg', free = false) {
   const data = new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, w * h * 4), w, h);
+  const letGo = () => { if (free) try { px.buffer.transfer?.(0); } catch { /* keep it */ } };
   if (typeof OffscreenCanvas !== 'undefined') {
     const c = new OffscreenCanvas(w, h);
     const ctx = c.getContext('2d');
     if (ctx) {
       ctx.putImageData(data, 0, 0);
+      letGo();
       const b = await c.convertToBlob({ type, quality });
       return b.type === type ? b : null;
     }
@@ -25,6 +29,7 @@ async function encodeJpeg(px, w, h, quality, type = 'image/jpeg') {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   c.getContext('2d').putImageData(data, 0, 0);
+  letGo();
   const blob = await new Promise((res) => c.toBlob(res, type, quality));
   c.width = c.height = 0;
   if (!blob) throw new Error('the picture is too large for this device; choose a smaller size');
@@ -95,13 +100,22 @@ function fileName(item, { pattern = DEFAULT_PATTERN, n = 1, filmName, ext }) {
 // ---- output sharpening: unsharp mask at the output size (stride 4 RGBA8 or 3 RGB16)
 function sharpenOut(px, w, h, stride, amount, max) {
   if (!amount) return;
-  const src = px.slice();
-  const at = (x, y, c) => src[(Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) * stride + c];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) {
-    const i = (y * w + x) * stride + c, v = src[i];
-    const blur = (4 * v + 2 * (at(x - 1, y, c) + at(x + 1, y, c) + at(x, y - 1, c) + at(x, y + 1, c))
-      + at(x - 1, y - 1, c) + at(x + 1, y - 1, c) + at(x - 1, y + 1, c) + at(x + 1, y + 1, c)) / 16;
-    px[i] = Math.max(0, Math.min(max, Math.round(v + (v - blur) * amount)));
+  // the rows above, at and below the one being sharpened, as they were: three rows, not a copy of the picture
+  const n = w * stride, rows = [px.slice(0, n), px.slice(0, n), px.slice(Math.min(1, h - 1) * n, Math.min(1, h - 1) * n + n)];
+  for (let y = 0; y < h; y++) {
+    const [up, mid, dn] = rows;
+    for (let x = 0; x < w; x++) {
+      const l = Math.max(0, x - 1) * stride, r = Math.min(w - 1, x + 1) * stride, m = x * stride;
+      for (let c = 0; c < 3; c++) {
+        const v = mid[m + c];
+        const blur = (4 * v + 2 * (mid[l + c] + mid[r + c] + up[m + c] + dn[m + c]) + up[l + c] + up[r + c] + dn[l + c] + dn[r + c]) / 16;
+        px[y * n + m + c] = Math.max(0, Math.min(max, Math.round(v + (v - blur) * amount)));
+      }
+    }
+    // move down a row: the old top row's buffer takes the next row below (as it was: not sharpened yet)
+    const next = Math.min(h - 1, y + 2);
+    rows[0] = mid; rows[1] = dn; rows[2] = up;
+    if (y + 1 < h) up.set(px.subarray(next * n, next * n + n));
   }
 }
 
@@ -333,11 +347,17 @@ async function developOne(R, item, opts) {
   }
   const limit = R.maxTex;
   let img;
+  // for a smaller RAW export the quick half-size decode has pixels enough
+  const halfDecode = isRaw(item.file) && !item.img.fallback && Number.isFinite(maxLong) && maxLong * 1.15 <= Math.max(item.img.fullW, item.img.fullH) / 2;
+  // zoomed in, the full-size picture is already here (main.js ensureFull): used again, not decoded a
+  // second time beside it. Its unedited pixels (base), and AI denoise's, go through the fixes as a
+  // fresh decode would. Not with lens blur, which hands its pixels to a worker (the copy would go).
+  const full = item.full;
   if (preview) img = item.img;
-  else if (isRaw(item.file)) {
-    // for a smaller export the quick half-size decode has pixels enough
-    const half = !item.img.fallback && Number.isFinite(maxLong) && maxLong * 1.15 <= Math.max(item.img.fullW, item.img.fullH) / 2;
-    img = await decodeRaw(item.file, { full: !half, maxLong: Math.min(limit, half ? limit : Infinity), recover: !!item.settings.recover });
+  else if (full?.base && !halfDecode && !(item.settings.lensBlur?.amount > 0) && !!full.recover === !!(isRaw(item.file) && item.settings.recover)) {
+    img = { ...full, half: full.base, fixSig: undefined, fixTok: undefined, preBlur: undefined, denP: undefined };
+  } else if (isRaw(item.file)) {
+    img = await decodeRaw(item.file, { full: !halfDecode, maxLong: Math.min(limit, halfDecode ? limit : Infinity), recover: !!item.settings.recover });
   } else {
     img = await decode(item.file, { maxLong: limit });
   }
@@ -367,6 +387,7 @@ async function developOne(R, item, opts) {
   // phone has the memory for a 2048 px blur, not for a full-size one first (main.js)
   if (blur && !preview) img = (await blur(item, img)) || img;
   R.setImage(img);
+  if (!preview) { R.letGo(item.settings); img = { width: img.width, height: img.height }; }
   let [w, h] = outputSize(item.settings, img.width, img.height, maxLong);
   const amount = [0, 0.45, 0.9][sharpen] || 0;
   if (frame && format !== 'tiff16' && format !== 'hdr') {
@@ -410,7 +431,7 @@ async function developOne(R, item, opts) {
       return format === 'avif' ? await avifWithMeta(pic, ex, x) : await webpWithMeta(pic, ex, x, w, h);
     } catch { return pic; }      /* camera details are nice to have, not worth failing for */
   }
-  let jpeg = await encodeJpeg(px, w, h, quality);
+  let jpeg = await encodeJpeg(px, w, h, quality, 'image/jpeg', true);
   // (the HDR JPEG's XMP is the gain map's: a JPEG holds one XMP packet, so keywords stay out of it)
   try { jpeg = await withExif(jpeg, exifSegment(await meta(), w, h), format === 'hdr' ? null : xmpSegment(tags)); }
   catch { /* camera details are nice to have, not worth failing for */ }

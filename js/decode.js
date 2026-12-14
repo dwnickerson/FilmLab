@@ -110,6 +110,7 @@ async function libraw(file, bytes, { full, maxLong, recover }) {
     const meta = await lr.metadata(true);
     const img = await lr.imageData();
     if (!img?.data || !img.width) throw new Error('LibRaw could not decode the picture data');
+    lr.dispose();     // LibRaw's own memory (its worker) goes before the picture is packed, not after
     const scale = full ? 1 : 2;
     const packed = pack(img.data, img.width, img.height, img.colors, maxLong, half16());
     const out = { ...packed, raw: true, fullW: img.width * scale, fullH: img.height * scale, meta: metaOf(meta), flip: meta?.flip || 0 };
@@ -125,16 +126,19 @@ async function libraw(file, bytes, { full, maxLong, recover }) {
 // then to the full-size JPEG the camera embeds in the file. Those are 8-bit and
 // already developed, so the result says so (fallback).
 export async function decodeRaw(file, { full = false, maxLong = 2048, recover = false } = {}) {
-  const buf = await file.arrayBuffer();
+  let buf = await file.arrayBuffer();
+  const bias = exposureBias(buf);
   let why;
   try {
-    const img = await libraw(file, new Uint8Array(buf.slice(0)), { full, maxLong, recover });
+    // the file's bytes are handed to LibRaw's worker, not copied; read again if it fails
+    const img = await libraw(file, new Uint8Array(buf), { full, maxLong, recover });
     img.recover = recover;
-    img.baseEV = BASE_EV - exposureBias(buf);
+    img.baseEV = BASE_EV - bias;
     return img;
   } catch (e) {
     why = e.message;
   }
+  if (!buf.byteLength) buf = await file.arrayBuffer();
   const info = (() => { try { return inspectTiff(buf); } catch { return null; } })();
   const cause = info?.compression === 52546
     ? 'it is compressed with JPEG XL, which the RAW decoder (LibRaw) cannot read yet'

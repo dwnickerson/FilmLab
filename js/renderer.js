@@ -242,7 +242,7 @@ export class Renderer {
 
   atmFor(neg) {
     const k = JSON.stringify(neg);
-    if (this.atmKey !== k) { this.atm = atmosphere(this.image, neg); this.atmKey = k; }
+    if (this.atmKey !== k && this.image.half) { this.atm = atmosphere(this.image, neg); this.atmKey = k; }
     return this.atm;
   }
 
@@ -275,7 +275,17 @@ export class Renderer {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, data);
+    // a big picture goes up in bands: the browser stages each call's pixels in memory shared with the
+    // GPU process, so one call for a 24 MP picture staged all 192 MB of it at once
+    const band = data && w * h > 4e6 ? Math.max(1, Math.floor(2 ** 22 / w)) : 0;
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, band ? null : data);
+    if (band) {
+      const per = data.length / (w * h);
+      for (let y = 0; y < h; y += band) {
+        const n = Math.min(band, h - y);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, n, format, type, data.subarray(y * w * per, (y + n) * w * per));
+      }
+    }
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter ?? gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter ?? gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap ?? gl.CLAMP_TO_EDGE);
@@ -388,6 +398,13 @@ export class Renderer {
     this.atmKey = null;
     this.brushSig = [];
     this.setFull(null);
+  }
+
+  // Export: the picture is on the GPU now, so the page lets go of its copy (192 MB for 24 MP).
+  // Dehaze's haze colour, the one thing worked out from it, is worked out first.
+  letGo(st) {
+    if (st.dehaze) this.atmFor(st.negative || null);
+    this.image = { ...this.image, half: null };
   }
 
   // The same picture at full resolution, for viewing zoomed in (the preview stays for everything else)
@@ -643,13 +660,16 @@ export class Renderer {
     }
     // tiled render into a pixel buffer, top row first: RGBA 8-bit, or RGB 16-bit (float)
     const out = float ? new Uint16Array(outW * outH * 3) : new Uint8Array(outW * outH * 4);
+    // one buffer for every tile's pixels (a new one per tile left up to 64 MB a tile to be collected)
+    const most = Math.min(tile, outW) * Math.min(tile, outH) * 4;
+    const tileBuf = float ? new Float32Array(most) : new Uint8Array(most);
     for (let ty = 0; ty < outH; ty += tile) {
       for (let tx = 0; tx < outW; tx += tile) {
         const tw = Math.min(tile, outW - tx), th = Math.min(tile, outH - ty);
         const T = float ? this.targetF('tilef', tw, th) : this.target('tile', tw, th);
         this.draw(this.progs.main, T.fb, tw, th, setMain, [tx / outW, ty / outH, tw / outW, th / outH]);
         if (float) {
-          const buf = new Float32Array(tw * th * 4);
+          const buf = tileBuf.subarray(0, tw * th * 4);
           gl.readPixels(0, 0, tw, th, gl.RGBA, gl.FLOAT, buf);
           for (let y = 0; y < th; y++) {
             const src = (th - 1 - y) * tw * 4, dst = ((ty + y) * outW + tx) * 3;
@@ -658,7 +678,7 @@ export class Renderer {
           onTile?.();
           continue;
         }
-        const buf = new Uint8Array(tw * th * 4);
+        const buf = tileBuf.subarray(0, tw * th * 4);
         gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, buf);
         for (let y = 0; y < th; y++) {
           // GL rows are bottom-up; picture row ty+y is the tile's row th-1-y
