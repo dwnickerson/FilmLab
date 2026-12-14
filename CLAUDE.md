@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.14.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.14.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.14.1</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.14.1'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -159,6 +159,10 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   (`saveInto`: name-2, -3…). iPhone (no pickers): **Send to** Share… / Download (Files ▸ Downloads) with the note
   "To choose the folder: Save to Files in the Share sheet". `exportTarget()` in main.js, `exportItems({dir, file})`
   and `exportNames` in export.js. Test: `tests/v114.spec.js` (pickers stood in for by OPFS folders).
+
+- v1.14.1: at the first edit, `keepStorage()` in main.js asks `navigator.storage.persist()` once (Safari clears a
+  site's data after 7 days without a visit, Home Screen app excepted; Chrome under disk pressure). Chrome and Safari
+  decide by themselves, Firefox asks. Test: `tests/v115.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

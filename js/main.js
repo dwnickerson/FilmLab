@@ -401,8 +401,18 @@ function commit() {
   updateUndo();
 }
 
+// Ask the browser to keep Filmlab's storage for good, once, at the first edit: without it Safari
+// clears a site's data after 7 days without a visit (not for the Home Screen app) and Chrome may
+// clear it when the disk is nearly full. Chrome and Safari decide by themselves; Firefox asks.
+let keepAsked = false;
+function keepStorage() {
+  if (keepAsked || !navigator.storage?.persist) return;
+  keepAsked = true;
+  navigator.storage.persisted().then((yes) => yes || navigator.storage.persist()).catch(() => {});
+}
 const saveTimers = new Map();
 function persist(item) {
+  keepStorage();
   clearTimeout(saveTimers.get(item));
   saveTimers.set(item, setTimeout(() => {
     saveEdit(item.key, item.settings);
