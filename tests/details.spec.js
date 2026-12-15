@@ -48,3 +48,26 @@ test('a photo without camera details shows its file name', async ({ page }) => {
   await expect(page.locator('#pinfo a')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('an iPhone photo-picker copy (IMG_….jpeg) says so, once, with how to open the original', async ({ page }) => {
+  const errors = await fresh(page);
+  const buffer = require('fs').readFileSync(path.join(__dirname, 'fixtures', 'details.jpg'));
+  await page.setInputFiles('#open', { name: 'IMG_2138.jpeg', mimeType: 'image/jpeg', buffer });
+  await page.waitForFunction(() => !document.querySelector('#panel').classList.contains('disabled'), null, { timeout: 60_000 });
+  await expect(page.locator('#toast')).toContainText('The iPhone sent a converted copy (JPEG, 0.5 MP). For the original: Open ▸ Choose File.');
+  // over the picture, not in the toast's usual place
+  const [t, v] = await Promise.all([page.locator('#toast').boundingBox(), page.locator('#viewer').boundingBox()]);
+  expect(t.y).toBeGreaterThan(v.y);
+  expect(t.y + t.height).toBeLessThan(v.y + v.height + 1);
+  await page.click('#pinfohead');
+  await expect(page.locator('#pinfo .pnote')).toHaveText(/photo picker made.*Open ▸ Choose File/);
+  expect(errors).toEqual([]);
+});
+
+test('a camera file (details.jpg, not a picker copy) gets no such note', async ({ page }) => {
+  await fresh(page);
+  await openPhoto(page, 'details.jpg');
+  await page.click('#pinfohead');
+  await expect(page.locator('#pinfo > div')).not.toHaveCount(0);
+  await expect(page.locator('#pinfo .pnote')).toHaveCount(0);
+});

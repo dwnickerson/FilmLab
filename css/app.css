@@ -78,6 +78,7 @@ main > #photoinfo { grid-column: 1; grid-row: 2; min-width: 0; }
 #pinfo dt { color: var(--dim); flex: none; }
 #pinfo dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 #pinfo a { color: inherit; text-decoration: none; }
+#pinfo .pnote { display: block; color: #e8a03c; font-size: 12px; margin-top: 3px; line-height: 1.3; }
 #pinfo a:hover { text-decoration: underline; }
 
 #panel { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
