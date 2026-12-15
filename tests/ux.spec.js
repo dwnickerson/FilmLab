@@ -111,6 +111,55 @@ test.describe('on a phone', () => {
     expect(errors).toEqual([]);
   });
 
+  test('double tap zooms to 100% and back; in Crop, twisting two fingers straightens', async ({ page }) => {
+    const errors = await fresh(page);
+    await openPhoto(page, 'sample.jpg');
+    const box = await page.locator('#canvas').boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    // two quick taps, sent together as a quick finger would (software rendering is slow between awaited events)
+    const doubleTap = () => Promise.all([0, 1].flatMap(() => [
+      cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }),
+      cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })]));
+    await doubleTap();
+    await expect(page.locator('#zoom100')).toHaveClass(/\bon\b/);
+    await page.waitForTimeout(500);
+    await doubleTap();
+    await expect(page.locator('#zoomfit')).toHaveClass(/\bon\b/);
+
+    await page.locator('.tabs button[data-tab="crop"]').tap();
+    const r = 80, deg = (a) => a * Math.PI / 180;
+    const pts = (a) => [{ x: x - r * Math.cos(deg(a)), y: y - r * Math.sin(deg(a)), id: 1 }, { x: x + r * Math.cos(deg(a)), y: y + r * Math.sin(deg(a)), id: 2 }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts(0) });
+    for (let a = 2; a <= 10; a += 2) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts(a) });   // clockwise on screen
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => page.inputValue('#s-straighten')).toBe('-10');
+    await page.click('#undo');                               // one step
+    await expect.poll(() => page.inputValue('#s-straighten')).toBe('0');
+    expect(errors).toEqual([]);
+  });
+
+  test('drag sideways on a slider number to nudge it, a step every 8 px', async ({ page }) => {
+    const errors = await fresh(page);
+    await openPhoto(page, 'sample.jpg');
+    await page.locator('.tabs button[data-tab="light"]').tap();
+    const out = page.locator('#s-exposure').locator('xpath=..').locator('output');
+    await out.scrollIntoViewIfNeeded();
+    const b = await out.boundingBox();
+    const x = b.x + b.width / 2, y = b.y + b.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+    for (let i = 1; i <= 5; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 8 * i, y, id: 1 }] });
+    await expect(out).toHaveClass(/scrub/);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(out).toHaveText('-0.25 EV');
+    await expect(out).not.toHaveClass(/scrub/);
+    await expect(page.locator('.slider .sval')).toHaveCount(0);       // not the typing box
+    await page.locator('#undo').tap();
+    await expect(out).toHaveText('0.00 EV');                          // one step in History
+    expect(errors).toEqual([]);
+  });
+
   test('press and hold a look tries it on the photo; letting go puts it back and picks nothing', async ({ page }) => {
     const errors = await fresh(page);
     await openPhoto(page, 'sample.jpg');
@@ -286,6 +335,137 @@ test('exported photos get a tick, and Show can pick them out; the grid size slid
   await expect(page.locator('#gridsize')).toBeVisible();
   await page.locator('#gridsize').fill('300');
   expect(await page.locator('#strip .thumb').first().evaluate((t) => Math.round(t.getBoundingClientRect().height))).toBe(300);
+  expect(errors).toEqual([]);
+});
+
+test('pasting a picture opens it', async ({ page }) => {
+  const errors = await fresh(page);
+  await page.evaluate(async () => {
+    const blob = await (await fetch('tests/fixtures/sample.jpg')).blob();
+    const dt = new DataTransfer();
+    dt.items.add(new File([blob], 'image.jpeg', { type: 'image/jpeg' }));
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }));
+  });
+  await page.waitForFunction(() => !document.querySelector('#panel').classList.contains('disabled'), null, { timeout: 60_000 });
+  await expect(page.locator('#strip .thumb .name')).toHaveText([/^Pasted \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.jpg$/]);
+  expect(errors).toEqual([]);
+});
+
+test('Rate and move on: stars bring up the next photo', async ({ page }) => {
+  const errors = await fresh(page);
+  await openFolder(page);
+  await page.locator('#strip .thumb').first().click();
+  await page.keyboard.press('3');
+  await expect(current(page)).toHaveText('IMG_9.tif');          // off: stays
+  await page.click('#settings');
+  await page.check('#ratenext');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('4');
+  await expect(current(page)).toHaveText('IMG_10.jpg');
+  await page.locator('#rating button[data-r="5"]').click();
+  await expect(current(page)).toHaveText('IMG_2.jpg');
+  expect(await page.locator('#strip .thumb .stars').allTextContents()).toEqual(['★★★★', '★★★★★', '']);
+  expect(errors).toEqual([]);
+});
+
+test('Copy puts the finished picture on the clipboard (button or Ctrl+C)', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const errors = await fresh(page);
+  await openPhoto(page, 'sample.jpg');
+  await pickFilm(page, 'Ilford HP5 Plus 400');
+  const read = () => page.evaluate(async () => {
+    const [it] = await navigator.clipboard.read();
+    const bmp = await createImageBitmap(await it.getType('image/png'));
+    const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
+    const d = g.getImageData(0, 0, bmp.width, bmp.height).data; let gray = 0;
+    for (let i = 0; i < d.length; i += 4) gray = Math.max(gray, Math.abs(d[i] - d[i + 1]), Math.abs(d[i + 1] - d[i + 2]));
+    return { w: bmp.width, h: bmp.height, gray };
+  });
+  await page.click('#copypic');
+  await expect(page.locator('#toast')).toHaveText('Copied. Paste it anywhere.');
+  const a = await read();
+  expect(a.w).toBeGreaterThan(100);
+  expect(Math.max(a.w, a.h)).toBeLessThanOrEqual(2048);
+  expect(a.gray).toBeLessThan(12);                    // black and white, as edited
+  await page.evaluate(() => navigator.clipboard.writeText('x'));
+  await page.locator('#canvas').click();
+  await page.keyboard.press('Control+c');
+  await expect.poll(() => page.evaluate(async () => (await navigator.clipboard.read())[0].types.join()), { timeout: 30000 }).toBe('image/png');
+  expect((await read()).w).toBe(a.w);
+  expect(errors).toEqual([]);
+});
+
+test('Draw a level line: the photo turns so the line is level, or upright', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page, 'sample.jpg');
+  await page.click('.tabs button[data-tab="crop"]');
+  const c = await page.locator('#canvas').boundingBox();
+  const x = c.x + c.width / 2 - 150, y = c.y + c.height / 2;
+  const t5 = Math.tan(5 * Math.PI / 180);
+  await page.click('#levelline');
+  await expect(page.locator('#levelline')).toHaveClass(/\bon\b/);
+  await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x + 300, y + 300 * t5, { steps: 4 });
+  await expect(page.locator('#levelang')).toHaveText('5.0°');
+  await page.mouse.up();
+  await expect.poll(() => page.inputValue('#s-straighten')).toBe('5');
+  await expect(page.locator('#levelline')).not.toHaveClass(/\bon\b/);   // back to cropping
+  await expect(page.locator('#levelov')).toBeHidden();
+  // an upright that leans: its top to the left by 3°
+  await page.click('#levelline');
+  const cx = c.x + c.width / 2;
+  await page.mouse.move(cx, c.y + 40); await page.mouse.down();
+  await page.mouse.move(cx + 200 * Math.tan(3 * Math.PI / 180), c.y + 240, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => page.inputValue('#s-straighten')).toBe('2');
+  expect(errors).toEqual([]);
+});
+
+test('Compare ▸ Another look: the edit and another look side by side; Use it swaps it in', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page, 'sample.jpg');
+  await pickFilm(page, 'Kodak Portra 400');
+  await page.click('#compare');
+  await expect(page.locator('#cmpbar')).toBeVisible();
+  await expect(page.locator('#splitline')).toBeVisible();          // Original: the split, as before
+  await page.click('#cmpbar [data-cmp="look"]');
+  await expect(page.locator('#splitline')).toBeHidden();
+  await expect(page.locator('#cmpl')).toHaveText('Kodak Portra 400');
+  await expect(page.locator('#cmpr')).toHaveText('Tap a look to compare');
+  await pickFilm(page, 'Ilford HP5 Plus 400');
+  await expect(page.locator('#cmpr')).toHaveText('Ilford HP5 Plus 400 · Use it');
+  expect(await onLook(page)).toBe('Kodak Portra 400');             // the edit is unchanged
+  // right half grey, left half in colour
+  const halves = await page.locator('#canvas').screenshot().then((png) => page.evaluate(async (b64) => {
+    const bmp = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob());
+    const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
+    const sat = (x0) => { const d = g.getImageData(x0, bmp.height * 0.3, bmp.width * 0.4, bmp.height * 0.4).data; let m = 0; for (let i = 0; i < d.length; i += 4) m += Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]); return m / (d.length / 4); };
+    return [sat(bmp.width * 0.05), sat(bmp.width * 0.55)];
+  }, png.toString('base64')));
+  expect(halves[0]).toBeGreaterThan(20);
+  expect(halves[1]).toBeLessThan(5);
+  await page.click('#cmpuse');
+  await expect.poll(() => onLook(page)).toBe('Ilford HP5 Plus 400');
+  await expect(page.locator('#cmpr')).toHaveText('Tap a look to compare');
+  await page.click('#compare');
+  await expect(page.locator('#cmplabels')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('Shift while dragging a slider: 10× finer', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page, 'sample.jpg');
+  await page.click('.tabs button[data-tab="light"]');
+  const s = await page.locator('#s-contrast').boundingBox();
+  const mid = s.x + s.width / 2, y = s.y + s.height / 2;
+  await page.mouse.move(mid, y); await page.mouse.down();
+  await page.keyboard.down('Shift');
+  await page.mouse.move(mid + s.width * 0.25, y, { steps: 5 });     // a quarter of the slider: +50 normally
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  const v = parseFloat(await page.inputValue('#s-contrast'));
+  expect(v).toBeGreaterThan(0.02);
+  expect(v).toBeLessThan(0.08);
   expect(errors).toEqual([]);
 });
 

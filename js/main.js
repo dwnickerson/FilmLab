@@ -71,6 +71,10 @@ const SLIDERS = {
   ],
 };
 const sliderEls = {};
+let shiftDown = false;
+for (const t of ['keydown', 'keyup']) window.addEventListener(t, (e) => { shiftDown = e.shiftKey; });
+window.addEventListener('pointerdown', (e) => { shiftDown = e.shiftKey; }, true);
+window.addEventListener('pointermove', (e) => { shiftDown = e.shiftKey; }, true);
 
 const DIE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><g fill="currentColor"><circle cx="8" cy="8" r="1.6"/><circle cx="16" cy="8" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="8" cy="16" r="1.6"/><circle cx="16" cy="16" r="1.6"/></g></svg>';
 for (const [group, list] of Object.entries(SLIDERS)) {
@@ -107,7 +111,18 @@ for (const [group, list] of Object.entries(SLIDERS)) {
       };
       el.querySelector('label').after(dice);
     }
-    input.addEventListener('input', () => set({ [d.key]: parseFloat(input.value) }, false));
+    // Shift while dragging: 10× finer, from where the value was when Shift went down
+    let fineAt = null;
+    input.addEventListener('pointerdown', () => { fineAt = null; });
+    input.addEventListener('input', () => {
+      let v = parseFloat(input.value);
+      if (shiftDown) {
+        if (!fineAt) fineAt = { raw: v, v: st()[d.key] ?? DEFAULTS[d.key] };
+        v = Math.min(d.max, Math.max(d.min, fineAt.v + (v - fineAt.raw) / 10));
+        v = +v.toFixed(4);
+      } else fineAt = null;
+      set({ [d.key]: v }, false);
+    });
     input.addEventListener('change', () => commit());
     const reset = () => { set({ [d.key]: DEFAULTS[d.key] }); };
     input.addEventListener('dblclick', reset);
@@ -155,7 +170,29 @@ function typeIn(out, d) {
     });
     box.addEventListener('blur', () => close(true));
   };
-  out.addEventListener('click', open);
+  // on a phone, drag sideways on the number: a step every 8 px (mockup 7A); a tap still types a value
+  let scrub = null, scrubbed = false;
+  out.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || !cur || sliderEls[d.key].input.disabled) return;
+    scrub = { x: e.clientX, v0: st()[d.key] ?? DEFAULTS[d.key], moved: false };
+    out.setPointerCapture(e.pointerId);
+  });
+  out.addEventListener('pointermove', (e) => {
+    if (!scrub) return;
+    const dx = e.clientX - scrub.x;
+    if (!scrub.moved && Math.abs(dx) < 8) return;
+    scrub.moved = true; out.classList.add('scrub');
+    const v = Math.min(d.max, Math.max(d.min, scrub.v0 + Math.round(dx / 8) * d.step));
+    set({ [d.key]: +v.toFixed(4) }, false);
+  });
+  const endScrub = () => {
+    if (!scrub) return;
+    if (scrub.moved) { commit(); out.classList.remove('scrub'); scrubbed = true; setTimeout(() => (scrubbed = false), 400); }
+    scrub = null;
+  };
+  out.addEventListener('pointerup', endScrub);
+  out.addEventListener('pointercancel', endScrub);
+  out.addEventListener('click', () => { if (!scrubbed) open(); });
   out.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
 }
 // a Reset for each group of sliders, shown once one of them is changed
@@ -227,6 +264,7 @@ function buildFilms(films) {
     btn.onclick = () => {
       if (held) { held = false; return; }      // a press-and-hold only tried it
       tryLook(null);
+      if (sideBySide()) { cmpFilm = f.key; syncCompare(); requestRender(); return; }
       set({ film: f.key || null });
       lookPicked(f.key);
     };
@@ -857,10 +895,10 @@ function frame() {
   const hires = shown.scale * shown.FW > shown.g.outW * 1.15;
   if (hires) ensureFull(cur);
   if (thumbJobs.length) runThumbJobs();
-  R.render(viewSt(), cur.lens, {
+  if (sideBySide()) { R.clear(viewBg()); drawSideBySide(); } else R.render(viewSt(), cur.lens, {
     w: shown.W, h: shown.H, view: shown.rect, virt: [shown.FW * shown.scale, shown.FH * shown.scale],
     outside: cropMode() ? 2 : 1, neutral, clipWarn, hires: hires && cur.full === R.fullOf,
-    splitX: compare && !cropMode() ? Math.round(splitAt * shown.W) : -1,
+    splitX: compare && !cropMode() && !sideBySide() ? Math.round(splitAt * shown.W) : -1,
     maskShow: activeTab() === 'local' && !spotMode && activeMask >= 0 && (showMask || drag?.mask || drag?.brush) ? activeMask : -1,
     bg: viewBg(),
   });
@@ -1067,9 +1105,12 @@ canvas.addEventListener('pointerdown', (e) => {
     if (drag?.held) hold(false);
     const [a, b] = [...pointers.values()];
     drag = { pinch: true, d0: Math.hypot(a[0] - b[0], a[1] - b[1]), z0: shown.zoomed ? shown.scale : shown.fit, t: performance.now(), tap: e.pointerType === 'touch' };
+    // in Crop, twisting two fingers straightens (as in Photos on the iPhone)
+    if (cropMode()) Object.assign(drag, { twist: true, a0: Math.atan2(b[1] - a[1], b[0] - a[0]), s0: st().straighten || 0 });
     return;
   }
   const [x, y] = pos(e);
+  if (e.pointerType === 'touch') tapStart = { x, y, t: e.timeStamp };
   if (!cropMode()) { const [u, v] = toUv(x, y); if (u >= 0 && u <= 1 && v >= 0 && v <= 1) loupeAt = [u, v]; }
   if (picking) {
     ({ neg: pickBase, range: pickRange, focus: pickFocus, object: pickObject, objadd: pickObject, objsub: pickObject, removeobj: removeObject }[picking] || pickWhite)(x, y, picking);
@@ -1078,6 +1119,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (activeTab() === 'local' && brushMode && st().masks?.[activeMask]) { drag = brushDown(x, y); return; }
   if (spotMode && activeTab() === 'local') { drag = spotPointerDown(x, y) ? { spot: true } : null; canvas.classList.toggle('grabbing', !!drag); return; }
   if (removeMode && activeTab() === 'local') { removePointerDown(x, y); drag = { remove: true }; return; }
+  if (cropMode() && levelMode) { drag = { level: true, x0: x, y0: y, x, y }; drawLevel(); return; }
   if (cropMode()) drag = cropDown(x, y, e.pointerType === 'touch' ? 24 : 12);
   else if (activeTab() === 'local' && maskPointerDown(x, y)) drag = { mask: true };
   else if (shown.zoomed) drag = { pan: true, x, y, cx: view.cx, cy: view.cy };
@@ -1099,11 +1141,21 @@ canvas.addEventListener('pointermove', (e) => {
   if (drag.swipe && !drag.held && Math.hypot(x - drag.x, y - drag.y) > 10) clearTimeout(drag.holdT);
   if (drag.pinch && pointers.size === 2) {
     const [a, b] = [...pointers.values()];
+    if (drag.twist) {
+      let d = (Math.atan2(b[1] - a[1], b[0] - a[0]) - drag.a0) * 180 / Math.PI;
+      d = ((d + 540) % 360) - 180;
+      if (!drag.turning && Math.abs(d) < 2) return;
+      drag.turning = true; drag.tap = false;
+      // a positive Straighten turns the picture anticlockwise; fingers turning clockwise turn it clockwise
+      set({ straighten: Math.max(-45, Math.min(45, Math.round((drag.s0 - d) * 10) / 10)) }, false);
+      return;
+    }
     // fingers that barely move are a tap, not a zoom
     if (!drag.going && Math.abs(Math.hypot(a[0] - b[0], a[1] - b[1]) - drag.d0) < 10) return;
     drag.going = true; drag.tap = false;
     zoomAt(drag.z0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / drag.d0, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-  } else if (drag.crop) cropMove(x, y); else if (drag.mask) maskPointerMove(x, y);
+  } else if (drag.level) { drag.x = x; drag.y = y; drawLevel(); }
+  else if (drag.crop) cropMove(x, y); else if (drag.mask) maskPointerMove(x, y);
   else if (drag.brush) { hoverAt = [x, y]; brushMove(x, y); }
   else if (drag.spot) spotPointerMove(x, y);
   else if (drag.remove) removePointerMove(x, y);
@@ -1113,7 +1165,26 @@ canvas.addEventListener('pointermove', (e) => {
     requestRender();
   }
 });
+// a double tap with a finger zooms to 100% there, or back to the whole photo (iPhone Safari doesn't
+// send dblclick for a canvas that handles its own touches)
+let tapStart = null, lastTap = null, lastTouchEnd = 0;
+function doubleTap(e) {
+  if (e.pointerType !== 'touch' || e.type !== 'pointerup' || !tapStart || pointers.size !== 1 || cropMode()) { lastTap = null; return false; }
+  const [x, y] = pos(e), now = e.timeStamp;      // when the finger lifted, not when this ran
+  lastTouchEnd = performance.now();
+  const still = Math.hypot(x - tapStart.x, y - tapStart.y) < 10 && now - tapStart.t < 500;
+  tapStart = null;
+  if (!still) { lastTap = null; return false; }
+  if (lastTap && now - lastTap.t < 450 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
+    lastTap = null;
+    zoomAt(shown?.zoomed ? 'fit' : 1, x, y);
+    return true;
+  }
+  lastTap = { x, y, t: now };
+  return false;
+}
 const endPointer = (e) => {
+  doubleTap(e);
   if (drag?.swipe) { clearTimeout(drag.holdT); if (drag.held) { hold(false); drag.held = false; drag.swipe = false; } }
   if (drag?.pinch && drag.tap && pointers.size === 1 && e.type === 'pointerup' && performance.now() - drag.t < 400) { drag.tap = false; undo(); }
   if (drag?.swipe && e.type === 'pointerup' && pointers.size === 1) {
@@ -1124,8 +1195,9 @@ const endPointer = (e) => {
     }
   }
   pointers.delete(e.pointerId);
+  if (drag?.level && pointers.size === 0) levelDone();
   if (drag && pointers.size === 0) {
-    if (drag.crop || drag.mask || drag.spot || drag.brush) commit();
+    if (drag.crop || drag.mask || drag.spot || drag.brush || drag.turning) commit();
     if (drag.remove) removePointerUp();
     const wasMask = drag.mask || drag.brush;
     drag = null;
@@ -1136,7 +1208,7 @@ const endPointer = (e) => {
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointerleave', () => { if (hoverAt && !drag) { hoverAt = null; drawMaskOverlay(); } });
 canvas.addEventListener('pointercancel', endPointer);
-canvas.addEventListener('dblclick', (e) => { const [x, y] = pos(e); zoomAt(shown?.zoomed ? 'fit' : 1, x, y); });
+canvas.addEventListener('dblclick', (e) => { if (performance.now() - lastTouchEnd < 1000) return; const [x, y] = pos(e); zoomAt(shown?.zoomed ? 'fit' : 1, x, y); });
 canvas.addEventListener('wheel', (e) => {
   if (!shown || cropMode()) return;
   e.preventDefault();
@@ -1631,6 +1703,17 @@ function showRating(item) {
 function markExported(list) {
   for (const i of new Set(list)) if (!i.rate?.exported) rate(i, { exported: true });
 }
+// a rating given by hand; with "Rate and move on" (Settings) the next photo comes up
+let rateNext = keep('ratenext', false);
+function rateByHand(patch) {
+  if (!cur) return;
+  const was = cur;
+  rate(was, patch);
+  if (!rateNext) return;
+  const vis = items.filter((i) => !i.el.hidden), at = vis.indexOf(was);
+  const next = at >= 0 ? vis[at + 1] : vis.find((i) => items.indexOf(i) > items.indexOf(was));   // a filter may have hidden it
+  if (next) { select(next); next.el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+}
 function rate(item, patch) {
   if (!item) return;
   item.rate = { ...(item.rate || { rating: 0, rejected: false }), ...patch };
@@ -1641,10 +1724,10 @@ function rate(item, patch) {
 for (let r = 1; r <= 5; r++) {
   const b = document.createElement('button');
   b.dataset.r = r; b.textContent = '★'; b.title = `${r} star${r > 1 ? 's' : ''} (${r})`;
-  b.onclick = () => rate(cur, { rating: cur?.rate?.rating === r ? 0 : r, rejected: false });
+  b.onclick = () => rateByHand({ rating: cur?.rate?.rating === r ? 0 : r, rejected: false });
   $('#rating').insertBefore(b, $('#reject'));
 }
-$('#reject').onclick = () => rate(cur, { rejected: !cur?.rate?.rejected });
+$('#reject').onclick = () => rateByHand({ rejected: !cur?.rate?.rejected });
 const passes = (i) => {
   const f = $('#libfilter').value, r = i.rate || { rating: 0, rejected: false };
   if (!matches(i)) return false;
@@ -1809,8 +1892,8 @@ $('#kwsel').onclick = () => {
 };
 onKey = (e) => {
   if (!cur) return;
-  if (/^[0-5]$/.test(e.key)) rate(cur, { rating: +e.key, rejected: false });
-  else if (e.key === 'x' || e.key === 'X') rate(cur, { rejected: !cur.rate?.rejected });
+  if (/^[0-5]$/.test(e.key)) rateByHand({ rating: +e.key, rejected: false });
+  else if (e.key === 'x' || e.key === 'X') rateByHand({ rejected: !cur.rate?.rejected });
   else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
     const vis = items.filter((i) => !i.el.hidden), k = vis.indexOf(cur) + (e.key === 'ArrowRight' ? 1 : -1);
     if (vis[k]) { e.preventDefault(); select(vis[k]); }
@@ -1874,7 +1957,7 @@ async function select(item) {
   items.forEach((i) => i.el.classList.toggle('current', i === item));
   item.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   $('#panel').classList.remove('disabled'); $('#panel').inert = false;
-  for (const b of ['#before', '#export']) $(b).disabled = false;
+  for (const b of ['#before', '#export', '#copypic']) $(b).disabled = false;
   showInfo();
   showRating(item);
   syncTags();
@@ -2570,6 +2653,43 @@ function levelAngle(px, w, h) {
   if (est.length === 2 && Math.abs(est[0].angle - est[1].angle) < 1.5) return (est[0].angle * est[0].peak + est[1].angle * est[1].peak) / (est[0].peak + est[1].peak);
   return est.sort((p, q) => q.peak - p.peak)[0].angle;
 }
+// Draw a level line (mockup 3A): in Crop, drag along something that should be level or upright; the photo
+// turns to match. The crop view shows the picture as straightened, so the line's tilt is what is left to turn.
+let levelMode = false;
+function setLevelMode(on) {
+  levelMode = on;
+  $('#levelline').classList.toggle('on', on);
+  $('#levelline').setAttribute('aria-pressed', String(on));
+  if (!on) { $('#levelov').toggleAttribute('hidden', true); $('#levelang').hidden = true; }
+}
+$('#levelline').onclick = () => setLevelMode(!levelMode);
+const lineTilt = (dx, dy) => {          // degrees to turn the picture by so the line is level or upright
+  const a = Math.atan2(dy, dx) * 180 / Math.PI;               // -180..180, clockwise on screen
+  const h = ((a + 90) % 180 + 180) % 180 - 90;                 // as a level line, -90..90
+  return Math.abs(h) <= 45 ? h : h - Math.sign(h) * 90;        // nearer upright: from the vertical
+};
+function drawLevel() {
+  const d = drag, ov = $('#levelov'), lab = $('#levelang');
+  const [l, c1, c2] = ov.children;
+  for (const [k, v] of Object.entries({ x1: d.x0, y1: d.y0, x2: d.x, y2: d.y })) l.setAttribute(k, v);
+  c1.setAttribute('cx', d.x0); c1.setAttribute('cy', d.y0); c2.setAttribute('cx', d.x); c2.setAttribute('cy', d.y);
+  ov.removeAttribute('hidden');
+  const long = Math.hypot(d.x - d.x0, d.y - d.y0) > 20;
+  lab.hidden = !long;
+  if (long) {
+    lab.textContent = `${Math.abs(lineTilt(d.x - d.x0, d.y - d.y0)).toFixed(1)}°`;
+    lab.style.left = `${(d.x + d.x0) / 2}px`; lab.style.top = `${(d.y + d.y0) / 2 - 34}px`;
+  }
+}
+function levelDone() {
+  const d = drag;
+  drag = null;
+  setLevelMode(false);
+  if (Math.hypot(d.x - d.x0, d.y - d.y0) < 20) return;
+  const t = lineTilt(d.x - d.x0, d.y - d.y0);
+  // a positive Straighten turns the picture anticlockwise, which levels a line sloping down to the right
+  set({ straighten: Math.max(-45, Math.min(45, Math.round(((st().straighten || 0) + t) * 10) / 10)) });
+}
 $('#autostraight').onclick = () => {
   if (!cur?.img) return;
   const s0 = { ...st(), straighten: 0, aspect: 'original', cropX: 0, cropY: 0, border: null, film: null, masks: [], spots: [], leak: 0, dust: 0, curve: null };
@@ -2830,7 +2950,34 @@ const hold = (on) => { neutral = on; before.classList.toggle('on', on); requestR
 before.addEventListener('pointerdown', () => hold(true));
 for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) before.addEventListener(ev, () => neutral && hold(false));
 
+// Copy the finished picture (mockup 1B): the photo as Export would make it with the last export options, at
+// screen size (2048 px long side), as a PNG (the one picture type every clipboard takes)
+async function copyPicture() {
+  if (!cur?.img) return;
+  if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') { toast('This browser can’t copy pictures.'); return; }
+  const item = cur;
+  const png = (async () => {
+    const was = exportList; exportList = [item];
+    const o = { ...exOpts(), format: 'jpeg', up: 1 };
+    exportList = was;
+    try {
+      const pic = await previewExport(R, [[item]], 0, o, 2048);
+      const c = document.createElement('canvas'); c.width = pic.w; c.height = pic.h;
+      c.getContext('2d').putImageData(new ImageData(pic.px instanceof Uint8ClampedArray ? pic.px : new Uint8ClampedArray(pic.px.buffer, pic.px.byteOffset, pic.px.length), pic.w, pic.h), 0, 0);
+      return await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('no picture'))), 'image/png'));
+    } finally { if (cur?.img) restoreCur(); }
+  })();
+  try {
+    // the picture is handed over as a promise so the copy still counts as part of the tap (Safari)
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    toast('Copied. Paste it anywhere.', 2500);
+  } catch (err) { toast('Could not copy the picture: ' + err.message); }
+}
+$('#copypic').onclick = copyPicture;
+
 document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !e.shiftKey && cur?.img && !String(getSelection())
+    && !e.target.matches('input, textarea, select')) { e.preventDefault(); copyPicture(); return; }
   if (e.target.matches('input[type=text], input[type=search], select')) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
@@ -2848,6 +2995,15 @@ document.addEventListener('keydown', (e) => {
   else onKey?.(e);
 });
 document.addEventListener('keyup', (e) => { if (e.key === '\\') hold(false); });
+// Ctrl+V / ⌘V with a picture on the clipboard (a screenshot, an image copied from a page) opens it
+document.addEventListener('paste', (e) => {
+  const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+  if (!files.length) return;
+  if (e.target.matches?.('input[type=text], input[type=search], textarea') && e.clipboardData.getData('text')) return;
+  e.preventDefault();
+  const stamp = new Date().toISOString().slice(0, 19).replace('T', ' ').replace(/:/g, '.');
+  openFiles(files.map((f, i) => new File([f], `Pasted ${stamp}${files.length > 1 ? ` (${i + 1})` : ''}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type, lastModified: Date.now() })));
+});
 
 // help
 // Settings: the theme (applied by window.filmlabTheme in index.html)
@@ -2862,6 +3018,8 @@ async function showKept() {
   const { n, bytes } = await session.keptSize();
   $('#keptsize').textContent = n ? `${n} photo${n === 1 ? '' : 's'} copied, ${(bytes / 1048576).toFixed(bytes < 1e8 ? 1 : 0)} MB` : 'No photos copied.';
 }
+$('#ratenext').checked = rateNext;
+$('#ratenext').onchange = (e) => { rateNext = e.target.checked; store('ratenext', rateNext); };
 $('#keepphotos').onchange = async (e) => {
   session.setSessionOn(e.target.checked);
   if (e.target.checked) { await session.remember(items, cur); toast('Your photos will be here next time.'); }
@@ -3471,13 +3629,56 @@ const FOCUS_ST = () => { const s = st(); return { ...DEFAULTS, rotate: s.rotate,
 
 let compare = false, splitAt = 0.5;
 const splitEl = $('#splitline');
+// Compare: Original (split, as before) or Another look (mockup 6B): the edit and the same edit with another
+// look, both whole, side by side; the next look tapped goes on the right, Use it swaps it in
+let cmpMode = 'original', cmpFilm = undefined;
+const sideBySide = () => compare && cmpMode === 'look' && !cropMode() && !!cur?.img;
 $('#compare').onclick = () => {
   compare = !compare;
   $('#compare').classList.toggle('on', compare);
+  if (!compare) cmpFilm = undefined;
+  syncCompare();
   requestRender();
 };
+for (const b of $('#cmpbar').querySelectorAll('button')) b.onclick = () => { cmpMode = b.dataset.cmp; if (cmpMode === 'original') cmpFilm = undefined; syncCompare(); requestRender(); };
+function syncCompare() {
+  $('#cmpbar').hidden = !compare || cropMode();
+  for (const b of $('#cmpbar').querySelectorAll('button')) b.classList.toggle('on', b.dataset.cmp === cmpMode);
+  const sbs = sideBySide();
+  $('#cmplabels').hidden = !sbs;
+  if (!sbs) return;
+  const name = (k) => (k ? lookName(k) : 'No film');
+  $('#cmpl').textContent = name(st().film);
+  const r = $('#cmpr');
+  r.textContent = '';
+  if (cmpFilm === undefined) r.textContent = 'Tap a look to compare';
+  else {
+    const use = document.createElement('button');
+    use.type = 'button'; use.id = 'cmpuse'; use.textContent = 'Use it';
+    use.onclick = () => { const k = cmpFilm; set({ film: k }); lookPicked(k); cmpFilm = undefined; syncCompare(); };
+    r.append(name(cmpFilm) + ' · ', use);
+  }
+}
+// both halves: each the whole picture fitted into half the viewer, side by side
+function drawSideBySide() {
+  const W = shown.W, H = shown.H, half = Math.floor(W / 2), gap = Math.round(8 * shown.dpr), lab = Math.round(72 * shown.dpr);   // room for the names and the zoom bar
+  const s = viewSt(), right = cmpFilm === undefined ? s : { ...s, film: cmpFilm || null };
+  const bw = half - gap, bh = H - lab;
+  const fit = Math.min(bw / shown.FW, bh / shown.FH);
+  const uw = bw / (shown.FW * fit), uh = bh / (shown.FH * fit);
+  const rect = [0.5 - uw / 2, 0.5 - uh / 2, uw, uh];
+  for (const [i, set1] of [[0, s], [1, right]]) {
+    const x0 = i * half + gap / 2;
+    R.render(set1, cur.lens, { w: bw, h: bh, box: [x0, lab], view: rect, virt: [shown.FW * fit, shown.FH * fit], outside: 1, neutral, bg: viewBg() });
+    // the name under its photo, at the photo's left edge (mockup 6B)
+    const el = $(i ? '#cmpr' : '#cmpl'), d = shown.dpr;
+    el.style.left = `${(x0 + (bw - shown.FW * fit) / 2) / d}px`;
+    el.style.top = `${(bh + shown.FH * fit) / 2 / d + 6}px`;
+  }
+}
 function placeSplit() {
-  const on = compare && !cropMode() && !!shown;
+  const on = compare && !cropMode() && !!shown && !sideBySide();
+  syncCompare();
   splitEl.hidden = !on;
   if (on) splitEl.style.left = `${splitAt * shown.W / shown.dpr}px`;
 }

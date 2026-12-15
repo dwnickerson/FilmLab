@@ -289,6 +289,9 @@ dialog .row { justify-content: flex-end; }
   .bar .btn { padding: 8px 9px; min-width: 38px; }
 }
 @media (max-width: 370px) { .bar { gap: 3px; } .bar .btn { padding: 8px 7px; min-width: 34px; } }
+/* with Copy there are eight: a little tighter under 400 px */
+@media (max-width: 400px) { .bar { gap: 3px; padding-left: 4px; padding-right: 4px; } .bar .btn { padding: 8px 6px; min-width: 34px; } }
+@media (max-width: 370px) { .bar { gap: 2px; } .bar .btn { padding: 8px 4px; min-width: 32px; } }
 /* film search, open folder */
 #filmsearch { display: block; width: 100%; box-sizing: border-box; margin: 12px 0 2px; padding: 8px 10px; font: inherit; font-size: 14px;
   color: var(--text); background: var(--well); border: 1px solid var(--line2); border-radius: 8px; }
@@ -446,3 +449,21 @@ body.grid .thumb .done { bottom: 24px; right: 5px; width: 20px; height: 20px; li
 #gridsizebox i { font-style: normal; }
 #gridsize { width: 110px; accent-color: var(--accent); }
 @media (hover: hover) and (pointer: fine) { body.grid #gridsizebox { display: inline-flex; } }
+
+/* v1.19.5: copy, level line (3A), compare two looks side by side (6B), drag a slider's number (7A) */
+.slider output[role="button"] { touch-action: pan-y; }
+.slider output.scrub { color: #e8a03c; border-bottom: 2px dotted #e8a03c; }
+.slider output.scrub::before { content: '‹ '; }
+.slider output.scrub::after { content: ' ›'; }
+#levelov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; overflow: visible; }
+#levelov line { stroke: #e8a03c; stroke-width: 3; stroke-dasharray: 7 5; }
+#levelov circle { fill: #e8a03c; }
+#levelang { position: absolute; transform: translateX(-50%); background: #000b; color: #fff; border-radius: 6px; padding: 3px 8px; font-size: 12px; pointer-events: none; z-index: 3; }
+#levelline.on { border-color: #e8a03c; color: var(--text); }
+#cmpbar { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; }
+#cmpbar[hidden] { display: none; }
+#cmpbar > span { font-size: 13px; color: var(--dim); margin-right: 2px; }
+#cmplabels { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+#cmplabels > span { position: absolute; background: #000b; color: #fff; border-radius: 6px; padding: 3px 9px; font-size: 13px; white-space: nowrap; pointer-events: auto; max-width: 48%; overflow: hidden; text-overflow: ellipsis; }
+#cmplabels:not([hidden]) ~ #splitline { display: none; }
+#cmpuse { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: #e8a03c; cursor: pointer; }

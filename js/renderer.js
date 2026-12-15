@@ -463,10 +463,17 @@ export class Renderer {
     return t;
   }
 
-  draw(prog, fb, w, h, set, uvRect = [0, 0, 1, 1]) {
+  clear(bg = [0.08, 0.08, 0.08]) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.clearColor(bg[0], bg[1], bg[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+  draw(prog, fb, w, h, set, uvRect = [0, 0, 1, 1], at = null) {      // at: [x, y] of a w × h part of the canvas
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    gl.viewport(0, 0, w, h);
+    gl.viewport(at ? at[0] : 0, at ? at[1] : 0, w, h);
     gl.useProgram(prog.p);
     gl.uniform4fv(prog.loc.uUvRect, uvRect);
     set(prog.loc);
@@ -550,7 +557,7 @@ export class Renderer {
   // Render to the canvas or to pixels ({ w, h, read } -> Uint8Array RGBA, top row first).
   // Viewing: view is the part of the picture (uv rect, may reach outside 0..1) drawn
   // onto the w x h canvas, and virt the size the whole picture has at this zoom.
-  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile, view, virt, outside = 1, bg = [0.08, 0.08, 0.08], clipWarn = false, hires = false, splitX = -1, float = false, maskShow = -1, bake = false, hdr = 0 } = {}) {
+  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile, view, virt, outside = 1, bg = [0.08, 0.08, 0.08], clipWarn = false, hires = false, splitX = -1, float = false, maskShow = -1, bake = false, hdr = 0, box = null } = {}) {
     const gl = this.gl;
     if (!this.src) return null;
     const film = st.film ? this.filmByKey?.[st.film] : null;
@@ -682,7 +689,7 @@ export class Renderer {
       if (curveOn) gl.uniform1fv(loc.uCurve, curveSamples(st.curve));
     };
     if (!read) {
-      this.draw(this.progs.main, null, w ?? this.canvas.width, h ?? this.canvas.height, setMain, view);
+      this.draw(this.progs.main, null, w ?? this.canvas.width, h ?? this.canvas.height, setMain, view, box);
       return null;
     }
     // a small window of the picture (view, in output uv) at the size virt gives, w × h pixels: the loupe

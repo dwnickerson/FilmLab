@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.19.4</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.19.4'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.19.5</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.19.5'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 7 min, 74 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 10 min, 90 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -289,6 +289,19 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   `notexported` / `exported`. **Picture size** (6B): `--gridh` (grid, 90–400) and `--striph` (phone strip, 50–120),
   pinch with touch events on `#strip`, Ctrl + wheel, `#gridsize` slider (computers, grid only); localStorage.
   Tests: `tests/ux.spec.js`.
+
+- v1.19.5: a fourth batch ("do them all!"; picks 1B, 3A, 6B, 7A). Behaviour only: **paste to open** (`paste` event, clipboard
+  image files named `Pasted <date>`); **two-finger twist in Crop** (the pinch drag gets `twist`; past 2°, Straighten = start −
+  turn, one History step); **double-tap to zoom** (touch, `doubleTap` in `endPointer`: taps < 500 ms and 10 px, the second within
+  450 ms and 30 px; loose because software rendering delays events); **Rate and move on** (Settings `#ratenext`, `rateByHand`).
+  **Copy** (1B): `#copypic` in the top bar and Ctrl/⌘+C, `previewExport` with the last export options at 2048 px as PNG, handed to
+  `ClipboardItem` as a promise (Safari keeps the tap). **Draw a level line** (3A): `#levelline` under Auto straighten, drag on
+  the photo (`drag.level`, SVG `#levelov`, angle `#levelang`; `lineTilt`: level or, nearer upright, from the vertical), back to
+  cropping after. **Side by side** (6B): `#cmpbar` "Compare with Original / Another look" at the top of the panel while Compare is
+  on; `drawSideBySide` renders two fitted halves (`R.render` `box` = viewport origin, `R.clear`), names under each photo
+  (`#cmpl`/`#cmpr`), the next tile tapped goes right (`cmpFilm`), **Use it**. **Finer sliders** (7A): touch drag on the number,
+  one step per 8 px (class `scrub`, one History step); Shift while dragging = 10× finer (`fineAt`). Note: `hidden` does nothing on
+  SVG elements, use the attribute. Tests: `tests/ux.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
