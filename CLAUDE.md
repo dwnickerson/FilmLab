@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.19.1</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.19.1'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.19.2</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.19.2'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -257,6 +257,14 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   `fxSeedNow`, set at the top of `leak()` and `dust()`. The leak die sets a new `fxSeed` and pins `dustSeed` to the
   current one so the dust stays; the dust die sets `dustSeed`. Presets drop both; a virtual copy gets a new `fxSeed` and
   `dustSeed: null`. Test: `tests/fx.spec.js` (each die leaves the other's pixels identical).
+
+- v1.19.2: small things (the owner: "small useful details that make the UX better"; 8 picked, the two with nothing to
+  see built first): **swipe** the photo left/right with a finger to go to the next/previous visible photo (only when a
+  touch on the canvas would do nothing else: not zoomed, no crop/mask/brush; over 50 px and mostly sideways, no time
+  limit); the **screen kept on** during an export (`navigator.wakeLock`, let go in `finally`). Test: `tests/ux.spec.js`
+  (a real touch through CDP `Input.dispatchTouchEvent`; Wake Lock stood in for). Still to mock up: 🎲 random look,
+  Recent looks row, tap a slider's number to type it, look preview on hover / press-and-hold, look name over the photo
+  when tapped, Open button after an export on a computer.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

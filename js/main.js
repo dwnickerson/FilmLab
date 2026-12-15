@@ -935,6 +935,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (cropMode()) drag = cropDown(x, y, e.pointerType === 'touch' ? 24 : 12);
   else if (activeTab() === 'local' && maskPointerDown(x, y)) drag = { mask: true };
   else if (shown.zoomed) drag = { pan: true, x, y, cx: view.cx, cy: view.cy };
+  // a finger on the photo with nothing else to do: swipe to the next or previous photo, as in Photos
+  else if (e.pointerType === 'touch') { drag = { swipe: true, x, y }; return; }
   canvas.classList.toggle('grabbing', !!drag);
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -955,7 +957,14 @@ canvas.addEventListener('pointermove', (e) => {
     requestRender();
   }
 });
-const endPointer = (e) => {
+const endPointer = (e) => { 
+  if (drag?.swipe && e.type === 'pointerup' && pointers.size === 1) {
+    const [x, y] = pos(e), dx = x - drag.x, dy = y - drag.y;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.6 * Math.abs(dy)) {
+      const vis = items.filter((i) => !i.el.hidden), next = vis[vis.indexOf(cur) + (dx < 0 ? 1 : -1)];
+      if (next) select(next);
+    }
+  }
   pointers.delete(e.pointerId);
   if (drag && pointers.size === 0) {
     if (drag.crop || drag.mask || drag.spot || drag.brush) commit();
@@ -2969,6 +2978,9 @@ $('#exgo').onclick = async (e) => {
   const prog = $('#exprog'); prog.hidden = false; prog.value = 0;
   expv.token++;               // no preview while exporting: the graphics card is busy with the real thing
   clearTimeout(expv.timer);
+  // keep the screen on while exporting: a locked iPhone stops the page, and a long batch with it
+  let awake = null;
+  try { awake = await navigator.wakeLock?.request('screen'); } catch { /* not allowed (low battery, or not offered) */ }
   try {
     await expv.busy;
     const files = await exportItems(R, exportList, {
@@ -3011,6 +3023,7 @@ $('#exgo').onclick = async (e) => {
     $('#exnote').textContent = 'Export failed: ' + err.message;
     $('#exgo').disabled = false;
   } finally {
+    awake?.release().catch(() => {});
     if (cur?.img) restoreCur();
   }
 };
