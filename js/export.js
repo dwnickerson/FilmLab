@@ -205,8 +205,9 @@ export function cameraLine(f = {}) {
 //   film caption:          FILMLAB ........................................ FILM
 //   film and camera:       FILMLAB    FUJIFILM X100 · 23MM · F/9 · 1/750 · ISO 200    FILM
 //   camera only:           FUJIFILM X100 · 23MM ........................ F/9 · 1/750 · ISO 200
-//   half-frame diptych:    FILMLAB .......... HALF FRAME · 3 / 3A .......... FILM (or FILM / FILM)
-async function drawCaption(px, L, film, black, { caption = true, cam = null, mid = null, films = null } = {}) {
+//   half-frame diptych:    FILMLAB .......... HALF FRAME · 3 / 3A .......... FILM (one film, or none)
+//   on two films:          FILMLAB .... FILM 1 .... HALF FRAME · 3 / 3A .... FILM 2 (each under its photo)
+async function drawCaption(px, L, film, black, { caption = true, cam = null, mid = null, films = null, halves = null } = {}) {
   const both = caption && cam;
   const size = (k) => Math.max(9, Math.round(L.u * k)), font = (n) => `500 ${n}px "IBM Plex Mono", ui-monospace, monospace`;
   let fs = size(both ? 0.016 : 0.0205);
@@ -218,6 +219,27 @@ async function drawCaption(px, L, film, black, { caption = true, cam = null, mid
   ctx.textBaseline = 'middle';
   const put = (text, x, align, color, n = fs) => { ctx.font = font(n); ctx.textAlign = align; ctx.fillStyle = color; ctx.fillText(text, x, y); };
   const wid = (text, n = fs) => { ctx.font = font(n); return ctx.measureText(text).width; };
+  if (films?.length === 2 && halves?.length === 2 && mid) {
+    // a diptych on two films (mockup R): each film centred under its own photo, the frame numbers under the gap
+    //   FILMLAB ...... KODAK GOLD 200 ...... HALF FRAME · 1 / 1A ...... EKTACHROME 100 VS
+    put('FILMLAB', L.x, 'left', ink);
+    const gapC = (halves[0][0] + halves[0][1] + halves[1][0]) / 2, lw = wid('FILMLAB');
+    const slots = (t, n) => { const w = wid(t, n); return [[L.x + lw + fs * 2, gapC - w / 2 - fs * 2], [gapC + w / 2 + fs * 2, L.x + L.w]]; };
+    // the frame numbers: in full, or only the numbers when a film would get under a third of its photo
+    let text = mid[0];
+    if (slots(text, fs).some(([a, b]) => b - a < halves[0][1] / 3)) text = mid[1];
+    put(text, gapC, 'center', ink);
+    for (const [k, [a, b]] of slots(text, fs).entries()) {
+      let n = fs;
+      ctx.font = font(n);
+      let name = edgeName(ctx, films[k], b - a);
+      while (n > Math.round(fs * 0.7) && wid(name, n) > b - a) n--;
+      const tw = wid(name, n), c = halves[k][0] + halves[k][1] / 2;
+      put(name, Math.min(b - tw / 2, Math.max(a + tw / 2, c)), 'center', ink, n);   // centred under its photo, kept clear of the rest
+    }
+    px.set(ctx.getImageData(0, 0, L.FW, L.FH).data);
+    return;
+  }
   let right = caption ? (film || '').toUpperCase() : cam.settings;
   if (films?.length) {
     // two halves on different films: both names, each shortened (as on the contact sheet) if they don't fit
@@ -362,7 +384,7 @@ async function developOne(R, item, opts) {
     const px = new Uint8ClampedArray(g.getImageData(0, 0, W, H).data.buffer);
     const L = { FW: W, FH: H, x: m, y: m, w: W - 2 * m, h: hh, u: U * 0.88 };
     const n = halfFrame.n, mid = halfFrame.pair ? [`HALF FRAME · ${n} / ${n}A`, `${n} / ${n}A`] : [`HALF FRAME · ${n}`, `${n}`];
-    await drawCaption(px, L, '', halfFrame.bg === 'black', { caption: true, mid, films: halfFrame.films });
+    await drawCaption(px, L, '', halfFrame.bg === 'black', { caption: true, mid, films: halfFrame.films, halves: halves.map((_, k) => [m + k * (hw + gap), hw]) });
     if (wm) watermark(px, W, H, 4, 255, wm, { bg: halfFrame.bg, x: m, y: m, w: W - 2 * m, h: hh });
     return preview ? { px, w: W, h: H } : encode8(px, W, H);
   }

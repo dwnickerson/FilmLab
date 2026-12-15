@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.19.10</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.19.10'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.19.11</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.19.11'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 11 min, 99 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 11 min, 100 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -94,7 +94,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 - v1.11.1: the top **Export** button takes the ticked photos when 2+ are ticked (the owner looked for the
   diptych there), otherwise the photo on screen.
 - v1.11.2: caption films by `halfFrameFilms`: the same film once, none when neither has one, otherwise both
-  in order with `NO FILM` for a half without one (the owner picked this).
+  in order with `NO FILM` for a half without one (the owner picked this). Since v1.19.11 two films go under their photos.
 
 ## v1.12.0: export preview
 
@@ -326,6 +326,11 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   0.008 U), the caption's dim colour (`#aa7832` / `#787878`), one size for both, shrunk to fit 96% of a half. Swap: `#expvswap` in
   `#expvbox`, placed by `placeSwap` on the gap halfway down the photos, shown when the file in the preview is a pair; it swaps
   `exportList[2k]` and `[2k+1]` (a copy, this export only). Test: `tests/v110.spec.js`.
+- v1.19.11: **a diptych on two films** (the owner drew arrows on an export with GOLD 200 / EKTACHROME 100 VS crowded at the right
+  and HALF FRAME pushed left; picked R of S: swap them, R: each film under its photo): `drawCaption(…, { halves })` with two
+  films: FILMLAB left, the frame numbers centred under the gap (only `1 / 1A` if a film would get under a third of a photo), each
+  film centred under its own photo, kept clear of the others (`edgeName` shortens, then down to 70% size). One film or none: as
+  before. Replaces v1.11.2's `FILM / FILM` at the right. Test: `tests/v110.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
