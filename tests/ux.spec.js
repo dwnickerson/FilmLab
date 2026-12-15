@@ -65,8 +65,11 @@ test.describe('on a phone', () => {
     expect(await onLook(page)).toBe('Ilford HP5 Plus 400');
     // two fingers down and up again, barely moving: undo, and it says what
     const zoomWas = await page.locator('#zoomlevel').textContent();
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x - 40, y, id: 1 }, { x: x + 40, y, id: 2 }] });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    // sent together, not one after the other: on a busy machine the round trips put them over 400 ms apart
+    await Promise.all([
+      cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x - 40, y, id: 1 }, { x: x + 40, y, id: 2 }] }),
+      cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
+    ]);
     await expect.poll(() => onLook(page)).toBe('No film');
     await expect(page.locator('#toast')).toHaveText('Undone: Film: Ilford HP5 Plus 400');
     expect(await page.locator('#zoomlevel').textContent()).toBe(zoomWas);       // and no zoom
@@ -485,5 +488,43 @@ test('the screen is kept on while exporting, and let go after', async ({ page })
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.click('#exgo')]);
   expect(dl).toBeTruthy();
   await expect.poll(() => page.evaluate(() => window.__wake)).toEqual(['on screen', 'off']);
+  expect(errors).toEqual([]);
+});
+
+test('search in the help: matches lit where they are, ‹ › and Enter step through them, Esc clears', async ({ page }) => {
+  const errors = await fresh(page);
+  await page.click('#help');
+  const marks = page.locator('.helpbody mark');
+  const n = (await page.locator('.helpbody').innerText()).toLowerCase().split('straighten').length - 1;
+  expect(n).toBeGreaterThan(2);
+  await page.fill('#helpq', 'Straighten');
+  await expect(marks).toHaveCount(n);
+  await expect(page.locator('#helpn')).toHaveText(`1 of ${n}`);
+  await expect(page.locator('.helpbody mark.cur')).toHaveCount(1);
+  await expect(page.locator('.helpbody mark.cur')).toBeInViewport();
+  await page.click('#helpnext');
+  await expect(page.locator('#helpn')).toHaveText(`2 of ${n}`);
+  await expect(marks.nth(1)).toHaveClass(/cur/);
+  await page.click('#helpprev'); await page.click('#helpprev');
+  await expect(page.locator('#helpn')).toHaveText(`${n} of ${n}`);           // round to the last
+  await page.locator('#helpq').press('Enter');
+  await expect(page.locator('#helpn')).toHaveText(`1 of ${n}`);
+  await expect(page.locator('#helpdlg')).toBeVisible();                      // Enter doesn't close the help
+  await page.fill('#helpq', 'zzqx');
+  await expect(page.locator('#helpn')).toHaveText('Not found');
+  await expect(page.locator('#helpnext')).toBeHidden();
+  await page.locator('#helpq').press('Escape');                              // first Esc: clears the search
+  await expect(page.locator('#helpq')).toHaveValue('');
+  await expect(page.locator('#helpdlg')).toBeVisible();
+  await page.fill('#helpq', 'export');
+  await expect(marks.first()).toBeVisible();
+  const text = await page.locator('.helpbody').innerText();
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');  // clear, then close
+  await expect(page.locator('#helpdlg')).toBeHidden();
+  await page.click('#help');
+  await expect(marks).toHaveCount(0);                                       // the text is as it was
+  expect(await page.locator('.helpbody').innerText()).toBe(text);
+  await page.keyboard.press('Control+f');
+  await expect(page.locator('#helpq')).toBeFocused();
   expect(errors).toEqual([]);
 });

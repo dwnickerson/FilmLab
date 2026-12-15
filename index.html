@@ -46,7 +46,7 @@ window.filmlabTheme();
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.19.6</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.19.7</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     <span class="long">Open photos</span><span class="short">Open</span>
@@ -332,6 +332,7 @@ window.filmlabTheme();
 <dialog id="helpdlg" aria-labelledby="helptitle">
   <form method="dialog" class="help">
     <div class="helphead"><h2 id="helptitle">How to use Filmlab</h2><button class="btn small" value="close" aria-label="Close">✕</button></div>
+    <div class="helpsearch" role="search"><input type="search" id="helpq" placeholder="Search the help" aria-label="Search the help" autocomplete="off" enterkeyhint="search"><span id="helpn" aria-live="polite"></span><button type="button" class="btn small" id="helpprev" aria-label="Previous match" hidden>‹</button><button type="button" class="btn small" id="helpnext" aria-label="Next match" hidden>›</button></div>
     <div class="helpbody">
       <h3>Getting started</h3>
       <ol>
@@ -342,6 +343,7 @@ window.filmlabTheme();
         <li>Press <b>Auto</b> for a good starting point (the line under it says what it set; press it again to take it back), pick a film look, adjust the sliders.</li>
         <li><b>Export</b> saves a new JPEG (or HDR JPEG, AVIF, WebP, 16-bit TIFF). Your original file is never changed. On a computer, the message after a one-file export shows the picture with an <b>Open</b> button, to look at it in a new tab.</li>
       </ol>
+      <p><b>Search this help</b> with the box at the top (on a computer, <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>F</kbd> goes to it): every place the words appear lights up; <b>‹ ›</b> (or <kbd>Enter</kbd>) go from one to the next, <kbd>Esc</kbd> clears it.</p>
       <p>Your edits are remembered in this browser. Open the same file again later and they come back. The photos themselves come back too: reload or reopen Filmlab and the library is as you left it, on the photo you were on. A folder opened in Chrome or Edge is remembered as the folder (the browser asks once more, with <b>Allow</b>, to read it); other photos, and all photos in Firefox and Safari, are copied into the browser's own storage on this device. <b>⚙ Settings</b> turns this off.</p>
 
       <h3>Top bar</h3>

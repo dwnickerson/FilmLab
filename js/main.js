@@ -3040,6 +3040,71 @@ $('#help').addEventListener('click', openHelp);
 $('#help2').addEventListener('click', openHelp);
 $('#helpdlg').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
+// Search in the help (mockup A): every match lit in amber where it is; ‹ › (or Enter / Shift+Enter) go from one to the next
+const helpMarks = [];
+let helpAt = 0, helpTimer = 0;
+function helpClear() {
+  for (const m of helpMarks.splice(0)) { const p = m.parentNode; m.replaceWith(m.textContent); p.normalize(); }
+}
+function helpShow(k) {
+  if (!helpMarks.length) return;
+  helpMarks[helpAt]?.classList.remove('cur');
+  helpAt = (k + helpMarks.length) % helpMarks.length;
+  const m = helpMarks[helpAt];
+  m.classList.add('cur');
+  const body = $('.helpbody'), r = m.getBoundingClientRect(), b = body.getBoundingClientRect();
+  body.scrollTop += r.top - b.top - b.height / 3;
+  $('#helpn').textContent = `${helpAt + 1} of ${helpMarks.length}`;
+}
+function helpFind() {
+  helpClear();
+  const q = $('#helpq').value.trim().toLowerCase();
+  const some = q.length >= 2;
+  if (some) {
+    const walk = document.createTreeWalker($('.helpbody'), NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walk.nextNode()) nodes.push(walk.currentNode);
+    for (const n of nodes) {
+      const t = n.textContent, low = t.toLowerCase();
+      let i = low.indexOf(q);
+      if (i < 0) continue;
+      const frag = document.createDocumentFragment();
+      let last = 0;
+      for (; i >= 0; i = low.indexOf(q, last)) {
+        frag.append(t.slice(last, i));
+        const m = document.createElement('mark');
+        m.textContent = t.slice(i, i + q.length);
+        frag.append(m); helpMarks.push(m);
+        last = i + q.length;
+      }
+      frag.append(t.slice(last));
+      n.replaceWith(frag);
+    }
+  }
+  $('#helpprev').hidden = $('#helpnext').hidden = helpMarks.length < 2;
+  $('#helpn').textContent = !some ? '' : helpMarks.length ? '' : 'Not found';
+  helpAt = 0;
+  if (helpMarks.length) helpShow(0);
+}
+$('#helpq').addEventListener('input', () => { clearTimeout(helpTimer); helpTimer = setTimeout(helpFind, 150); });
+$('#helpq').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {          // not the form's Enter, which would close the help
+    e.preventDefault();
+    clearTimeout(helpTimer);
+    if (!helpMarks.length || helpMarks[0].textContent.toLowerCase() !== $('#helpq').value.trim().toLowerCase()) helpFind();
+    else helpShow(helpAt + (e.shiftKey ? -1 : 1));
+  } else if (e.key === 'Escape' && $('#helpq').value) {   // Esc clears the search first, then closes the help
+    e.preventDefault(); e.stopPropagation();
+    $('#helpq').value = ''; helpFind();
+  }
+});
+$('#helpprev').onclick = () => helpShow(helpAt - 1);
+$('#helpnext').onclick = () => helpShow(helpAt + 1);
+$('#helpdlg').addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#helpq').focus(); $('#helpq').select(); }
+});
+$('#helpdlg').addEventListener('close', () => { clearTimeout(helpTimer); $('#helpq').value = ''; helpFind(); });
+
 // drag and drop
 let dragDepth = 0;
 document.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
