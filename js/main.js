@@ -2065,16 +2065,95 @@ async function bringBack(ask = false) {
 $('#reopengo').onclick = () => bringBack(true);
 $('#reopenno').onclick = () => { $('#reopenbar').hidden = true; };
 
+// The photo's details under the picture (v1.18.0, the owner picked mockup C): the camera and its settings in one
+// line, the rest when tapped. Read from the file by exifr, like the library's details. The place is only shown
+// here, on this device: exports never carry it (exif.js writes no GPS).
+async function readDetails(item) {
+  if (item.details) return item.details;
+  let t = {};
+  try {
+    exifr ??= (await import('../vendor/exifr/full.esm.mjs')).default;
+    const opts = { tiff: true, exif: true, gps: true, xmp: false, iptc: false, icc: false, mergeOutput: true, translateValues: false, firstChunkSize: 262144, chunkSize: 262144 };
+    t = (await exifr.parse(item.file, opts).catch(() => null)) || {};
+    if (t.errors) t = {};
+  } catch { t = {}; }
+  return (item.details = t);
+}
+const num = (v) => +(Array.isArray(v) ? v[0] : v) || 0;
+function tidyMake(make) {
+  make = String(make || '').replace(/\b(corporation|corp\.?|co\.,? ?ltd\.?|company|imaging|optical|electronics)\b/gi, '').replace(/[\s,]+$/, '').trim();
+  return make === make.toUpperCase() && make.length > 3 ? make[0] + make.slice(1).toLowerCase() : make;   // SONY → Sony
+}
+function bodyName(make, model) {
+  make = tidyMake(make); model = String(model || '').trim();
+  if (!model) return make;
+  if (!make || /^apple$/i.test(make) || model.toLowerCase().startsWith(make.split(/\s/)[0].toLowerCase())) return model;
+  return `${make} ${model}`;
+}
+function fileKind(item, t) {
+  const ext = (item.file.name.split('.').pop() || '').toLowerCase();
+  const names = { jpg: 'JPEG', jpeg: 'JPEG', heic: 'HEIC', heif: 'HEIF', hif: 'HEIF', tif: 'TIFF', tiff: 'TIFF', png: 'PNG', webp: 'WebP', avif: 'AVIF' };
+  if (names[ext]) return names[ext];
+  if (ext === 'dng') return /^apple/i.test(String(t.Make || '')) ? 'ProRAW' : 'DNG';
+  return item.img?.raw ? `${tidyMake(t.Make || item.img.meta?.make) || ext.toUpperCase()} RAW`.trim() : ext.toUpperCase();
+}
+const mb = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+function placeOf(t) {
+  const lat = +t.latitude, lon = +t.longitude;
+  if (!isFinite(lat) || !isFinite(lon) || (lat === 0 && lon === 0) || t.latitude == null) return null;
+  const text = `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(4)}° ${lon >= 0 ? 'E' : 'W'}`;
+  const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
+  const url = apple ? `https://maps.apple.com/?ll=${lat},${lon}&q=${lat},${lon}` : `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`;
+  return { text, url };
+}
+function setPinfoOpen() {
+  const open = !!keep('pinfo', false);
+  $('#pinfohead').setAttribute('aria-expanded', String(open));
+  $('#pinfo').hidden = !open;
+}
+$('#pinfohead').onclick = () => { store('pinfo', !keep('pinfo', false)); setPinfoOpen(); requestRender(); };
+async function showDetails(item) {
+  const box = $('#photoinfo'), wasHidden = box.hidden;
+  box.hidden = false; setPinfoOpen();
+  if (wasHidden) requestRender();
+  const t = await readDetails(item);
+  if (item !== cur) return;
+  const m = item.img?.meta || {};
+  const focal = num(t.FocalLength) || m.focal, f35 = num(t.FocalLengthIn35mmFormat) || m.focal35;
+  const ap = num(t.FNumber) || m.aperture, sh = num(t.ExposureTime) || m.shutter, iso = num(t.ISO) || m.iso;
+  const body = bodyName(t.Make || m.make, t.Model || m.model);
+  const line = [body, (f35 || focal) ? `${Math.round(f35 || focal)} mm` : '', ap ? `f/${+ap.toFixed(1)}` : '',
+    sh ? (sh >= 0.3 ? `${+sh.toFixed(1)} s` : `1/${Math.round(1 / sh)}`) : '', iso ? `ISO ${Math.round(iso)}` : ''].filter(Boolean);
+  $('#pinfoline').textContent = line.join(' · ') || item.file.name;
+  const rows = [];
+  rows.push(['File', [item.file.name, fileKind(item, t), item.file.size ? mb(item.file.size) : ''].filter(Boolean).join(' · ')]);
+  const W = item.img?.fullW || item.img?.width, H = item.img?.fullH || item.img?.height;
+  if (W && H) rows.push(['Size', `${W} × ${H} · ${(W * H / 1e6).toFixed(1)} MP`]);
+  let lens = String(t.LensModel || m.lens || '').trim();
+  const model = String(t.Model || m.model || '').trim();
+  if (lens && model && lens.toLowerCase().startsWith(model.toLowerCase() + ' ')) lens = lens.slice(model.length + 1);
+  if (lens) lens = lens[0].toUpperCase() + lens.slice(1);
+  else if (focal) lens = `${+focal.toFixed(1)} mm`;
+  if (lens) rows.push(['Lens', lens]);
+  const when = t.DateTimeOriginal || t.CreateDate;
+  if (when instanceof Date && !isNaN(when)) rows.push(['Taken', when.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })]);
+  const flash = t.Flash == null ? '' : (+t.Flash & 0x20) ? 'None' : (+t.Flash & 1) ? 'On' : 'Off';
+  const wb = t.WhiteBalance == null ? '' : +t.WhiteBalance === 0 ? 'Auto' : 'Manual';
+  if (flash || wb) rows.push([[flash && 'Flash', wb && 'WB'].filter(Boolean).join(' · '), [flash, wb].filter(Boolean).join(' · ')]);
+  const place = placeOf(t);
+  const dl = $('#pinfo');
+  dl.replaceChildren(...rows.map(([k, v]) => { const d = document.createElement('div'); d.append(Object.assign(document.createElement('dt'), { textContent: k }), Object.assign(document.createElement('dd'), { textContent: v })); return d; }));
+  if (place) {
+    const d = document.createElement('div'), dd = document.createElement('dd');
+    dd.append(Object.assign(document.createElement('a'), { href: place.url, target: '_blank', rel: 'noopener', textContent: `${place.text} ↗`, title: 'Open in a map' }));
+    d.append(Object.assign(document.createElement('dt'), { textContent: 'Place' }), dd);
+    dl.append(d);
+  }
+}
+
 function showInfo() {
   const m = cur.img.meta || {};
-  const parts = [];
-  if (m.model) { const brand = (m.make || '').split(/[\s,]/)[0]; parts.push(m.model.toLowerCase().startsWith(brand.toLowerCase()) ? m.model : `${brand} ${m.model}`); }
-  if (m.lens) parts.push(m.lens);
-  if (m.focal) parts.push(`${Math.round(m.focal)} mm`);
-  if (m.aperture) parts.push(`f/${+m.aperture.toFixed(1)}`);
-  if (m.shutter) parts.push(m.shutter >= 1 ? `${m.shutter} s` : `1/${Math.round(1 / m.shutter)} s`);
-  if (m.iso) parts.push(`ISO ${m.iso}`);
-  $('#info').textContent = parts.join(' · ') || cur.file.name;
+  showDetails(cur);
   const L = cur.lens;
   $('#lensinfo').textContent = !cur.img.raw
     ? 'JPEGs carry the camera\'s own corrections already. Use the sliders below if needed.'
@@ -2502,7 +2581,7 @@ function removeSelected(forget) {
   updateSelection();
   rememberLibrary();
   if (!cur && items.length) select(items[0]);
-  if (!items.length) { $('#library').hidden = true; $('#empty').hidden = false; $('#panel').classList.add('disabled'); $('#panel').inert = true; canvas.width = canvas.height = 1; $('#info').textContent = ''; drawOverlays(); }
+  if (!items.length) { $('#library').hidden = true; $('#empty').hidden = false; $('#panel').classList.add('disabled'); $('#panel').inert = true; canvas.width = canvas.height = 1; $('#photoinfo').hidden = true; drawOverlays(); }
 }
 
 // your own LUTs

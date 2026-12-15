@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.17.1</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.17.1'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.18.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.18.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 7 min, 70 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 7 min, 72 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -217,6 +217,18 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   (`uSrcLod`, `textureLod`): the GPU's own guess from neighbours put a bright line on the picture's edge. At about
   1:1 (exports, zoomed in) and for the light map, level 0 with the texture's own filter: same pixels as before.
   Test: `tests/moire.spec.js` (1-px stripes: 176 levels of banding before, under 12 now). The owner's export of it was fine.
+
+## v1.18.0: photo details
+
+- The owner picked mockup C (of A: an Info tab, B: an ⓘ sheet over the photo, C: a line under the photo that opens),
+  with the place shown (only on the device; exports never carry GPS) and no list of every tag ("current info is fine").
+  `#photoinfo` sits under `#viewer` (grid row 2; the panel spans both rows on a computer, row 3 on a phone): one line
+  `#pinfoline` (body, focal 35 mm equivalent when given, aperture, shutter, ISO; the file name when there is none), and
+  `#pinfo` when tapped (open state kept in localStorage `pinfo`): File (name · type · size), Size (pixels · MP), Lens
+  (LensModel without the body's name), Taken, Flash · WB, Place (4 decimals, Apple Maps on Apple devices, else
+  OpenStreetMap). `readDetails`/`showDetails` in main.js read the file with exifr (gps on), separately from `readInfo`.
+  It replaced the old one-line `#info` overlay (computers only). Test: `tests/details.spec.js` (fixture `details.jpg`,
+  made with Pillow: iPhone EXIF and a GPS position, checks the export has no GPS).
 
 ## Ideas to work on next (none started; mock up and ask first)
 
