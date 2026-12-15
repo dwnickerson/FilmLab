@@ -25,3 +25,33 @@ test('two photos with the same leak and dust get different patterns; paste keeps
   expect(b).not.toBe(a);
   expect(errors).toEqual([]);
 });
+
+test('the dice: a new light leak keeps the dust, new dust keeps the leak', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  await expect(page.locator('#dice-leak')).toBeDisabled();
+  await slide(page, '#s-leak', '0.8'); await slide(page, '#s-dust', '0.9');
+  await expect(page.locator('#dice-leak')).toBeEnabled();
+  await expect(page.locator('#fxshuffle')).toHaveCount(0);
+  // the two patterns, read from the screen: leak alone and dust alone
+  const look = async () => { await page.waitForTimeout(600); return shot(page); };
+  const both0 = await look();
+  await page.click('#dice-dust');
+  const both1 = await look();
+  expect(both1).not.toBe(both0);
+  // leak off: what is left is the dust; rolling the leak must not change it
+  await slide(page, '#s-leak', '0');
+  const dustOnly = await look();
+  await slide(page, '#s-leak', '0.8');
+  await page.click('#dice-leak');
+  await slide(page, '#s-leak', '0');
+  expect(await look()).toBe(dustOnly);
+  // and dust off: rolling the dust leaves the leak alone
+  await slide(page, '#s-leak', '0.8'); await slide(page, '#s-dust', '0');
+  const leakOnly = await look();
+  await slide(page, '#s-dust', '0.9');
+  await page.click('#dice-dust');
+  await slide(page, '#s-dust', '0');
+  expect(await look()).toBe(leakOnly);
+  expect(errors).toEqual([]);
+});

@@ -93,6 +93,19 @@ for (const [group, list] of Object.entries(SLIDERS)) {
       });
       out.after(k);
     }
+    if (d.key === 'leak' || d.key === 'dust') {
+      // a die: a new random light leak, or new dust and scratches, each without changing the other (mockup A)
+      const dice = document.createElement('button');
+      dice.type = 'button'; dice.className = 'dice'; dice.id = `dice-${d.key}`;
+      dice.title = d.key === 'leak' ? 'A new random light leak' : 'New random dust and scratches';
+      dice.setAttribute('aria-label', dice.title);
+      dice.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><g fill="currentColor"><circle cx="8" cy="8" r="1.6"/><circle cx="16" cy="8" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="8" cy="16" r="1.6"/><circle cx="16" cy="16" r="1.6"/></g></svg>';
+      dice.onclick = () => {
+        const s = st();
+        set(d.key === 'leak' ? { fxSeed: newSeed(), dustSeed: s.dustSeed ?? s.fxSeed ?? 1 } : { dustSeed: newSeed() });
+      };
+      el.querySelector('label').after(dice);
+    }
     input.addEventListener('input', () => set({ [d.key]: parseFloat(input.value) }, false));
     input.addEventListener('change', () => commit());
     const reset = () => { set({ [d.key]: DEFAULTS[d.key] }); };
@@ -256,7 +269,7 @@ function buildPresets() {
     const b = document.createElement('button');
     b.textContent = p.name; b.title = 'Apply this preset (right-click or long-press to delete)';
     b.className = 'preset';
-    b.onclick = () => { const { fxSeed, ...ps } = p.settings; set({ ...ps, auto: null }); };
+    b.onclick = () => { const { fxSeed, dustSeed, ...ps } = p.settings; set({ ...ps, auto: null }); };
     const del = () => { if (confirm(`Delete the preset "${p.name}"?`)) { presets.splice(i, 1); store('presets', presets); buildPresets(); } };
     b.oncontextmenu = (e) => { e.preventDefault(); del(); };
     let t; b.onpointerdown = (e) => { if (e.pointerType !== 'mouse') t = setTimeout(del, 700); };
@@ -352,14 +365,6 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
 }
 
 // ------------------------------------------------------------------ state
-{
-  const b = document.createElement('button');
-  b.className = 'btn small'; b.id = 'fxshuffle'; b.type = 'button';
-  b.textContent = 'Shuffle leak and dust';
-  b.title = 'Put the light leak and the dust somewhere else';
-  b.onclick = () => set({ fxSeed: newSeed() });
-  $('#filmsliders').append(b);
-}
 
 // a preset's white balance in kelvin (from Lightroom): temp/tint for this RAW, nothing for other photos
 function kelvinPatch(patch) {
@@ -465,10 +470,10 @@ const STEP_NAMES = {
   film: 'Film look', auto: 'Auto', curve: 'Tone curve', tone: 'Split toning', grade: 'Color grading', bw: 'Black & white',
   mix: 'Color mixer', masks: 'Masks', spots: 'Spots', removals: 'Remove objects', lensBlur: 'Lens blur', crop: 'Crop',
   aspect: 'Aspect ratio', rotate: 'Rotate', flip: 'Flip', border: 'Border', negative: 'Film negative', recover: 'Recover highlights',
-  lensAuto: 'Lens profile', fxSeed: 'Leaks and dust', kelvin: 'White balance',
+  lensAuto: 'Lens profile', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern', kelvin: 'White balance',
 };
 // every setting a step changed, "name: before → after", for the History tooltip and Reset's message
-const SETTING_NAMES = { lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', film: 'Film look', bw: 'Black & white', fxSeed: 'Leaks and dust pattern' };
+const SETTING_NAMES = { lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', film: 'Film look', bw: 'Black & white', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern' };
 function changeList(a, b) {
   const show = (k, v) => {
     if (v == null || (Array.isArray(v) && !v.length)) return 'none';
@@ -653,7 +658,7 @@ function syncUi() {
   $('#bw').checked = !!s.bw;
   $('#mixhead').textContent = s.bw ? 'Black & white mix' : 'Color mixer';
   $('#filmhint').hidden = !!s.film;
-  $('#fxshuffle').hidden = !(s.leak || s.dust);
+  for (const k of ['leak', 'dust']) $(`#dice-${k}`).disabled = !s[k];
   $('#negon').checked = !!s.negative;
   $('#removelut').hidden = !s.film?.startsWith('custom-');
   $('#favbtn').hidden = !s.film;
@@ -1500,7 +1505,7 @@ const tagsOf = (i) => i.tags || { keywords: i.info?.fileKeywords || [], caption:
 // (EXIF User Comment and XMP), so a viewer shows which film it was
 function exportTags(i) {
   const film = i.settings.film ? R.filmByKey?.[i.settings.film]?.name || i.settings.film : '';
-  const edits = changeList(DEFAULTS, i.settings).filter((c) => !c.startsWith(SETTING_NAMES.film + ':') && !c.startsWith(SETTING_NAMES.fxSeed)).map((c) => c.replace(/^(.*?): .* → (.*)$/, '$1 $2'));
+  const edits = changeList(DEFAULTS, i.settings).filter((c) => !c.startsWith(SETTING_NAMES.film + ':') && !c.startsWith(SETTING_NAMES.fxSeed) && !c.startsWith(SETTING_NAMES.dustSeed)).map((c) => c.replace(/^(.*?): .* → (.*)$/, '$1 $2'));
   const comment = [`Filmlab${film ? ': ' + film : ''}`, ...edits].join('; ');
   return { ...tagsOf(i), film, edits, comment: comment.length > 2000 ? comment.slice(0, 1997) + '...' : comment };
 }
@@ -3203,7 +3208,7 @@ $('#vcopy').onclick = async () => {
   const list = (await loadEdit('copies|' + baseKey)) || [];
   const n = Math.max(1, ...list, ...items.filter((i) => i.baseKey === baseKey).map((i) => i.copyNo)) + 1;
   await saveEdit('copies|' + baseKey, [...list, n]);
-  await saveEdit(`${baseKey}#${n}`, { ...cur.settings, auto: null, ...(cur.settings.leak || cur.settings.dust ? { fxSeed: newSeed() } : {}) });   // its own leak and dust
+  await saveEdit(`${baseKey}#${n}`, { ...cur.settings, auto: null, ...(cur.settings.leak || cur.settings.dust ? { fxSeed: newSeed(), dustSeed: null } : {}) });   // its own leak and dust
   const item = await addCopy(base.key === baseKey ? base : { key: baseKey, file: cur.file }, n);
   if (!item.el.isConnected) $('#strip').append(item.el);
   item.img = cur.img; item.lens = cur.lens; item.info = cur.info;

@@ -169,7 +169,8 @@ uniform sampler2D uNoise;
 uniform sampler2D uMid;    // light map, medium blur (r: log lum) for clarity
 uniform mediump sampler2DArray uBrush;   // painted / detected masks, one layer per filter (r add, g erase)
 uniform float uClarity, uDehaze;
-uniform float uLeak, uDust, uSeed;   // light leak, dust and hairs; seed picks where
+uniform float uLeak, uDust, uSeed, uDustSeed;   // light leak, dust and scratches; each has its own pattern seed
+float fxSeedNow;                                 // the seed hash4 uses: the leak's, then the dust's
 uniform float uShadows, uHighlights, uContrast, uWhites, uBlacks, uSat, uVib;
 uniform int uFilm;         // -1: none
 uniform int uLutCols;      // films per atlas row
@@ -471,7 +472,7 @@ float curve(float v) {
 }
 
 vec4 hash4(vec2 p) {
-  vec4 q = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099) + uSeed * 0.6180339);
+  vec4 q = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099) + fxSeedNow * 0.6180339);
   q += dot(q, q.wzxy + 33.33);
   return fract((q.xxyz + q.yzzw) * q.zywx);
 }
@@ -479,6 +480,7 @@ vec4 hash4(vec2 p) {
 // the photo's pattern seed: a glow along part of an edge, a flare from a corner, or a soft band reaching in
 // from an edge at a slant (light through the film gate)
 vec3 leak(vec3 c, vec2 q, float asp) {
+  fxSeedNow = uSeed;
   vec3 acc = vec3(0.0);
   vec4 h0 = hash4(vec2(3.7, 9.1));
   int n = 1 + int(h0.x * 2.999);
@@ -523,6 +525,7 @@ vec3 leak(vec3 c, vec2 q, float asp) {
 float segDist(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
 // dust specks and a few hairs, as on a scanned negative: white on the picture
 vec3 dust(vec3 c, vec2 q, float asp, float px) {
+  fxSeedNow = uDustSeed;
   vec2 p = q * vec2(asp, 1.0);           // short side = 1 (landscape) units
   float cell = 1.0 / 26.0, a = 0.0;
   vec2 g = floor(p / cell);

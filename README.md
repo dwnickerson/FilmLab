@@ -32,7 +32,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Masks** (Local tab): up to 6 brush, sky, subject, object, linear gradient and radial gradient masks, each with its own exposure, contrast, temperature and saturation. Drag the handles on the photo; **Paint** / **Erase** adds to or takes away from any filter. **Sky** and **Subject** (people, animals) are found by a small AI model (SegFormer-B0) that runs on the device; it downloads once.
 - **Clarity** and **Dehaze** (Light tab).
 - **Film negatives** (Color tab): a photo of a colour or black-and-white negative becomes a positive without the orange mask; pick the film base for the best colour. **Find picture** (Crop tab) crops off the film edge round it.
-- **Light leaks** (one to three edge glows, corner flares or bands, in varied colours) and **dust and scratches** (specks, hairs, scratches along the film) (Film tab): each photo gets its own random pattern, with a shuffle button.
+- **Light leaks** (one to three edge glows, corner flares or bands, in varied colours) and **dust and scratches** (specks, hairs, scratches along the film) (Film tab): each photo gets its own random pattern, and a die beside each slider rolls a new one.
 - **Snapshots**: named versions of one photo's edit to go back to.
 - **Auto straighten** (Crop tab), **watermark** on export, and **Paste** that asks which edits to use.
 - **Histogram** with clipping warning: the triangles light up when shadows or highlights clip; click the button (or press `J`) to paint clipped areas red and blue on the photo.

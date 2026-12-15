@@ -37,7 +37,7 @@ export const DEFAULTS = Object.freeze({
                   //   range: lo, hi (0..1 brightness), hue (OKLCh degrees, -1 any), hueW (degrees) }
   clarity: 0, dehaze: 0,
   negative: null, // scanned film negative: { base: [r,g,b], lo: [3], hi: [3] } densities (see estimateNegative)
-  leak: 0, dust: 0, fxSeed: 1,   // light leak, dust and hairs; fxSeed picks where they fall
+  leak: 0, dust: 0, fxSeed: 1, dustSeed: null,   // light leak, dust and scratches; fxSeed picks the leak (and the dust while dustSeed is null)
   auto: null,     // while Auto is on: { before, applied } so switching it off can undo it
 });
 
@@ -629,6 +629,7 @@ export class Renderer {
       gl.uniform1f(loc.uLeak, st.leak || 0);
       gl.uniform1f(loc.uDust, st.dust || 0);
       gl.uniform1f(loc.uSeed, st.fxSeed ?? 1);
+      gl.uniform1f(loc.uDustSeed, st.dustSeed ?? st.fxSeed ?? 1);
       gl.uniform1f(loc.uShadows, st.shadows || 0);
       gl.uniform1f(loc.uHighlights, st.highlights || 0);
       gl.uniform1f(loc.uContrast, st.contrast || 0);

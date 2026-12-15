@@ -406,3 +406,12 @@ body:has(#busy:not([hidden])) #toast { bottom: 190px; }
 #expvnav { display: flex; align-items: center; gap: 6px; }
 #expvnav button { font: inherit; font-size: 18px; line-height: 1; min-width: 32px; min-height: 28px; background: var(--btn); color: var(--text); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 #expvnav button:disabled { opacity: .35; cursor: default; }
+
+/* the dice beside Light leak and Dust and scratches (v1.19.1, mockup A) */
+.slider .dice { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 26px; padding: 0;
+  border: 1px solid var(--line2); background: var(--btn); color: var(--text); border-radius: 7px; cursor: pointer; vertical-align: middle; }
+.slider:has(.dice) { grid-template-columns: auto auto 1fr auto; }   /* name, die, then reset and value at the right */
+.slider:has(.dice) .sreset { justify-self: end; }
+.slider .dice svg { width: 17px; height: 17px; }
+.slider .dice:disabled { opacity: .35; cursor: default; }
+.slider .dice:not(:disabled):active svg { transform: rotate(90deg); }
