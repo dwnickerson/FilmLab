@@ -1338,13 +1338,7 @@ async function refreshStripThumb(item) {
 // ------------------------------------------------------------------ library
 let nextId = 1;
 const busy = (text) => { $('#busy').hidden = !text; $('#busytext').textContent = text || ''; if (!text) $('#busycancel').hidden = true; };
-const toast = (text, ms = 3500, { overPhoto = false } = {}) => {
-  const t = $('#toast'); t.textContent = text; t.hidden = false;
-  // over the lower part of the picture (the converted-copy note, mockup C), else in its usual place
-  const v = overPhoto ? $('#viewer').getBoundingClientRect() : null;
-  t.style.top = v ? `${Math.round(v.top + v.height * 0.62)}px` : ''; t.style.bottom = v ? 'auto' : ''; t.style.width = v ? `${Math.round(Math.min(400, v.width - 40))}px` : '';
-  clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms);
-};
+const toast = (text, ms = 3500) => { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); };
 
 // files from a folder: in folder order (IMG_2 before IMG_10), hidden files such as macOS's ._ copies left out
 const byPath = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -2112,7 +2106,6 @@ function placeOf(t) {
   const url = apple ? `https://maps.apple.com/?ll=${lat},${lon}&q=${lat},${lon}` : `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`;
   return { text, url };
 }
-const pickerCopy = (item, t) => /\.jpeg$/.test(item.file.name) && /^apple/i.test(String(t.Make || item.img?.meta?.make || ''));
 function setPinfoOpen() {
   const open = !!keep('pinfo', false);
   $('#pinfohead').setAttribute('aria-expanded', String(open));
@@ -2150,17 +2143,6 @@ async function showDetails(item) {
   const place = placeOf(t);
   const dl = $('#pinfo');
   dl.replaceChildren(...rows.map(([k, v]) => { const d = document.createElement('div'); d.append(Object.assign(document.createElement('dt'), { textContent: k }), Object.assign(document.createElement('dd'), { textContent: v })); return d; }));
-  // The iPhone's photo picker (Open ▸ Photo Library) hands web pages a converted, often smaller JPEG named
-  // "IMG_1234.jpeg" (lowercase), even for a ProRAW or HEIC; the camera's own files are .JPG/.HEIC/.DNG.
-  // The owner picked mockup C: a message over the photo when it opens, and a line under File.
-  if (pickerCopy(item, t)) {
-    const dd = dl.querySelector('div > dd');
-    dd.append(Object.assign(document.createElement('span'), { className: 'pnote', textContent: 'A copy the iPhone\'s photo picker made. For the original (full size, RAW if it was one): Open ▸ Choose File.' }));
-    if (!item.pickerTold) {
-      item.pickerTold = true;
-      toast(`The iPhone sent a converted copy (JPEG${W && H ? `, ${(W * H / 1e6).toFixed(1)} MP` : ''}). For the original: Open ▸ Choose File.`, 7000, { overPhoto: true });
-    }
-  }
   if (place) {
     const d = document.createElement('div'), dd = document.createElement('dd');
     dd.append(Object.assign(document.createElement('a'), { href: place.url, target: '_blank', rel: 'noopener', textContent: `${place.text} ↗`, title: 'Open in a map' }));
