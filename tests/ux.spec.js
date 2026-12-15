@@ -63,6 +63,9 @@ test.describe('on a phone', () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(page.locator('#before')).not.toHaveClass(/\bon\b/);
     expect(await onLook(page)).toBe('Ilford HP5 Plus 400');
+    // and no iPhone text selection or long-press menu over the photo
+    expect(await page.evaluate(() => { const v = getComputedStyle(document.querySelector('#viewer')); return [v.userSelect, v.webkitUserSelect]; })).toEqual(['none', 'none']);
+    expect(await page.evaluate(() => !document.querySelector('#canvas').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))).toBe(true);
     // two fingers down and up again, barely moving: undo, and it says what
     const zoomWas = await page.locator('#zoomlevel').textContent();
     // sent together, not one after the other: on a busy machine the round trips put them over 400 ms apart

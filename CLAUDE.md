@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.19.7</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.19.7'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.19.8</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.19.8'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -312,6 +312,9 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   `helpClear` unwraps them; Enter / Shift+Enter step (Enter must not reach the form: `method="dialog"` would close it), the first
   Esc clears, Ctrl/⌘+F in the help focuses the box, closing clears. Also explained to the owner: the grey text under Film, Light…
   is `.helpbody dd` (dimmer on purpose), not a change. Test: `tests/ux.spec.js`.
+- v1.19.8: **hold for Before on the iPhone** worked for about a second, then Safari's long-press text selection took over the
+  photo area. `#viewer` now has `-webkit-touch-callout: none; user-select: none` (as `.film` tiles already had), and a
+  `contextmenu` on the canvas is prevented. Test: the hold test in `tests/ux.spec.js` checks both (iOS itself can't be run here).
 
 ## Ideas to work on next (none started; mock up and ask first)
 

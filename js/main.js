@@ -3039,6 +3039,8 @@ const openHelp = (e) => { e?.preventDefault(); $('#helpdlg').showModal(); };
 $('#help').addEventListener('click', openHelp);
 $('#help2').addEventListener('click', openHelp);
 $('#helpdlg').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+// no long-press menu over the photo: holding a finger there shows the original
+$('#viewer').addEventListener('contextmenu', (e) => { if (e.target === canvas || e.target === $('#viewer')) e.preventDefault(); });
 
 // Search in the help (mockup A): every match lit in amber where it is; ‹ › (or Enter / Shift+Enter) go from one to the next
 const helpMarks = [];
