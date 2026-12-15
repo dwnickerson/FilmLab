@@ -475,21 +475,47 @@ vec4 hash4(vec2 p) {
   q += dot(q, q.wzxy + 33.33);
   return fract((q.xxyz + q.yzzw) * q.zywx);
 }
-// light leak: warm light from one or two edges of the frame (screen blend)
+// light leak (screen blend): one to three per frame, each its own kind, colour, size and strength, all picked by
+// the photo's pattern seed: a glow along part of an edge, a flare from a corner, or a soft band reaching in
+// from an edge at a slant (light through the film gate)
 vec3 leak(vec3 c, vec2 q, float asp) {
   vec3 acc = vec3(0.0);
-  for (int k = 0; k < 2; k++) {
-    vec4 h = hash4(vec2(float(k) * 7.1 + 1.3, 4.7));
-    int side = int(h.x * 4.0);
-    vec2 e = side == 0 ? vec2(0.0, h.y) : side == 1 ? vec2(1.0, h.y) : side == 2 ? vec2(h.y, 0.0) : vec2(h.y, 1.0);
-    vec2 d = (q - e) * vec2(asp, 1.0);
-    vec2 along = side < 2 ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
-    float a = dot(d, along), b = length(d - a * along);
-    float s = 0.18 + 0.25 * h.z;
-    float I = exp(-b * b / (2.0 * s * s * 0.35)) * exp(-a * a / (2.0 * s * s * 2.5));
-    vec3 col = mix(vec3(1.0, 0.45, 0.1), vec3(1.0, 0.2, 0.25), h.w);
-    col = mix(col, vec3(1.0, 0.85, 0.6), I * I * 0.6);          // hot centre goes yellow-white
-    acc += col * I * (k == 0 ? 0.85 : 0.45);
+  vec4 h0 = hash4(vec2(3.7, 9.1));
+  int n = 1 + int(h0.x * 2.999);
+  for (int k = 0; k < 3; k++) {
+    if (k >= n) break;
+    vec4 h = hash4(vec2(float(k) * 7.1 + 1.3, 4.7)), g = hash4(vec2(2.3, float(k) * 5.3 + 8.9));
+    int kind = int(g.x * 2.999);                         // 0 edge glow, 1 corner flare, 2 band
+    float I;
+    if (kind == 1) {
+      vec2 cn = vec2(step(0.5, h.x), step(0.5, h.y));      // a corner
+      vec2 d = (q - cn) * vec2(asp, 1.0);
+      float s = 0.25 + 0.4 * h.z;
+      I = exp(-dot(d, d) / (2.0 * s * s * 0.5));
+    } else {
+      int side = int(h.x * 3.999);
+      vec2 e = side == 0 ? vec2(0.0, h.y) : side == 1 ? vec2(1.0, h.y) : side == 2 ? vec2(h.y, 0.0) : vec2(h.y, 1.0);
+      vec2 d = (q - e) * vec2(asp, 1.0);
+      vec2 along = side < 2 ? vec2(0.0, 1.0) : vec2(1.0, 0.0), inward = side == 0 ? vec2(1.0, 0.0) : side == 1 ? vec2(-1.0, 0.0) : side == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
+      if (kind == 2) {                                   // a band: narrow along the edge, long inward, slanted
+        float t = (g.y - 0.5) * 0.9;
+        along = normalize(along + inward * t);
+        float a = dot(d, along), b = max(dot(d, inward), 0.0);
+        float w = 0.05 + 0.12 * h.z, reach = 0.35 + 0.6 * g.z;
+        I = exp(-a * a / (2.0 * w * w)) * exp(-b / reach);
+      } else {                                           // a glow along part of the edge
+        float a = dot(d, along), b = length(d - a * along);
+        float s = 0.15 + 0.3 * h.z;
+        I = exp(-b * b / (2.0 * s * s * 0.35)) * exp(-a * a / (2.0 * s * s * (1.0 + 3.0 * g.y)));
+      }
+    }
+    float pc = h.w * 3.999;                              // orange, red, magenta, gold, and in between
+    vec3 col = pc < 1.0 ? mix(vec3(1.0, 0.45, 0.1), vec3(1.0, 0.18, 0.12), pc)
+             : pc < 2.0 ? mix(vec3(1.0, 0.18, 0.12), vec3(1.0, 0.25, 0.55), pc - 1.0)
+             : pc < 3.0 ? mix(vec3(1.0, 0.75, 0.25), vec3(1.0, 0.45, 0.1), pc - 2.0)
+             : mix(vec3(1.0, 0.3, 0.35), vec3(1.0, 0.75, 0.25), pc - 3.0);
+    col = mix(col, vec3(1.0, 0.88, 0.65), I * I * 0.6);    // a hot centre goes yellow-white
+    acc += col * I * (k == 0 ? 0.9 : 0.35 + 0.5 * g.w);
   }
   vec3 l = clamp(acc * uLeak * 1.3, 0.0, 1.0);
   return 1.0 - (1.0 - c) * (1.0 - l);
@@ -509,8 +535,9 @@ vec3 dust(vec3 c, vec2 q, float asp, float px) {
     float dd = length(p - ctr);
     a = max(a, (1.0 - smoothstep(r - px, r + px, dd)) * (0.55 + 0.45 * h.y));
   }
-  int hairs = int(uDust * 3.0 + 0.3);
-  for (int k = 0; k < 3; k++) {
+  vec4 hc = hash4(vec2(13.1, 7.7));
+  int hairs = int(uDust * (1.0 + 3.0 * hc.x) + 0.2);       // none to four, by the seed
+  for (int k = 0; k < 4; k++) {
     if (k >= hairs) break;
     vec4 h = hash4(vec2(19.7 + float(k) * 3.3, 2.9));
     vec4 h2 = hash4(vec2(5.1, 11.3 + float(k) * 1.7));
@@ -526,6 +553,19 @@ vec3 dust(vec3 c, vec2 q, float asp, float px) {
       prev = nx;
     }
     a = max(a, (1.0 - smoothstep(w - px, w + px, m)) * 0.8);
+  }
+  // scratches: long thin lines along the film (along the frame's long side), some broken, on some frames only
+  int scr = int(uDust * 2.6 * hc.y + 0.15);
+  for (int k = 0; k < 2; k++) {
+    if (k >= scr) break;
+    vec4 h = hash4(vec2(31.3 + float(k) * 4.1, 17.9));
+    bool horiz = asp >= 1.0;
+    float across = horiz ? p.y : p.x, along = horiz ? p.x : p.y, span = horiz ? asp : 1.0, side = horiz ? 1.0 : asp;
+    float pos = (0.08 + 0.84 * h.x) * side + 0.004 * sin(along * (6.0 + 10.0 * h.y) + h.z * 6.3);
+    float from = h.z * span * 0.5, to = from + span * (0.4 + 0.6 * h.w);
+    float on = step(from, along) * step(along, to) * step(0.25, fract(along * (1.5 + 3.0 * h.y) + h.x));
+    float w = 0.0004 + 0.0003 * h.y;
+    a = max(a, (1.0 - smoothstep(w - px, w + px, abs(across - pos))) * on * (0.45 + 0.3 * h.w));
   }
   return mix(c, vec3(0.97, 0.96, 0.93), clamp(a * min(1.0, uDust * 1.5 + 0.3), 0.0, 1.0));
 }

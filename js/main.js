@@ -26,7 +26,7 @@ const SLIDERS = {
     { key: 'grain', label: 'Grain', min: 0, max: 2, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
     { key: 'halation', label: 'Halation (glow)', min: 0, max: 2, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
     { key: 'leak', label: 'Light leak', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
-    { key: 'dust', label: 'Dust and hairs', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
+    { key: 'dust', label: 'Dust and scratches', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}` },
   ],
   light: [
     { key: 'exposure', label: 'Exposure', min: -4, max: 4, step: 0.05, fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV` },
@@ -256,7 +256,7 @@ function buildPresets() {
     const b = document.createElement('button');
     b.textContent = p.name; b.title = 'Apply this preset (right-click or long-press to delete)';
     b.className = 'preset';
-    b.onclick = () => set({ ...p.settings, auto: null });
+    b.onclick = () => { const { fxSeed, ...ps } = p.settings; set({ ...ps, auto: null }); };
     const del = () => { if (confirm(`Delete the preset "${p.name}"?`)) { presets.splice(i, 1); store('presets', presets); buildPresets(); } };
     b.oncontextmenu = (e) => { e.preventDefault(); del(); };
     let t; b.onpointerdown = (e) => { if (e.pointerType !== 'mouse') t = setTimeout(del, 700); };
@@ -357,7 +357,7 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   b.className = 'btn small'; b.id = 'fxshuffle'; b.type = 'button';
   b.textContent = 'Shuffle leak and dust';
   b.title = 'Put the light leak and the dust somewhere else';
-  b.onclick = () => set({ fxSeed: 1 + Math.floor(Math.random() * 997) });
+  b.onclick = () => set({ fxSeed: newSeed() });
   $('#filmsliders').append(b);
 }
 
@@ -376,10 +376,17 @@ let neutral = false;
 
 const st = () => cur.settings;
 
+// Each photo's light leak, dust and scratches are its own: when they are turned on for a photo still on the
+// default pattern, it gets a random one, so photos don't all share the same leak (paste and presets keep it).
+const newSeed = () => 2 + Math.floor(Math.random() * 996);   // small: the shader multiplies it in 32-bit floats
+function ownFx(before, after) {
+  if (!(before.leak || before.dust) && (after.leak || after.dust) && (after.fxSeed ?? 1) === 1) after.fxSeed = newSeed();
+  return after;
+}
 function set(patch, record = true) {
   if (!cur) return;
   if ('kelvin' in patch) patch = kelvinPatch(patch);
-  cur.settings = { ...cur.settings, ...patch };
+  cur.settings = ownFx(cur.settings, { ...cur.settings, ...patch });
   dropStaleJob();
   if ('recover' in patch && cur.img?.raw && !!cur.img.recover !== !!cur.settings.recover) redecode(cur);
   else if (needsFix(cur)) refix(cur);
@@ -2454,7 +2461,7 @@ $('#redo').onclick = redo;
 
 // Copy takes everything; Paste asks which parts (remembered)
 const PASTE_GROUPS = [
-  ['film', 'Film look, leak and dust', ['film', 'strength', 'grain', 'halation', 'leak', 'dust', 'fxSeed']],
+  ['film', 'Film look, leak and dust', ['film', 'strength', 'grain', 'halation', 'leak', 'dust']],
   ['light', 'Light (incl. texture, clarity, dehaze, tone curve)', ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'texture', 'clarity', 'dehaze', 'curve', 'recover']],
   ['color', 'Color (white balance, black & white, mixer, grading)', ['temp', 'tint', 'vibrance', 'saturation', 'bw', 'mix', 'tone', 'grade']],
   ['negative', 'Film negative', ['negative']],
@@ -2499,7 +2506,7 @@ $('#pastesel').onclick = () => {
   if (!clip) return;
   askPaste((patch) => {
     for (const i of items.filter((x) => x.selected)) {
-      i.settings = { ...i.settings, ...structuredClone(patch) };
+      i.settings = ownFx(i.settings, { ...i.settings, ...structuredClone(patch) });
       i.history.push({ ...i.settings }); i.future = [];
       if (i === cur) { syncUi(); requestRender(); queueFilmThumbs(); }
       persist(i);
@@ -3196,7 +3203,7 @@ $('#vcopy').onclick = async () => {
   const list = (await loadEdit('copies|' + baseKey)) || [];
   const n = Math.max(1, ...list, ...items.filter((i) => i.baseKey === baseKey).map((i) => i.copyNo)) + 1;
   await saveEdit('copies|' + baseKey, [...list, n]);
-  await saveEdit(`${baseKey}#${n}`, { ...cur.settings, auto: null });
+  await saveEdit(`${baseKey}#${n}`, { ...cur.settings, auto: null, ...(cur.settings.leak || cur.settings.dust ? { fxSeed: newSeed() } : {}) });   // its own leak and dust
   const item = await addCopy(base.key === baseKey ? base : { key: baseKey, file: cur.file }, n);
   if (!item.el.isConnected) $('#strip').append(item.el);
   item.img = cur.img; item.lens = cur.lens; item.info = cur.info;

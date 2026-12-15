@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.18.2</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.18.2'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.19.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.19.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 7 min, 72 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 7 min, 73 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -238,6 +238,18 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   the warning and didn't want it. A picker copy doesn't say whether the original was a RAW, so there is no way to warn
   only for RAWs: no message, no line under File. **Don't add a converted-copy warning again** unless the owner asks.
   Only the help's "On an iPhone" item stays (how to open the original: Save to Files, then Open ▸ Choose File).
+
+## v1.19.0: leaks, dust and scratches differ on every photo
+
+- The owner: "light leak … not the same thing over and over, same with dust and scratches". Causes: every photo started
+  on `fxSeed: 1`, and Paste (film group), presets and virtual copies carried the seed over. Now `ownFx(before, after)` in
+  main.js gives a photo a random seed (`newSeed`, 2–997: the shader multiplies it in 32-bit floats) when leak or dust is
+  turned on while it is still on seed 1 (in `set` and paste onto selected); `fxSeed` is no longer in the paste group,
+  presets drop it, a virtual copy with leak/dust gets a new one. Edits made before keep their seed (their look).
+- shaders.js `leak()`: 1–3 leaks, each a glow along part of an edge, a corner flare or a slanted band reaching in from an
+  edge, colour from orange / red / magenta / gold and blends, own size and strength. `dust()`: 0–4 hairs by the seed, and
+  0–2 scratches along the frame's long side (some broken). The owner saw a sheet of 8 shuffles (old vs new), said
+  "Publish and rename": the slider is now **Dust and scratches**. Test: `tests/fx.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
