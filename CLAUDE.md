@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.19.2</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.19.2'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.19.3</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.19.3'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -265,6 +265,18 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   (a real touch through CDP `Input.dispatchTouchEvent`; Wake Lock stood in for). Still to mock up: 🎲 random look,
   Recent looks row, tap a slider's number to type it, look preview on hover / press-and-hold, look name over the photo
   when tapped, Open button after an export on a computer.
+
+- v1.19.3: the other six, from one mockup sheet (the owner: "A for 1-7 and B for 8"). **Random** (1A): an amber-edged
+  pill `#filmrandom` first in `#filmkinds`, a look from the visible tiles (group, Favorites or search matches), not the one
+  on. **Recent** (2A): a group `recent` in KINDS (not a film kind, so the contact sheet ignores it); `recent` in localStorage,
+  last 9 picked by a tile or Random, newest first by CSS `order` on the tiles. **Type a value** (3A): `typeIn(out, d)`, the
+  `<output>` becomes `input.sval` in place, units as shown (scale from `d.fmt(1)`), clamped and snapped to the step;
+  signed sliders get `type=number` (the iPhone decimal keypad has no minus). **Try a look** (4A): `tryLook(key, wait)` sets
+  `trying`, which `viewSt()` puts in place of the film; `#trylook` label top-left; mouse hover (120 ms) or a 400 ms touch
+  hold (a hold swallows the click; moving 10 px cancels). **Look name** (6A): `#lookname` bottom centre for 1.5 s, above the
+  zoom bar on phones (`lookPicked`). **After export** (8B): `openToast` on a computer (hover + fine pointer), one JPEG/PNG/
+  WebP/AVIF file: thumbnail, name, **Open** (blob URL in a tab), 8 s; `exportItems({ last })` hands it the file.
+  Tests: `tests/ux.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

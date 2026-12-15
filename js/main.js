@@ -72,6 +72,7 @@ const SLIDERS = {
 };
 const sliderEls = {};
 
+const DIE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><g fill="currentColor"><circle cx="8" cy="8" r="1.6"/><circle cx="16" cy="8" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="8" cy="16" r="1.6"/><circle cx="16" cy="16" r="1.6"/></g></svg>';
 for (const [group, list] of Object.entries(SLIDERS)) {
   const box = document.querySelector(`.sliders[data-group="${group}"]`);
   for (const d of list) {
@@ -99,7 +100,7 @@ for (const [group, list] of Object.entries(SLIDERS)) {
       dice.type = 'button'; dice.className = 'dice'; dice.id = `dice-${d.key}`;
       dice.title = d.key === 'leak' ? 'A new random light leak' : 'New random dust and scratches';
       dice.setAttribute('aria-label', dice.title);
-      dice.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><g fill="currentColor"><circle cx="8" cy="8" r="1.6"/><circle cx="16" cy="8" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="8" cy="16" r="1.6"/><circle cx="16" cy="16" r="1.6"/></g></svg>';
+      dice.innerHTML = DIE_SVG;
       dice.onclick = () => {
         const s = st();
         set(d.key === 'leak' ? { fxSeed: newSeed(), dustSeed: s.dustSeed ?? s.fxSeed ?? 1 } : { dustSeed: newSeed() });
@@ -116,9 +117,46 @@ for (const [group, list] of Object.entries(SLIDERS)) {
     rb.title = `Reset ${d.label.replace(/ \(.*\)$/, '')}`; rb.setAttribute('aria-label', rb.title);
     rb.onclick = reset;
     out.before(rb);
+    typeIn(out, d);
     box.append(el);
     sliderEls[d.key] = { el, input, out, d, group };
   }
+}
+// Tap a slider's number to type one (mockup 3A): the number becomes a box in place. In the units shown
+// (50 for 50%, +0.35 for EV); Enter or tapping away sets it, Esc leaves it as it was.
+function typeIn(out, d) {
+  const scale = parseFloat(d.fmt(1).replace(/[^\d.-]/g, '')) || 1;     // 100 for a percent, 1 for EV or degrees
+  out.tabIndex = 0; out.title = 'Tap to type a value'; out.setAttribute('role', 'button');
+  const open = () => {
+    if (!cur || sliderEls[d.key].input.disabled) return;
+    const box = document.createElement('input');
+    const signed = d.min < 0;
+    // iPhone: the decimal keypad has no minus sign; a number field's keyboard does
+    if (signed) { box.type = 'number'; box.step = 'any'; } else { box.type = 'text'; box.inputMode = 'decimal'; }
+    box.className = 'sval'; box.setAttribute('aria-label', d.label.replace(/ \(.*\)$/, ''));
+    const v = st()[d.key] ?? DEFAULTS[d.key];
+    box.value = String(+(v * scale).toFixed(2));
+    out.hidden = true; out.after(box);
+    box.focus(); box.select();
+    let done = false;
+    const close = (keep) => {
+      if (done) return; done = true;
+      const n = parseFloat(box.value.replace(',', '.').replace(/[^\d.-]/g, ''));
+      box.remove(); out.hidden = false;
+      if (keep && Number.isFinite(n)) {
+        const raw = Math.min(d.max, Math.max(d.min, Math.round(n / scale / d.step) * d.step));
+        set({ [d.key]: +raw.toFixed(4) });
+      }
+    };
+    box.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') close(true);
+      else if (e.key === 'Escape') close(false);
+    });
+    box.addEventListener('blur', () => close(true));
+  };
+  out.addEventListener('click', open);
+  out.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
 }
 // a Reset for each group of sliders, shown once one of them is changed
 const GROUP_NAMES = { film: 'film sliders', light: 'Light', color: 'Color', detail: 'Detail', lens: 'Lens', vignette: 'Vignette', crop: 'perspective' };
@@ -132,12 +170,42 @@ for (const group of Object.keys(SLIDERS)) {
   groupResets[group] = { b, keys };
 }
 
-const KINDS = [['all', 'All'], ['fav', '★ Favorites'], ['neg', 'Color negative'], ['slide', 'Slide'], ['bw', 'Black & white'], ['instant', 'Instant'], ['xpro', 'Cross-process'], ['cine', 'Cinema'], ['print', 'Darkroom'], ['ir', 'Infrared'], ['mine', 'Mine']];
+const KINDS = [['all', 'All'], ['fav', '★ Favorites'], ['recent', '🕘 Recent'], ['neg', 'Color negative'], ['slide', 'Slide'], ['bw', 'Black & white'], ['instant', 'Instant'], ['xpro', 'Cross-process'], ['cine', 'Cinema'], ['print', 'Darkroom'], ['ir', 'Infrared'], ['mine', 'Mine']];
 let filmKind = 'all';
 const filmTiles = new Map();     // key (or '' for none) -> { btn, canvas }
 
+// a look the person picked: kept in Recent (the last 9, newest first) and its name shown over the photo
+function lookPicked(key) {
+  showLookName(key ? lookName(key) : 'No film');
+  if (!key) return;
+  recent = [key, ...recent.filter((k) => k !== key)].slice(0, 9);
+  store('recent', recent);
+  if (filmKind === 'recent') showKinds();
+}
+function showLookName(name) {
+  const el = $('#lookname');
+  if (!cur?.img || !name) return;
+  el.textContent = name; el.hidden = false; el.classList.remove('fade');
+  clearTimeout(showLookName.t);
+  showLookName.t = setTimeout(() => { el.classList.add('fade'); showLookName.t = setTimeout(() => (el.hidden = true), 400); }, 1500);
+}
 function buildKinds() {
   const kinds = $('#filmkinds');
+  // Random: a look from the ones shown (the group, Favorites or the search's matches), mockup 1A
+  const die = document.createElement('button');
+  die.id = 'filmrandom'; die.className = 'die'; die.type = 'button'; die.title = 'A random look from the ones shown';
+  die.innerHTML = DIE_SVG + ' Random';
+  die.onclick = () => {
+    if (!cur) return;
+    const now = st().film || '';
+    const pool = [...filmTiles].filter(([key, t]) => key !== '' && key !== now && !t.btn.hidden);
+    if (!pool.length) return;
+    const [key, t] = pool[Math.floor(Math.random() * pool.length)];
+    set({ film: key });
+    lookPicked(key);
+    t.btn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  kinds.append(die);
   for (const [k, label] of KINDS) {
     const b = document.createElement('button');
     b.textContent = label; b.dataset.kind = k; b.className = k === filmKind ? 'on' : '';
@@ -156,7 +224,27 @@ function buildFilms(films) {
     btn.append(c);
     const span = document.createElement('span'); span.textContent = f.name.replace(/^(Kodak|Fujifilm|Fujicolor|Ilford|Agfa|Lomography|Rollei) /, ''); btn.append(span);
     btn.dataset.kind = f.kind + (/infrared|aerochrome/i.test(f.name) ? ' ir' : '');   // infrared films also show under Infrared
-    btn.onclick = () => { set({ film: f.key || null }); };
+    btn.onclick = () => {
+      if (held) { held = false; return; }      // a press-and-hold only tried it
+      tryLook(null);
+      set({ film: f.key || null });
+      lookPicked(f.key);
+    };
+    // try it before picking it (mockup 4A): the mouse resting on it, or a finger held on it
+    btn.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') tryLook(f.key, 120); });
+    btn.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') tryLook(null); });
+    btn.addEventListener('pointerdown', (e) => {
+      held = false;
+      if (e.pointerType === 'mouse') return;
+      const x = e.clientX, y = e.clientY;
+      clearTimeout(holdT);
+      holdT = setTimeout(() => { held = true; tryLook(f.key); }, 400);
+      btn.onpointermove = (m) => { if (Math.hypot(m.clientX - x, m.clientY - y) > 10) clearTimeout(holdT); };
+    });
+    const letGo = () => { clearTimeout(holdT); btn.onpointermove = null; if (held) tryLook(null); };
+    btn.addEventListener('pointerup', letGo);
+    btn.addEventListener('pointercancel', () => { letGo(); held = false; });
+    btn.addEventListener('contextmenu', (e) => { if (held || holdT) e.preventDefault(); });
     if (f.key) {
       const star = document.createElement('i');
       star.className = 'star'; star.title = 'Favorite';
@@ -170,6 +258,23 @@ function buildFilms(films) {
   showKinds();
   syncUi();
   queueFilmThumbs();
+}
+// a look being tried (hovered or held): drawn in place of the photo's own, nothing kept; null when none
+let trying = null, held = false, holdT = 0;
+function tryLook(key, wait = 0) {
+  clearTimeout(tryLook.t);
+  if (key === null) {
+    if (trying === null) return;
+    trying = null; $('#trylook').hidden = true; requestRender();
+    return;
+  }
+  tryLook.t = setTimeout(() => {
+    if (!cur?.img || (st().film || '') === key) { if (trying !== null) tryLook(null); return; }
+    trying = key;
+    $('#trylook').textContent = key ? `Trying ${lookName(key)}` : 'Trying no film';
+    $('#trylook').hidden = false;
+    requestRender();
+  }, wait);
 }
 // The film simulation set in the camera (Fujifilm RAFs: tiff.js fujiSim): its look goes first in the
 // grid, marked IN CAMERA (on the edge beside the frame number in the contact theme), for the photo on
@@ -205,11 +310,13 @@ function showKinds() {
       const text = squash(t.btn.title + ' ' + kinds.map((k) => KINDS.find(([id]) => id === k)?.[1] || '').join(' ')
         + (key === '' ? ' none original' : '') + (favs.has(key) ? ' favorite favourite' : ''));
       t.btn.hidden = !q.every((w) => text.includes(w));
-    } else t.btn.hidden = !(filmKind === 'all' || key === '' || kinds.includes(filmKind) || (filmKind === 'fav' && favs.has(key)));
+    } else t.btn.hidden = !(filmKind === 'all' || key === '' || kinds.includes(filmKind) || (filmKind === 'fav' && favs.has(key)) || (filmKind === 'recent' && recent.includes(key)));
+    t.btn.style.order = !q.length && filmKind === 'recent' ? (key === '' ? -1 : recent.indexOf(key)) : '';   // newest first
     if (!t.btn.hidden && key !== '') n++;
   }
   const total = filmTiles.size - 1;
-  $('#kindcount').textContent = q.length ? (n ? `${n} of ${total} looks match` : 'No look matches') : `${total} looks`;
+  $('#kindcount').textContent = q.length ? (n ? `${n} of ${total} looks match` : 'No look matches')
+    : filmKind === 'recent' ? (n ? `${n} look${n > 1 ? 's' : ''} used last` : 'The looks you use show here') : `${total} looks`;
   $('#filmkinds').classList.toggle('searching', q.length > 0);
   $('#tab-film').classList.toggle('searching', q.length > 0);   // the head stops staying put, so the matches can come up under the box
 }
@@ -228,6 +335,7 @@ $('#filmsearch').addEventListener('keydown', (e) => {
 const keep = (name, fallback) => { try { return JSON.parse(localStorage.getItem('filmlab.' + name)) ?? fallback; } catch { return fallback; } };
 const store = (name, v) => { try { localStorage.setItem('filmlab.' + name, JSON.stringify(v)); } catch { /* private mode */ } };
 const favs = new Set(keep('favs', []));
+let recent = keep('recent', []);
 function toggleFav(key) {
   favs.has(key) ? favs.delete(key) : favs.add(key);
   store('favs', [...favs]);
@@ -1357,9 +1465,31 @@ async function refreshStripThumb(item) {
 }
 
 // ------------------------------------------------------------------ library
+// On a computer, after a one-file export: the message shows the file and opens it in a tab (mockup 8B).
+// Not on phones (the Share sheet does that) nor for TIFF (browsers can't show one).
+function openToast(blob, name, said, after = '') {
+  if (!matchMedia('(hover: hover) and (pointer: fine)').matches || !/^image\/(jpeg|png|webp|avif)$/.test(blob.type)) return false;
+  if (openToast.url) URL.revokeObjectURL(openToast.url);
+  const url = openToast.url = URL.createObjectURL(blob);
+  const t = $('#toast');
+  t.textContent = '';
+  t.classList.add('rich');
+  const img = new Image(); img.src = url; img.alt = '';
+  const words = document.createElement('span');
+  const b = document.createElement('b'); b.textContent = name;
+  const sm = document.createElement('small'); sm.textContent = 'Your original is untouched.';
+  words.append(`${said} `, b, after, sm);
+  const open = document.createElement('button');
+  open.type = 'button'; open.className = 'open'; open.textContent = 'Open'; open.id = 'toastopen';
+  open.onclick = () => { window.open(url, '_blank'); t.hidden = true; };
+  t.append(img, words, open);
+  t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 8000);
+  return true;
+}
 let nextId = 1;
 const busy = (text) => { $('#busy').hidden = !text; $('#busytext').textContent = text || ''; if (!text) $('#busycancel').hidden = true; };
-const toast = (text, ms = 3500) => { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); };
+const toast = (text, ms = 3500) => { const t = $('#toast'); t.classList.remove('rich'); t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); };
 
 // files from a folder: in folder order (IMG_2 before IMG_10), hidden files such as macOS's ._ copies left out
 const byPath = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -1663,6 +1793,7 @@ async function ensurePreview(item) {
 
 let selecting = 0;
 async function select(item) {
+  tryLook(null);
   const token = ++selecting;
   rememberLibrary();
   busy(`Opening ${item.file.name}…`);
@@ -2983,6 +3114,7 @@ $('#exgo').onclick = async (e) => {
   try { awake = await navigator.wakeLock?.request('screen'); } catch { /* not allowed (low battery, or not offered) */ }
   try {
     await expv.busy;
+    let one = null;
     const files = await exportItems(R, exportList, {
       ...exOpts(),
       quality: parseInt($('#exq').value, 10) / 100,
@@ -3002,10 +3134,12 @@ $('#exgo').onclick = async (e) => {
         return { ...img, half, base: undefined, den: undefined, denP: undefined, preBlur: undefined };
       },
       share, ...target,
+      last: (blob, name) => { one = { blob, name }; },
     });
     if (files?.saved) {
       dlg.close();
       const where = target.dir?.name ? ` to ${target.dir.name}` : '';
+      if (one && files.saved.length === 1 && openToast(one.blob, files.saved[0], 'Saved', where)) return;
       toast(files.saved.length > 1 ? `Saved ${files.saved.length} photos${where}. Your originals are untouched.` : `Saved ${files.saved[0]}${where}. Your originals are untouched.`);
       return;
     }
@@ -3018,6 +3152,7 @@ $('#exgo').onclick = async (e) => {
       return;
     }
     dlg.close();
+    if (one && openToast(one.blob, one.name, 'Exported')) return;
     toast('Exported. Your originals are untouched.');
   } catch (err) {
     $('#exnote').textContent = 'Export failed: ' + err.message;
@@ -3236,7 +3371,7 @@ async function forgetCopy(item) {
 
 // ------------------------------------------------------------------ viewer: crop without border, compare
 // while cropping, the border is left off so the whole picture shows round the frame
-const viewSt = () => (focusOn ? FOCUS_ST() : cropMode() ? { ...st(), noBorder: true } : st());
+const viewSt = () => (focusOn ? FOCUS_ST() : cropMode() ? { ...st(), noBorder: true } : trying !== null ? { ...st(), film: trying || null } : st());
 // Show focus is drawn without the edit's colour and light, only its geometry (crop, turn)
 const FOCUS_ST = () => { const s = st(); return { ...DEFAULTS, rotate: s.rotate, flip: s.flip, straighten: s.straighten, aspect: s.aspect, crop: s.crop, cropX: s.cropX, cropY: s.cropY, vertical: s.vertical, horizontal: s.horizontal, lensAuto: s.lensAuto, distortion: s.distortion }; };   // borders hide while cropping
 

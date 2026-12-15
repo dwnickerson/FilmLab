@@ -509,7 +509,7 @@ async function saveInto(dir, name, blob) {
 
 // dir: a folder to save the files into (separate files, no zip); file: the one file the Save dialog
 // named. Returns the files for share, { saved: [names] } for a folder or a file, null for a download.
-export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, blur = null, tags = null, up = 1, share = false, dir = null, file = null, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null, frame = null, layout = 'single', bg = 'black' }) {
+export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, blur = null, tags = null, up = 1, share = false, dir = null, file = null, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null, frame = null, layout = 'single', bg = 'black', last = null }) {
   const pairs = layout === 'halfframe' && list.length > 1 && format !== 'tiff16' && format !== 'hdr';
   const jobs = exportJobs(list, { layout, format }), names = exportNames(R, list, { layout, format, pattern });
   const { type } = formatFile(format);
@@ -526,6 +526,7 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
     const halfFrame = pairs ? halfFrameOf(R, [item, pair], n + 1, bg) : null;
     const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, blur, up, frame, film: filmName || '', tags: tags?.(item), halfFrame, say: (t) => progress(n / jobs.length, t) });
     const name = names[n];
+    if (jobs.length === 1 && !share) last?.(blob, name);
     if (dir) saved.push(await saveInto(dir, name, blob));
     else if (file) {
       const w = await file.createWritable();
