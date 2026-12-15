@@ -453,9 +453,13 @@ for (const [key, label] of [[null, 'None'], ...Object.entries(BORDERS).map(([k, 
   $('#borders').append(b);
 }
 
+const tabPlace = {};      // where each tab was scrolled to, so coming back to it lands in the same place
 document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
+  const panel = $('#panel'), was = activeTab();
+  if (was && was !== b.dataset.tab) tabPlace[was] = panel.scrollTop;
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
+  if (was !== b.dataset.tab && tabPlace[b.dataset.tab] != null) panel.scrollTop = tabPlace[b.dataset.tab];
   if (b.dataset.tab === 'film') queueFilmThumbs();
   if (b.parentElement.scrollWidth > b.parentElement.clientWidth) b.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
   requestRender();
@@ -700,14 +704,18 @@ function openDrawer(id, on) {
 document.querySelectorAll('.drawerbtn').forEach((b) => { b.onclick = () => openDrawer(b.dataset.drawer, b.getAttribute('aria-expanded') !== 'true'); });
 function undo() {
   if (!cur || cur.history.length < 2) return;
-  cur.future.push(cur.history.pop());
+  const gone = cur.history.pop();
+  cur.future.push(gone);
   cur.settings = { ...cur.history[cur.history.length - 1] };
   after();
+  toast(`Undone: ${stepName(cur.settings, gone)}`, 1800);
 }
 function redo() {
   if (!cur || !cur.future.length) return;
-  cur.history.push(cur.future.pop());
-  cur.settings = { ...cur.history[cur.history.length - 1] };
+  const back = cur.future.pop();
+  toast(`Redone: ${stepName(cur.history[cur.history.length - 1], back)}`, 1800);
+  cur.history.push(back);
+  cur.settings = { ...back };
   after();
 }
 function after() {
@@ -857,12 +865,39 @@ function frame() {
     bg: viewBg(),
   });
   placeSplit();
+  drawLoupe();
   drawOverlays();
   updateZoomUi();
   queueHistogram();
   if (thumbJobs.length) requestRender();
 }
 window.addEventListener('resize', requestRender);
+
+// The 100% loupe (mockup 4C): while Grain, Sharpening, Noise reduction or Texture is being dragged, a round
+// window over the photo shows it at full size, at the spot last tapped on the photo (the middle until then).
+const LOUPE_KEYS = ['grain', 'sharpen', 'nrLuma', 'nrColor', 'texture'];
+let loupeOn = false, loupeAt = null;
+function drawLoupe() {
+  const el = $('#loupe');
+  if (!loupeOn || !cur?.img || cropMode() || shown.scale >= 0.95) { el.hidden = true; return; }
+  ensureFull(cur);
+  const L = Math.round(130 * shown.dpr), [u, v] = loupeAt || [0.5, 0.5];
+  const uw = L / shown.FW, uh = L / shown.FH;
+  const px = R.render(viewSt(), cur.lens, { w: L, h: L, view: [u - uw / 2, v - uh / 2, uw, uh], virt: [shown.FW, shown.FH], read: true, hires: cur.full === R.fullOf, outside: 1, bg: viewBg() });
+  if (el.width !== L) { el.width = L; el.height = L; }
+  el.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), L, L), 0, 0);
+  // over the spot, kept inside the photo's area
+  const box = $('#viewer').getBoundingClientRect(), r = 65;
+  const [x, y] = fromUv(u, v);
+  el.style.left = `${Math.min(box.width - r - 6, Math.max(r + 6, x)) - r}px`;
+  el.style.top = `${Math.min(box.height - r - 6, Math.max(r + 6, y)) - r}px`;
+  el.hidden = false;
+}
+for (const k of LOUPE_KEYS) {
+  sliderEls[k].input.addEventListener('pointerdown', () => { loupeOn = true; requestRender(); });
+}
+window.addEventListener('pointerup', () => { if (loupeOn) { loupeOn = false; requestRender(); } });
+window.addEventListener('pointercancel', () => { if (loupeOn) { loupeOn = false; requestRender(); } });
 
 // full resolution for zooming in: decoded once per photo, dropped when you move on
 async function ensureFull(item) {
@@ -1026,13 +1061,16 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!shown) return;
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, pos(e));
-  if (pointers.size === 2) {               // pinch
+  if (pointers.size === 2) {               // pinch, or a two-finger tap (undo)
     if (drag?.brush) setMask({ strokes: drag.before }, false);
+    if (drag?.holdT) clearTimeout(drag.holdT);
+    if (drag?.held) hold(false);
     const [a, b] = [...pointers.values()];
-    drag = { pinch: true, d0: Math.hypot(a[0] - b[0], a[1] - b[1]), z0: shown.zoomed ? shown.scale : shown.fit };
+    drag = { pinch: true, d0: Math.hypot(a[0] - b[0], a[1] - b[1]), z0: shown.zoomed ? shown.scale : shown.fit, t: performance.now(), tap: e.pointerType === 'touch' };
     return;
   }
   const [x, y] = pos(e);
+  if (!cropMode()) { const [u, v] = toUv(x, y); if (u >= 0 && u <= 1 && v >= 0 && v <= 1) loupeAt = [u, v]; }
   if (picking) {
     ({ neg: pickBase, range: pickRange, focus: pickFocus, object: pickObject, objadd: pickObject, objsub: pickObject, removeobj: removeObject }[picking] || pickWhite)(x, y, picking);
     pointers.delete(e.pointerId); return;
@@ -1044,7 +1082,13 @@ canvas.addEventListener('pointerdown', (e) => {
   else if (activeTab() === 'local' && maskPointerDown(x, y)) drag = { mask: true };
   else if (shown.zoomed) drag = { pan: true, x, y, cx: view.cx, cy: view.cy };
   // a finger on the photo with nothing else to do: swipe to the next or previous photo, as in Photos
-  else if (e.pointerType === 'touch') { drag = { swipe: true, x, y }; return; }
+  // held still for a moment instead: the original, until the finger lifts (as the Before button)
+  else if (e.pointerType === 'touch') {
+    drag = { swipe: true, x, y };
+    const d = drag;
+    d.holdT = setTimeout(() => { if (drag === d && pointers.size === 1) { d.held = true; hold(true); } }, 350);
+    return;
+  }
   canvas.classList.toggle('grabbing', !!drag);
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -1052,8 +1096,12 @@ canvas.addEventListener('pointermove', (e) => {
   pointers.set(e.pointerId, pos(e));
   if (!drag) return;
   const [x, y] = pos(e);
+  if (drag.swipe && !drag.held && Math.hypot(x - drag.x, y - drag.y) > 10) clearTimeout(drag.holdT);
   if (drag.pinch && pointers.size === 2) {
     const [a, b] = [...pointers.values()];
+    // fingers that barely move are a tap, not a zoom
+    if (!drag.going && Math.abs(Math.hypot(a[0] - b[0], a[1] - b[1]) - drag.d0) < 10) return;
+    drag.going = true; drag.tap = false;
     zoomAt(drag.z0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / drag.d0, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
   } else if (drag.crop) cropMove(x, y); else if (drag.mask) maskPointerMove(x, y);
   else if (drag.brush) { hoverAt = [x, y]; brushMove(x, y); }
@@ -1065,7 +1113,9 @@ canvas.addEventListener('pointermove', (e) => {
     requestRender();
   }
 });
-const endPointer = (e) => { 
+const endPointer = (e) => {
+  if (drag?.swipe) { clearTimeout(drag.holdT); if (drag.held) { hold(false); drag.held = false; drag.swipe = false; } }
+  if (drag?.pinch && drag.tap && pointers.size === 1 && e.type === 'pointerup' && performance.now() - drag.t < 400) { drag.tap = false; undo(); }
   if (drag?.swipe && e.type === 'pointerup' && pointers.size === 1) {
     const [x, y] = pos(e), dx = x - drag.x, dy = y - drag.y;
     if (Math.abs(dx) > 50 && Math.abs(dx) > 1.6 * Math.abs(dy)) {
@@ -1554,7 +1604,7 @@ async function openFiles(list, { folder = false, restore = null } = {}) {
 function addThumb(item) {
   const el = document.createElement('div');
   el.className = 'thumb';
-  el.innerHTML = `<canvas width="114" height="76"></canvas><input type="checkbox" title="Select"><span class="edited" hidden></span><span class="stars"></span><span class="name"></span>`;
+  el.innerHTML = `<canvas width="114" height="76"></canvas><input type="checkbox" title="Select"><span class="edited" hidden></span><span class="done" hidden title="Exported">✓</span><span class="stars"></span><span class="name"></span>`;
   el.querySelector('.name').textContent = item.copyNo ? `${item.file.name} (${item.copyNo})` : item.file.name;
   el.querySelector('.edited').hidden = !isEdited(item.settings);
   const box = el.querySelector('input');
@@ -1570,11 +1620,16 @@ function showRating(item) {
   const r = item.rate || { rating: 0, rejected: false };
   item.el.querySelector('.stars').textContent = r.rejected ? '✕' : '★'.repeat(r.rating);
   item.el.classList.toggle('rejected', r.rejected);
+  item.el.querySelector('.done').hidden = !r.exported;
   if (item === cur) {
     $('#rating').querySelectorAll('button[data-r]').forEach((b) => b.classList.toggle('on', +b.dataset.r <= r.rating && !r.rejected));
     $('#reject').classList.toggle('on', r.rejected);
   }
   applyFilter();
+}
+// photos exported at least once get a tick (mockup 5A); kept with the rating
+function markExported(list) {
+  for (const i of new Set(list)) if (!i.rate?.exported) rate(i, { exported: true });
 }
 function rate(item, patch) {
   if (!item) return;
@@ -1596,6 +1651,8 @@ const passes = (i) => {
   if (f === 'all') return true;
   if (f === 'rejected') return r.rejected;
   if (f === 'unrejected') return !r.rejected;
+  if (f === 'exported') return !!r.exported;
+  if (f === 'notexported') return !r.exported;
   return !r.rejected && r.rating >= +f;
 };
 function applyFilter() {
@@ -1794,6 +1851,7 @@ async function ensurePreview(item) {
 let selecting = 0;
 async function select(item) {
   tryLook(null);
+  loupeAt = null;
   const token = ++selecting;
   rememberLibrary();
   busy(`Opening ${item.file.name}…`);
@@ -3009,7 +3067,7 @@ async function exportTarget() {
 }
 let shareFiles = null;
 async function shareNow() {
-  try { await navigator.share({ files: shareFiles }); dlg.close(); }
+  try { await navigator.share({ files: shareFiles }); dlg.close(); markExported(exportList); }
   catch (err) { if (err.name !== 'AbortError') { $('#exnote').textContent = 'Could not share (' + err.message + '). Downloading instead.'; for (const f of shareFiles) download(f, f.name); } }
 }
 function openExport(list) {
@@ -3138,6 +3196,7 @@ $('#exgo').onclick = async (e) => {
     });
     if (files?.saved) {
       dlg.close();
+      markExported(exportList);
       const where = target.dir?.name ? ` to ${target.dir.name}` : '';
       if (one && files.saved.length === 1 && openToast(one.blob, files.saved[0], 'Saved', where)) return;
       toast(files.saved.length > 1 ? `Saved ${files.saved.length} photos${where}. Your originals are untouched.` : `Saved ${files.saved[0]}${where}. Your originals are untouched.`);
@@ -3152,6 +3211,7 @@ $('#exgo').onclick = async (e) => {
       return;
     }
     dlg.close();
+    markExported(exportList);
     if (one && openToast(one.blob, one.name, 'Exported')) return;
     toast('Exported. Your originals are untouched.');
   } catch (err) {
@@ -3178,6 +3238,40 @@ function setGrid(on) {
   requestRender();
 }
 $('#gridbtn').onclick = () => setGrid(!gridOn);
+// picture size in the grid (and in the strip on a phone): pinch, Ctrl + scroll (a trackpad pinch), or the slider
+// in the library bar on a computer (mockup 6B); remembered
+{
+  const lim = { gridh: [90, 400], striph: [50, 120] };
+  const which = () => (gridOn ? 'gridh' : 'striph');
+  const sizeNow = (k) => keep(k, null) ?? $('#strip .thumb')?.getBoundingClientRect().height ?? (k === 'gridh' ? 180 : 60);
+  const setSize = (k, px) => {
+    const [lo, hi] = lim[k], v = Math.round(Math.min(hi, Math.max(lo, px)));
+    document.documentElement.style.setProperty('--' + k, v + 'px');
+    store(k, v);
+    if (k === 'gridh') $('#gridsize').value = v;
+  };
+  for (const k of Object.keys(lim)) if (keep(k, null)) setSize(k, keep(k, null));
+  $('#gridsize').value = keep('gridh', 180);
+  $('#gridsize').oninput = (e) => setSize('gridh', +e.target.value);
+  const strip = $('#strip');
+  let pinch = null;
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  strip.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 2 || (!gridOn && !matchMedia('(max-width: 820px)').matches)) return;
+    pinch = { d0: dist(e.touches), s0: sizeNow(which()), k: which() };
+  }, { passive: true });
+  strip.addEventListener('touchmove', (e) => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    setSize(pinch.k, pinch.s0 * dist(e.touches) / pinch.d0);
+  }, { passive: false });
+  strip.addEventListener('touchend', (e) => { if (e.touches.length < 2) pinch = null; });
+  strip.addEventListener('wheel', (e) => {
+    if (!gridOn || !e.ctrlKey) return;
+    e.preventDefault();
+    setSize('gridh', sizeNow('gridh') * Math.exp(-e.deltaY / 200));
+  }, { passive: false });
+}
 $('#strip').addEventListener('dblclick', (e) => { if (gridOn && e.target.closest('.thumb') && !e.target.matches('input')) setGrid(false); });
 // ↑ ↓: the photo above or below, by where the pictures sit
 function gridRow(e) {

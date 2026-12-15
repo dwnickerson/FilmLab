@@ -188,7 +188,7 @@ dialog .row { justify-content: flex-end; }
   #zoomin, #zoomout { display: none; }
   .libbar .btn { padding: 4px 7px; font-size: 12px; }
   #films { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .thumb { height: 60px; min-width: 60px; }
+  .thumb { height: var(--striph, 60px); min-width: var(--striph, 60px); }
   .slider input { height: 30px; }
 }
 /* top bar: undo / redo icons, short labels on phones */
@@ -319,7 +319,7 @@ dialog .row { justify-content: flex-end; }
 body.grid main { display: none; }
 body.grid #library { display: flex; flex-direction: column; min-height: 0; border-top: 0; }
 body.grid #strip { flex: 1; flex-wrap: wrap; align-content: flex-start; overflow-y: auto; overflow-x: hidden; gap: 12px; padding: 6px 14px 14px; }
-body.grid .thumb { height: clamp(140px, 22vh, 220px); min-width: 120px; }
+body.grid .thumb { height: var(--gridh, clamp(140px, 22vh, 220px)); min-width: 120px; }
 body.grid .thumb .name { font-size: 12px; padding: 3px 6px; }
 body.grid .thumb .stars { font-size: 14px; }
 
@@ -435,3 +435,14 @@ body:has(#busy:not([hidden])) #toast { bottom: 190px; }
 #toast.rich img { width: 54px; height: 40px; object-fit: cover; border-radius: 3px; flex: none; }
 #toast.rich small { display: block; color: #aaa; font-size: 12px; }
 #toast.rich .open { margin-left: 6px; background: #f5f5f5; color: #111; border: 0; border-radius: 7px; padding: 5px 13px; font: inherit; font-weight: 600; cursor: pointer; }
+
+/* v1.19.4: loupe (4C), exported tick (5A), picture size (6B) */
+#loupe { position: absolute; width: 130px; height: 130px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 4px 14px #000a; pointer-events: none; z-index: 3; background: #000; }
+.thumb .done { position: absolute; right: 3px; bottom: 17px; width: 16px; height: 16px; border-radius: 50%; background: #2f8f4e; color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; box-shadow: 0 0 2px #000; pointer-events: none; }
+.thumb .done[hidden] { display: none; }
+body.grid .thumb .done { bottom: 24px; right: 5px; width: 20px; height: 20px; line-height: 20px; font-size: 13px; }
+#gridsizebox { display: none; align-items: center; gap: 4px; color: var(--dim); font-style: normal; margin-left: auto; }
+#gridsizebox i { font-style: normal; }
+#gridsize { width: 110px; accent-color: var(--accent); }
+@media (hover: hover) and (pointer: fine) { body.grid #gridsizebox { display: inline-flex; } }

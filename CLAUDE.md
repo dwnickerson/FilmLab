@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.19.3</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.19.3'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.19.4</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.19.4'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -276,6 +276,18 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   hold (a hold swallows the click; moving 10 px cancels). **Look name** (6A): `#lookname` bottom centre for 1.5 s, above the
   zoom bar on phones (`lookPicked`). **After export** (8B): `openToast` on a computer (hover + fine pointer), one JPEG/PNG/
   WebP/AVIF file: thumbnail, name, **Open** (blob URL in a tab), 8 s; `exportItems({ last })` hands it the file.
+  Tests: `tests/ux.spec.js`.
+
+- v1.19.4: a third batch ("all!"; the owner picked 4C, 5A, 6B from mockups). Behaviour only: **hold the photo** (touch, 350 ms
+  still, in the swipe branch: `hold(true)` as Before); **two-finger tap = undo** (a pinch only zooms once the fingers move
+  10 px, `drag.going`; both lifted within 400 ms); **Undo/Redo toast** `Undone: <stepName>`; **each tab keeps its scroll**
+  (`tabPlace`, matters on phones where the tabs stick). **Loupe** (4C): `#loupe` canvas, 130 CSS px round, while a pointer
+  is down on Grain/Sharpening/Noise/Color noise/Texture (`LOUPE_KEYS`), centred on the last tap on the photo (`loupeAt`,
+  output uv; middle by default), hidden when the view is already ≥ 0.95×; `R.render` with `read` and `view` renders just
+  that window at full-resolution scale (`virt` = full size) into a small target. **Exported tick** (5A): `rate.exported`
+  in the rating record (`markExported` after a download, a save into a folder or a share), `.thumb .done`; Show menu
+  `notexported` / `exported`. **Picture size** (6B): `--gridh` (grid, 90–400) and `--striph` (phone strip, 50–120),
+  pinch with touch events on `#strip`, Ctrl + wheel, `#gridsize` slider (computers, grid only); localStorage.
   Tests: `tests/ux.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)

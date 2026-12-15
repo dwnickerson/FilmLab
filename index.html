@@ -46,7 +46,7 @@ window.filmlabTheme();
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.19.3</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.19.4</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     <span class="long">Open photos</span><span class="short">Open</span>
@@ -84,6 +84,7 @@ window.filmlabTheme();
       <span id="zoomlevel">Fit</span>
     </div>
     <div id="trylook" hidden></div>
+    <canvas id="loupe" hidden aria-hidden="true"></canvas>
     <div id="lookname" hidden aria-live="polite"></div>
     <div id="splitline" hidden><span>Original</span><span>Edited</span></div>
     <div id="empty">
@@ -298,10 +299,12 @@ window.filmlabTheme();
     <label class="toggle"><input type="checkbox" id="selall"> All</label>
     <span id="selcount"></span>
     <span id="rating" title="Rate this photo (keys 0–5, X to reject, ← → to move)"><button id="reject" title="Reject (X)">✕</button></span>
+    <span id="gridsizebox"><i aria-hidden="true">▫</i><input type="range" id="gridsize" min="90" max="400" step="1" aria-label="Picture size" title="Picture size (or pinch, or Ctrl + scroll)"><i aria-hidden="true">◻</i></span>
     <select id="libfilter" title="Show only some photos">
       <option value="all">Show all</option>
       <option value="1">★ 1+</option><option value="2">★ 2+</option><option value="3">★ 3+</option><option value="4">★ 4+</option><option value="5">★ 5</option>
       <option value="unrejected">Not rejected</option><option value="rejected">Rejected</option>
+      <option value="notexported">Not exported yet</option><option value="exported">Exported</option>
     </select>
     <select id="libsort" title="Order of the photos">
       <option value="folder">Folder order</option><option value="time">Capture time</option><option value="time-">Newest first</option>
@@ -377,7 +380,8 @@ window.filmlabTheme();
       <ul>
         <li><b>Compare</b> (or <kbd>C</kbd>) splits the photo: original on the left, your edit on the right. Drag the line.</li>
         <li><b>Fit / 100%</b> at the bottom of the photo, or double-click it, scroll, or pinch. Drag to move around when zoomed in.</li>
-        <li>On a phone, <b>swipe</b> the photo left or right to go to the next or previous photo (when it isn't zoomed in).</li>
+        <li>On a phone, <b>swipe</b> the photo left or right to go to the next or previous photo (when it isn't zoomed in). Hold a finger still on the photo to see the original until you let go (as <b>Before</b>), and tap with two fingers to undo. Undo and Redo say what they changed.</li>
+        <li>While you drag <b>Grain</b>, <b>Sharpening</b>, <b>Noise reduction</b> or <b>Texture</b>, a round <b>loupe</b> shows the photo at 100%, so you can judge them without zooming in. It shows the spot you last tapped on the photo (the middle until you tap).</li>
         <li><b>Photo details</b>: the line under the picture shows the camera, focal length (35 mm equivalent when the file gives it), aperture, shutter speed and ISO. Tap it for the file (name, type, size), its size in pixels, the lens, when it was taken, flash and white balance, and where (with a link to a map). The place is only shown here: exported files never carry it.</li>
         <li><b>Histogram</b> (top right on a computer): the triangles light up when shadows or highlights are clipped. The button next to them (<kbd>J</kbd>) shows clipped areas on the photo: red for blown highlights, blue for crushed shadows.</li>
       </ul>
@@ -397,7 +401,7 @@ window.filmlabTheme();
         <li><b>Grid</b> (or <kbd>G</kbd>) shows the photos as large pictures, to sort a folder: click one to pick it, rate it with the keys, move with the arrow keys; double-click it, or press <kbd>Enter</kbd> or <kbd>G</kbd>, to edit it.</li>
         <li><b>Contact sheet</b> lays the selected photos (or all shown) on strips of film on white paper, numbered, with the film's name on the edge: a proof sheet to print or send. 36 small frames or 12 large ones to a sheet. Saved as a JPEG (several sheets: a .zip).</li>
         <li><b>Film test</b>: in <b>Contact sheet</b>, choose <b>This photo in different film looks</b> to see the photo you are on in many looks at once, one look to a frame, with no virtual copies. Use your ★ Favorites, one group, looks you tick, or all of them. Your other edits (exposure, crop, colour…) stay the same on every frame; only the film changes.</li>
-        <li>Rate photos with the stars (<kbd>1</kbd>–<kbd>5</kbd>, <kbd>0</kbd> clears) or reject them (✕ or <kbd>X</kbd>). <b>Show all</b> filters the library by rating.</li>
+        <li>Rate photos with the stars (<kbd>1</kbd>–<kbd>5</kbd>, <kbd>0</kbd> clears) or reject them (✕ or <kbd>X</kbd>). <b>Show all</b> filters the library by rating, or picks out the photos already exported (they have a green ✓) or <b>Not exported yet</b>. In the grid, pinch (or Ctrl + scroll, or the slider on a computer) to make the pictures bigger or smaller; on a phone, pinch the strip too.</li>
         <li><b>Folder order</b> sorts the library by capture time (oldest or newest first), name, rating or camera; virtual copies stay with their original. <b>Search</b> shows only the photos that match every word you type: file name, camera, lens, film look, keywords or caption (e.g. <i>canon 50mm</i>, <i>portra</i>, <i>beach</i>). Ranges work too: <i>iso&gt;1600</i>, <i>iso&lt;400</i>, <i>iso:200-800</i>, <i>mm&gt;70</i>, <i>f&lt;2.8</i>, and a year such as <i>2024</i>. The camera details are read from each file (only its first part, so it is quick).</li>
       </ul>
 

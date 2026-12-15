@@ -685,6 +685,14 @@ export class Renderer {
       this.draw(this.progs.main, null, w ?? this.canvas.width, h ?? this.canvas.height, setMain, view);
       return null;
     }
+    // a small window of the picture (view, in output uv) at the size virt gives, w × h pixels: the loupe
+    if (view) {
+      const T = this.target('loupe', w, h), buf = new Uint8Array(w * h * 4), out = new Uint8Array(w * h * 4);
+      this.draw(this.progs.main, T.fb, w, h, setMain, view);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      for (let y = 0; y < h; y++) out.set(buf.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+      return out;
+    }
     // tiled render into a pixel buffer, top row first: RGBA 8-bit, or RGB 16-bit (float)
     const out = float ? new Uint16Array(outW * outH * 3) : new Uint8Array(outW * outH * 4);
     // one buffer for every tile's pixels (a new one per tile left up to 64 MB a tile to be collected)

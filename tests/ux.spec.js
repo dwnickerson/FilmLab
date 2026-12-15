@@ -51,6 +51,66 @@ test.describe('on a phone', () => {
     expect(errors).toEqual([]);
   });
 
+  test('holding a finger still on the photo shows the original; a two-finger tap undoes', async ({ page }) => {
+    const errors = await fresh(page);
+    await openPhoto(page, 'sample.jpg');
+    await pickFilm(page, 'Ilford HP5 Plus 400');
+    const box = await page.locator('#canvas').boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+    await expect(page.locator('#before')).toHaveClass(/\bon\b/);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.locator('#before')).not.toHaveClass(/\bon\b/);
+    expect(await onLook(page)).toBe('Ilford HP5 Plus 400');
+    // two fingers down and up again, barely moving: undo, and it says what
+    const zoomWas = await page.locator('#zoomlevel').textContent();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x - 40, y, id: 1 }, { x: x + 40, y, id: 2 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => onLook(page)).toBe('No film');
+    await expect(page.locator('#toast')).toHaveText('Undone: Film: Ilford HP5 Plus 400');
+    expect(await page.locator('#zoomlevel').textContent()).toBe(zoomWas);       // and no zoom
+    expect(errors).toEqual([]);
+  });
+
+  test('each tab keeps its place in the panel (the tabs stay on top while it scrolls)', async ({ page }) => {
+    const errors = await fresh(page);
+    await openPhoto(page, 'sample.jpg');
+    const top = () => page.evaluate(() => document.querySelector('#panel').scrollTop);
+    await page.evaluate(() => { document.querySelector('#panel').scrollTop = 1500; });
+    const filmAt = await top();
+    expect(filmAt).toBeGreaterThan(1000);
+    await page.locator('.tabs button[data-tab="light"]').tap();
+    const lightAt = await top();
+    await page.evaluate(() => { document.querySelector('#panel').scrollTop = 0; });
+    await page.locator('.tabs button[data-tab="film"]').tap();
+    expect(await top()).toBe(filmAt);
+    await page.locator('.tabs button[data-tab="light"]').tap();
+    expect(await top()).toBe(0);
+    expect(lightAt).toBeLessThan(filmAt);
+    expect(errors).toEqual([]);
+  });
+
+  test('pinching the library grid makes its pictures bigger', async ({ page }) => {
+    const errors = await fresh(page);
+    await openFolder(page);
+    await page.click('#gridbtn');
+    await expect(page.locator('#gridsize')).toBeHidden();             // a computer's slider, not on a phone
+    const h = () => page.locator('#strip .thumb').first().evaluate((t) => t.getBoundingClientRect().height);
+    const before = await h();
+    const box = await page.locator('#strip').boundingBox();
+    const x = box.x + box.width / 2, y = box.y + 120;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x - 30, y, id: 1 }, { x: x + 30, y, id: 2 }] });
+    for (let i = 1; i <= 4; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 30 - 10 * i, y, id: 1 }, { x: x + 30 + 10 * i, y, id: 2 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    expect(await h()).toBeGreaterThan(before * 1.4);
+    await page.reload();                                               // remembered
+    await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--gridh'));
+    expect(await page.evaluate(() => parseFloat(document.documentElement.style.getPropertyValue('--gridh')))).toBeGreaterThan(before * 1.4);
+    expect(errors).toEqual([]);
+  });
+
   test('press and hold a look tries it on the photo; letting go puts it back and picks nothing', async ({ page }) => {
     const errors = await fresh(page);
     await openPhoto(page, 'sample.jpg');
@@ -168,6 +228,64 @@ test('after a one-file export on a computer, the message shows the file with an 
   const [tab] = await Promise.all([page.waitForEvent('popup'), page.click('#toastopen')]);
   expect(tab.url()).toMatch(/^blob:/);
   await expect(page.locator('#toast')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('Undo and Redo say what they did', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page, 'sample.jpg');
+  await pickFilm(page, 'Kodak Portra 400');
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('#toast')).toHaveText('Undone: Film: Kodak Portra 400');
+  await page.keyboard.press('Control+Shift+z');
+  await expect(page.locator('#toast')).toHaveText('Redone: Film: Kodak Portra 400');
+
+  expect(errors).toEqual([]);
+});
+
+test('a round 100% loupe shows the tapped spot while Grain is dragged', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page, 'sample.jpg');
+  await pickFilm(page, 'Kodak Portra 400');
+  const c = await page.locator('#canvas').boundingBox();
+  await page.mouse.click(c.x + c.width * 0.3, c.y + c.height * 0.4);   // the spot
+  await expect(page.locator('#loupe')).toBeHidden();
+  const g = await page.locator('#s-grain').boundingBox();
+  await page.mouse.move(g.x + g.width * 0.5, g.y + g.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width * 0.8, g.y + g.height / 2, { steps: 3 });
+  await expect(page.locator('#loupe')).toBeVisible();
+  const l = await page.locator('#loupe').boundingBox();
+  expect(Math.abs(l.x + l.width / 2 - (c.x + c.width * 0.3))).toBeLessThan(3);
+  expect(Math.abs(l.y + l.height / 2 - (c.y + c.height * 0.4))).toBeLessThan(3);
+  // it shows the picture (not an empty black circle)
+  const lit = await page.locator('#loupe').evaluate((el) => { const d = el.getContext('2d').getImageData(0, 0, el.width, el.height).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return s / (d.length / 4) / 3; });
+  expect(lit).toBeGreaterThan(40);
+  await page.mouse.up();
+  await expect(page.locator('#loupe')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('exported photos get a tick, and Show can pick them out; the grid size slider on a computer', async ({ page }) => {
+  const errors = await fresh(page);
+  await openFolder(page);
+  await expect(page.locator('#strip .thumb .done:visible')).toHaveCount(0);
+  await page.locator('#strip .thumb').nth(1).click();
+  await page.waitForTimeout(500);
+  await page.click('#export');
+  await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.click('#exgo')]);
+  await expect(page.locator('#strip .thumb .done:visible')).toHaveCount(1);
+  await expect(page.locator('#strip .thumb.current .done')).toBeVisible();
+  await page.selectOption('#libfilter', 'notexported');
+  await expect(page.locator('#strip .thumb:visible')).toHaveCount(2);
+  await page.selectOption('#libfilter', 'exported');
+  await expect(page.locator('#strip .thumb:visible .name')).toHaveText(['IMG_10.jpg']);
+  await page.selectOption('#libfilter', 'all');
+
+  await page.click('#gridbtn');
+  await expect(page.locator('#gridsize')).toBeVisible();
+  await page.locator('#gridsize').fill('300');
+  expect(await page.locator('#strip .thumb').first().evaluate((t) => Math.round(t.getBoundingClientRect().height))).toBe(300);
   expect(errors).toEqual([]);
 });
 
