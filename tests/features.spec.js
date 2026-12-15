@@ -211,6 +211,23 @@ test('film test: one photo in looks ticked in a list, 12 large frames to a sheet
   expect(errors).toEqual([]);
 });
 
+test('a film test shows its progress while it is made (the page gets to draw between frames)', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  await page.click('#contactsel');
+  await page.selectOption('#ctwhat', 'looks');
+  await page.selectOption('#ctlooks', 'group');
+  await page.selectOption('#ctgroup', 'bw');
+  // what the page shows, sampled on its own timer: it only runs when the page isn't busy
+  await page.evaluate(() => { window.__seen = new Set(); setInterval(() => { if (!document.querySelector('#busy').hidden) window.__seen.add(document.querySelector('#busytext').textContent); }, 20); });
+  await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), page.click('#ctgo')]);
+  const seen = await page.evaluate(() => [...window.__seen]);
+  expect(seen.filter((t) => /^Film test: \d+ of \d+$/.test(t)).length).toBeGreaterThan(3);
+  expect(seen).toContain('Film test: saving sheet 2 of 2…');
+  expect(seen).toContain('Film test: putting the sheets in a .zip…');
+  expect(errors).toEqual([]);
+});
+
 test('Lightroom presets: a .zip of .xmp and .lrtemplate files becomes presets', async ({ page }) => {
   const errors = await fresh(page);
   await openPhoto(page);

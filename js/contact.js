@@ -25,6 +25,18 @@ export function edgeName(g, name, maxW) {
 // list: library items; prepare(item) decodes it (false if it can't be opened);
 // render(item, w, h) -> ImageData of the developed photo at that size; label(item) -> the text
 // after the frame number (default: file name and rating); perSheet: 36 or 12
+// let the page draw (the progress message) now and then: without it a film test, whose frames need no
+// waiting, runs start to end in one go and the screen shows nothing until it is done
+let shownAt = 0;
+const letDraw = () => {
+  if (performance.now() - shownAt < 100) return null;
+  return new Promise((ok) => {
+    const done = () => { shownAt = performance.now(); ok(); };
+    const t = setTimeout(done, 50);                       // a tab in the background gets no frames
+    requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); done(); }, 0));
+  });
+};
+
 export async function contactSheets(list, { prepare, render, filmName, title, progress, label, perSheet = 36 }) {
   const [PER_STRIP, STRIPS] = LAYOUTS[perSheet] || LAYOUTS[36], PER_PAGE = PER_STRIP * STRIPS;
   const pages = [];
@@ -33,6 +45,8 @@ export async function contactSheets(list, { prepare, render, filmName, title, pr
   const stripH = (PAGE_H - MARGIN - HEAD - (STRIPS - 1) * GAP - MARGIN * 0.6) / STRIPS;
   const cellW = stripW / PER_STRIP, frameH = stripH - 2 * EDGE, frameW = cellW - 18;
   const date = new Date().toISOString().slice(0, 10);
+  progress?.(0, `Contact sheet: 1 of ${list.length}`);
+  shownAt = 0; await letDraw();
   for (let pg = 0; pg < nPages; pg++) {
     const c = new OffscreenCanvas(PAGE_W, PAGE_H), g = c.getContext('2d');
     g.fillStyle = PAPER; g.fillRect(0, 0, PAGE_W, PAGE_H);
@@ -54,6 +68,7 @@ export async function contactSheets(list, { prepare, render, filmName, title, pr
       for (const [k, item] of frames.entries()) {
         const n = pg * PER_PAGE + s * PER_STRIP + k + 1;
         progress?.((n - 1) / list.length, `Contact sheet: ${n} of ${list.length}`);
+        await letDraw();
         const cx = x + k * cellW + (cellW - frameW) / 2, cy = y + EDGE;
         g.fillStyle = '#000'; g.fillRect(cx, cy, frameW, frameH);
         // the photo, as big as fits in the frame
@@ -82,6 +97,8 @@ export async function contactSheets(list, { prepare, render, filmName, title, pr
         }
       }
     }
+    progress?.(Math.min(1, (pg + 1) * PER_PAGE / list.length), nPages > 1 ? `Contact sheet: saving sheet ${pg + 1} of ${nPages}…` : 'Contact sheet: saving…');
+    shownAt = 0; await letDraw();
     pages.push(await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 }));
   }
   progress?.(1, 'Contact sheet ready.');

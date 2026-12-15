@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.19.5</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.19.5'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.19.6</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.19.6'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 10 min, 90 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 11 min, 96 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -302,6 +302,10 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   (`#cmpl`/`#cmpr`), the next tile tapped goes right (`cmpFilm`), **Use it**. **Finer sliders** (7A): touch drag on the number,
   one step per 8 px (class `scrub`, one History step); Shift while dragging = 10× finer (`fineAt`). Note: `hidden` does nothing on
   SVG elements, use the attribute. Tests: `tests/ux.spec.js`.
+- v1.19.6: **contact sheet / film test progress shows** (the owner saw nothing while one was made). The busy message was set but
+  the page never got to draw it: a film test's frames need no waiting, so the loop ran start to end in one go. `letDraw()` in
+  contact.js gives the page a frame at most every 100 ms; new messages "saving sheet n of N…" and "putting the sheets in a
+  .zip…". Test: `tests/features.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

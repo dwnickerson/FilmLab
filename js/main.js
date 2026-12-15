@@ -3550,10 +3550,12 @@ async function makeContactSheet(looks, perSheet) {
     ? looks.map((film) => Object.assign(Object.create(base), { settings: { ...base.settings, film } }))   // the same photo and decode, another film
     : ctPhotos();
   if (!list.length) return;
+  busy(looks ? 'Film test…' : 'Contact sheet…');
   const { contactSheets } = await import('./contact.js');
   const folder = relPath(list[0].file).includes('/') ? relPath(list[0].file).split('/')[0] : '';
   const stem = looks ? `film-test-${base.file.name.replace(/\.[^.]+$/, '')}` : 'contact-sheet';
   $('#contactsel').disabled = true;
+  const said = (text) => busy(looks ? text.replace('Contact sheet', 'Film test') : text);
   try {
     const pages = await contactSheets(list, {
       title: looks ? `FILMLAB FILM TEST   ·   ${base.file.name.toUpperCase()}` : `FILMLAB CONTACT SHEET${folder ? '   ·   ' + folder.toUpperCase() : ''}`,
@@ -3566,11 +3568,13 @@ async function makeContactSheet(looks, perSheet) {
         const px = R.render(item.settings, item.lens, { w, h, read: true });
         return new ImageData(new Uint8ClampedArray(px.buffer), w, h);
       },
-      progress: (f, text) => busy(looks ? text.replace('Contact sheet', 'Film test') : text),
+      progress: (f, text) => said(text),
     });
     const day = new Date().toISOString().slice(0, 10);
     if (pages.length === 1) download(pages[0], `${stem}-${day}.jpg`);
     else {
+      said('Contact sheet: putting the sheets in a .zip…');
+      await new Promise((ok) => setTimeout(ok, 30));
       const { zipSync } = await import('../vendor/fflate/fflate.js');
       const files = {};
       for (const [k, b] of pages.entries()) files[`${stem}-${day}-${k + 1}.jpg`] = [new Uint8Array(await b.arrayBuffer()), { level: 0 }];
