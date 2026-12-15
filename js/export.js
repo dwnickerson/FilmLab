@@ -332,7 +332,7 @@ function dipSize(R, halves, maxLong) {
 async function developOne(R, item, opts) {
   let { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, blur = null, up = 1, say = null, tags = null, frame = null, film = '', halfFrame = null, pixels = false, preview = false } = opts;   // (frame is filled in below)
   if (halfFrame && format !== 'tiff16' && format !== 'hdr') {
-    // halfFrame: { pair: the second photo or null (the last of an odd number), bg, n, films }
+    // halfFrame: { pair: the second photo or null (the last of an odd number), bg, n, films, camera }
     const halves = [item, halfFrame.pair].filter(Boolean).map(halfOf);
     const { hw, hh, U, m, gap, W, H } = dipSize(R, halves, maxLong);
     const c = new OffscreenCanvas(W, H), g = c.getContext('2d');
@@ -342,6 +342,22 @@ async function developOne(R, item, opts) {
       const t = new OffscreenCanvas(pic.w, pic.h); t.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pic.px.buffer, pic.px.byteOffset, pic.w * pic.h * 4), pic.w, pic.h), 0, 0);
       g.imageSmoothingQuality = 'high';
       g.drawImage(t, m + k * (hw + gap), m, hw, hh);     // (the same size, unless a photo is smaller than asked)
+    }
+    if (halfFrame.camera) {
+      // camera info (mockup C): each photo's camera and exposure along the top edge, above it, like the
+      // printing on a film's edge; dimmer than the caption, one size for both, small enough to fit over its photo
+      const lines = await Promise.all(halves.map(async (h) => {
+        const cl = cameraLine(await exifFields(h.file, h.img).catch(() => ({})));
+        return cl ? [cl.camera, cl.settings].filter(Boolean).join(' · ') : '';
+      }));
+      const font = (n) => `500 ${n}px "IBM Plex Mono", ui-monospace, monospace`;
+      let fs = Math.max(9, Math.round(Math.round(U * 0.88 * 0.0205) * 0.78));
+      try { await document.fonts?.load(font(fs), 'FILMLAB'); } catch { /* the fallback font will do */ }
+      g.font = font(fs);
+      while (fs > 8 && lines.some((t) => g.measureText(t).width > hw * 0.96)) g.font = font(--fs);
+      g.fillStyle = halfFrame.bg === 'black' ? '#aa7832' : '#787878';
+      g.textBaseline = 'middle'; g.textAlign = 'left';
+      for (const [k, t] of lines.entries()) if (t) g.fillText(t, m + k * (hw + gap), m / 2 + 0.008 * U);
     }
     const px = new Uint8ClampedArray(g.getImageData(0, 0, W, H).data.buffer);
     const L = { FW: W, FH: H, x: m, y: m, w: W - 2 * m, h: hh, u: U * 0.88 };
@@ -454,7 +470,7 @@ export function exportJobs(list, { layout = 'single', format = 'jpeg' } = {}) {
   return pairs ? Array.from({ length: Math.ceil(list.length / 2) }, (_, k) => [list[2 * k], list[2 * k + 1] || null]) : list.map((i) => [i, null]);
 }
 const filmOf = (R, i) => (i.settings.film ? R.filmByKey?.[i.settings.film]?.name || '' : '');
-const halfFrameOf = (R, [item, pair], n, bg) => ({ pair, bg, n, films: halfFrameFilms([item, pair].filter(Boolean).map((i) => filmOf(R, i))) });
+const halfFrameOf = (R, [item, pair], n, bg, camera = false) => ({ pair, bg, n, camera, films: halfFrameFilms([item, pair].filter(Boolean).map((i) => filmOf(R, i))) });
 
 // The preview of file k of an export (its pictures must be open: item.img), about `long` px:
 // { px, w, h } RGBA, and the size the real file will have
@@ -462,7 +478,7 @@ export async function previewExport(R, jobs, k, opts, long = 1000) {
   const job = jobs[k], dip = !!job[1] || (opts.layout === 'halfframe' && jobs.length > 1 && opts.format !== 'tiff16' && opts.format !== 'hdr');
   const ig = opts.frame && opts.frame.mode !== 'caption';
   const o = { format: opts.format, sharpen: opts.sharpen, wm: opts.watermark, frame: dip ? null : opts.frame, preview: true,
-    maxLong: ig ? opts.maxLong : long, film: filmOf(R, job[0]), halfFrame: dip ? halfFrameOf(R, job, k + 1, opts.bg) : null };
+    maxLong: ig ? opts.maxLong : long, film: filmOf(R, job[0]), halfFrame: dip ? halfFrameOf(R, job, k + 1, opts.bg, !!opts.frame?.camera) : null };
   const pic = await developOne(R, job[0], o);
   return { ...pic, size: exportSize(R, job, opts, dip) };
 }
@@ -528,7 +544,7 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
     await ensurePreview(item);
     if (pair) await ensurePreview(pair);
     const filmName = filmOf(R, item);
-    const halfFrame = pairs ? halfFrameOf(R, [item, pair], n + 1, bg) : null;
+    const halfFrame = pairs ? halfFrameOf(R, [item, pair], n + 1, bg, !!frame?.camera) : null;
     const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, blur, up, frame, film: filmName || '', tags: tags?.(item), halfFrame, say: (t) => progress(n / jobs.length, t) });
     const name = names[n];
     if (jobs.length === 1 && !share) last?.(blob, name);

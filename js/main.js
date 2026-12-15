@@ -3190,11 +3190,12 @@ function exportUi() {
     const n = exportList.length, k = Math.ceil(n / 2);
     if (!$('#exprog').hidden) { /* exporting: the note shows the progress */ } else $('#exnote').textContent = dip && k === 1 ? '' : 'They are saved together in one .zip file.';
     $('#exlayoutnote').textContent = flat ? 'A half-frame diptych can be saved as JPEG, AVIF or WebP.'
-      : `The ${n} photos in pairs, in order: ${k} diptych${k === 1 ? '' : 's'}${n % 2 ? ', the last photo on its own' : ''}. Each is cut to an upright 3:4 (its own crop, or the middle of it), with FILMLAB, the frame numbers and the film under them. The size is the width of the pair.`;
+      : `The ${n} photos in pairs, in order: ${k} diptych${k === 1 ? '' : 's'}${n % 2 ? ', the last photo on its own' : ''}. Each is cut to an upright 3:4 (its own crop, or the middle of it), with FILMLAB, the frame numbers and the film under them (and each photo’s camera info along the top, with Camera info on). ⇄ on the preview swaps the two photos. The size is the width of the pair.`;
   }
   $('#exigrow').hidden = !ig || dip;
   $('#excaprow').hidden = flat || dip;
-  $('#excamrow').hidden = flat || dip;
+  $('#excamrow').hidden = flat;          // on a diptych: each photo's along the top edge
+  $('#excamlabel').textContent = dip ? 'Camera info above each photo' : 'Camera info under the photo';
   $('#exigbgrow').hidden = flat || !(dip || ig || $('#excap').value === 'on' || $('#excam').value === 'on');
   $('#exqrow').hidden = fmt === 'tiff16';
   if ($('#exprog').hidden) previewSoon();
@@ -3372,12 +3373,30 @@ async function previewNow() {
     c.width = pic.w; c.height = pic.h;
     c.getContext('2d').putImageData(new ImageData(pic.px instanceof Uint8ClampedArray ? pic.px : new Uint8ClampedArray(pic.px.buffer, pic.px.byteOffset, pic.px.length), pic.w, pic.h), 0, 0);
     $('#expvsize').textContent = `${pic.size[0]} × ${pic.size[1]} px`;
+    placeSwap(jobs[expv.k]);
   } catch (err) {
     if (token === expv.token) $('#expvsize').textContent = 'No preview: ' + err.message;
   } finally {
     if (token === expv.token && cur?.img) restoreCur();
   }
 }
+// ⇄ on a diptych's preview (mockup X): the two photos of the pair shown change places (in this export only)
+function placeSwap(job) {
+  const b = $('#expvswap'), c = $('#expvc');
+  b.hidden = !job?.[1];
+  if (b.hidden) return;
+  // centred on the gap between the photos: halfway across, halfway down the photos (DIP sizes in export.js)
+  const U = c.width, hh = U * (1 - 2 * 0.045 - 0.012) / 2 * 4 / 3;
+  b.style.left = `${c.offsetLeft + c.offsetWidth / 2}px`;
+  b.style.top = `${c.offsetTop + c.offsetHeight * (0.045 * U + hh / 2) / c.height}px`;
+}
+$('#expvswap').onclick = () => {
+  const i = 2 * expv.k;
+  if (!exportList[i + 1]) return;
+  exportList = exportList.slice();
+  [exportList[i], exportList[i + 1]] = [exportList[i + 1], exportList[i]];
+  drawPreview();
+};
 $('#expvprev').onclick = () => { expv.k = Math.max(0, expv.k - 1); drawPreview(); };
 $('#expvnext').onclick = () => { expv.k++; drawPreview(); };
 dlg.addEventListener('close', () => { expv.token++; clearTimeout(expv.timer); });

@@ -416,6 +416,12 @@ body:has(#busy:not([hidden])) #toast { bottom: 190px; }
 #expvbox { height: min(240px, 28dvh); display: flex; align-items: center; justify-content: center; }
 #expvc { display: block; max-width: 100%; max-height: 100%; outline: 1px solid var(--line); }
 #expvc[width="0"] { outline: none; }
+#expvbox { position: relative; }
+#expvswap { position: absolute; transform: translate(-50%, -50%); width: 44px; height: 44px; border-radius: 50%; border: 2px solid #e8a03c;
+  background: #000c; color: #e8a03c; font-size: 22px; line-height: 1; display: grid; place-items: center; padding: 0; cursor: pointer; }
+#expvswap[hidden] { display: none; }
+#expvswap:hover { background: #000; }
+#expvswap:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 #expv figcaption { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--dim); min-height: 28px; }
 #expvnav { display: flex; align-items: center; gap: 6px; }
 #expvnav button { font: inherit; font-size: 18px; line-height: 1; min-width: 32px; min-height: 28px; background: var(--btn); color: var(--text); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }

@@ -125,3 +125,41 @@ test('half-frame caption names: one film, none, or each half in order', async ({
   });
   expect(out).toEqual([['Kodak Gold 200'], [], ['No film', 'Kodak Gold 200'], ['Kodak Portra 400', 'Kodak Ektar 100'], ['Ilford HP5 Plus 400'], []]);
 });
+
+test('diptych: each photo’s camera info along the top edge, and ⇄ on the preview swaps the two photos', async ({ page }) => {
+  const errors = await fresh(page);
+  await page.setInputFiles('#open', ['details.jpg', 'sample.jpg'].map((f) => path.join(__dirname, 'fixtures', f)));   // details.jpg has camera info, sample.jpg none
+  await expect(page.locator('#strip .thumb')).toHaveCount(2, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+  for (const t of await page.locator('#strip .thumb input').all()) await t.check();
+  await page.click('#export');
+  await page.selectOption('#exformat', 'jpeg');
+  await page.selectOption('#exsize', '2048');
+  await page.selectOption('#exlayout', 'halfframe');
+  await page.selectOption('#exigbg', 'black');
+  await expect(page.locator('#excamrow')).toBeVisible();
+  await expect(page.locator('#excamlabel')).toHaveText('Camera info above each photo');
+  await page.selectOption('#excam', 'on');
+  // printed ink in the top margin over the left and the right photo
+  const ink = (b64) => page.evaluate(async (b64) => {
+    const b = await createImageBitmap(await (await fetch(b64.startsWith('data:') ? b64 : 'data:image/jpeg;base64,' + b64)).blob());
+    const c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d'); g.drawImage(b, 0, 0);
+    const count = (x0) => { const d = g.getImageData(Math.round(b.width * x0), 0, Math.round(b.width * 0.45), Math.round(b.width * 0.045)).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 100 && d[i] > d[i + 2] + 50) n++; return n; };
+    return [count(0.045), count(0.51)];
+  }, b64);
+  const preview = () => page.evaluate(() => document.querySelector('#expvc').toDataURL());
+  await expect.poll(async () => { const [l, r] = await ink(await preview()); return l > 100 && r === 0; }, { timeout: 30_000 }).toBe(true);
+  await expect(page.locator('#expvswap')).toBeVisible();
+  await page.click('#expvswap');
+  await expect.poll(async () => { const [l, r] = await ink(await preview()); return l === 0 && r > 100; }, { timeout: 30_000 }).toBe(true);
+  // the file comes out swapped too
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), page.click('#exgo')]);
+  const [l, r] = await ink(fs.readFileSync(await dl.path()).toString('base64'));
+  expect(l).toBe(0); expect(r).toBeGreaterThan(200);
+  // one photo per file: no swap
+  await page.click('#export');
+  await page.selectOption('#exlayout', 'single');
+  await expect(page.locator('#expvswap')).toBeHidden();
+  await expect(page.locator('#excamlabel')).toHaveText('Camera info under the photo');
+  expect(errors).toEqual([]);
+});
