@@ -273,6 +273,7 @@ export class Renderer {
   tex(w, h, { internal, format, type, data = null, filter, wrap }) {
     const gl = this.gl;
     const t = gl.createTexture();
+    t.w = w; t.h = h; t.filter = filter;
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     // a big picture goes up in bands: the browser stages each call's pixels in memory shared with the
@@ -414,6 +415,26 @@ export class Renderer {
     this.full = image ? this.tex(image.width, image.height, { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, data: image.half }) : null;
   }
 
+  // Drawn much smaller than the texture (the fitted view, film thumbnails), one texel in two or more is
+  // skipped and fine patterns (fabric, screens) turn into blotches (moiré). Then the picture is sampled
+  // from a mipmap chain (trilinear), made the first time it is needed. At about 1:1 (exports, zoomed in)
+  // and for the small light map, plain linear sampling as before. RGBA16F mipmaps need a float colour
+  // buffer; without one, or for very large textures, it stays as before.
+  shrinkSmooth(tex, on) {
+    const gl = this.gl;
+    if (on && !tex.mips) {
+      if (tex.mips === false || tex.w * tex.h > 16e6 || !gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) { tex.mips = false; on = false; }
+      else {
+        gl.generateMipmap(gl.TEXTURE_2D);
+        tex.mips = gl.getError() === gl.NO_ERROR;
+        on = tex.mips;
+      }
+    }
+    on = on && !!tex.mips;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, on ? gl.LINEAR_MIPMAP_LINEAR : tex.filter ?? gl.LINEAR);
+    return on;
+  }
+
   target(name, w, h) {
     const gl = this.gl;
     let t = this.targets[name];
@@ -543,6 +564,8 @@ export class Renderer {
     const tone = this.target('tone', lw, lh), glow = this.target('glow', lw, lh), mid = this.target('mid', lw, lh);
     this.draw(this.progs.light, L.fb, lw, lh, (loc) => {
       this.common(loc, st, lens);
+      this.shrinkSmooth(this.src, false);
+      gl.uniform1f(loc.uSrcLod, 0);
       gl.uniform2f(loc.uTexel, 1 / lw, 1 / lh);
       gl.uniform1f(loc.uHalThr, film ? film.hal_thr : 0.9);
     });
@@ -571,8 +594,11 @@ export class Renderer {
     const grain = film ? film.grain * (st.grain ?? 1) * Math.min(1, clump / k) : 0;
     const masks = (st.masks || []).slice(0, 6);
     const painted = masks.length ? this.syncBrushes(masks, g.srcHalf) : [];
+    const mainSrc = hires && this.full ? this.full : this.src;
+    const tp = mainSrc === this.full ? k : k / fs;            // texture pixels per output pixel
     const setMain = (loc) => {
-      this.common(loc, st, lens, hires && this.full ? this.full : this.src);
+      this.common(loc, st, lens, mainSrc);
+      gl.uniform1f(loc.uSrcLod, this.shrinkSmooth(mainSrc, tp > 1.25) ? Math.log2(tp) : 0);
       gl.uniform1i(loc.uOutside, view ? outside : 0);
       gl.uniform3fv(loc.uBg, bg);
       gl.uniform1i(loc.uClipWarn, clipWarn ? 1 : 0);

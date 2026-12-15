@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.17.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.17.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.17.1</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.17.1'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 7 min, 69 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 7 min, 70 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -208,6 +208,15 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   (it was 1.6 EV darker); DNGs edited before look brighter by their baseline. Colours and orientation match Apple's
   preview by eye (its local tone map holds bright areas down more). Test fixture `linear-sub-jxl.dng`: the iPhone's
   layout (IFD0 preview with the colour tags, the JPEG XL raw in a SubIFD). The owner's file is not in the repo.
+
+- v1.17.1: **moiré when drawn small** (the owner saw blotchy waves on a lampshade in that ProRAW, on the iPhone). The decode
+  was right (same fabric weave as libjxl and Apple's preview at 100%); the fitted view and the film thumbnails drew the
+  1536 × 2048 preview several times smaller by plain linear sampling, so the weave aliased. Now `shrinkSmooth` in
+  renderer.js samples a mipmap chain (made the first time it's needed; needs a float colour buffer, else as before;
+  not for textures over 16 MP) when the picture is drawn over 1.25× smaller, with the level set from the scale
+  (`uSrcLod`, `textureLod`): the GPU's own guess from neighbours put a bright line on the picture's edge. At about
+  1:1 (exports, zoomed in) and for the light map, level 0 with the texture's own filter: same pixels as before.
+  Test: `tests/moire.spec.js` (1-px stripes: 176 levels of banding before, under 12 now). The owner's export of it was fine.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

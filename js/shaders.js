@@ -18,6 +18,7 @@ const COMMON = `
 precision highp float;
 precision highp int;
 uniform sampler2D uSrc;
+uniform float uSrcLod;   // mipmap level when drawn smaller (0 otherwise): set, not guessed from neighbours, so edges stay clean
 uniform mat3 uGeo;          // output uv -> corrected image coords (half-diagonal = 1, source orientation)
 uniform vec2 uSrcHalf;      // source half-size in the same units
 uniform int uDistModel;     // 0 none, 1 poly3, 2 poly5, 3 ptlens
@@ -94,10 +95,10 @@ vec3 sceneC(vec2 cc) {
   vec2 cd = c * distF(r);
   vec2 g = toSrcUv(cd);
   vec3 col;
-  col.g = texture(uSrc, g).g;
+  col.g = textureLod(uSrc, g, uSrcLod).g;
   float rd = length(cd);
-  col.r = texture(uSrc, toSrcUv(cd * tcaF(0, rd))).r;
-  col.b = texture(uSrc, toSrcUv(cd * tcaF(1, rd))).b;
+  col.r = textureLod(uSrc, toSrcUv(cd * tcaF(0, rd)), uSrcLod).r;
+  col.b = textureLod(uSrc, toSrcUv(cd * tcaF(1, rd)), uSrcLod).b;
   if (any(lessThan(g, vec2(0.0))) || any(greaterThan(g, vec2(1.0)))) col = vec3(0.0);
   // vignetting: Lensfun "pa" model (r: half-diagonal of the calibration sensor), then the manual slider
   float rv = rd * uKv, r2 = rv * rv;
@@ -284,7 +285,7 @@ float maskWeight(int i, vec2 p) {
 // and an unsharp mask on luminance. On a downsized preview the spacing is below one
 // texel, so the effect shows (correctly) only when zoomed in and in the export.
 vec3 srcPx(vec2 g, vec3 gain) {
-  vec3 t = texture(uSrc, g).rgb;
+  vec3 t = textureLod(uSrc, g, uSrcLod).rgb;
   if (uNegOn == 0) return t * gain;
   vec3 we = uWB * uExpo;
   return negInv(t * gain / we) * we;
