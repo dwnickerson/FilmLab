@@ -77,6 +77,45 @@ test('half-frame diptych: photos in pairs, black or white border, caption, an od
   expect(errors).toEqual([]);
 });
 
+test('a watermark on the border is printed in the caption colour: amber on black, dark grey on white', async ({ page }) => {
+  const errors = await fresh(page);
+  await page.setInputFiles('#openfolder', path.join(__dirname, 'fixtures', 'folder'));
+  await expect(page.locator('#strip .thumb')).toHaveCount(3, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+  await page.locator('#strip .thumb').nth(0).locator('input').check();
+  await page.locator('#strip .thumb').nth(1).locator('input').check();
+  await page.click('#export');
+  await page.selectOption('#exformat', 'jpeg');
+  await page.selectOption('#exsize', '2048');
+  await page.selectOption('#exlayout', 'halfframe');
+  await page.fill('#exwm', '© WATERMARK TEST');
+  await page.selectOption('#exwmpos', 'br');
+  await page.selectOption('#exwmop', '0.75');
+  // the bottom-right corner of the border, under the caption line's film name: what colours are in it?
+  const corner = (buf) => page.evaluate(async (b64) => {
+    const b = await createImageBitmap(await (await fetch('data:image/jpeg;base64,' + b64)).blob());
+    const c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d'); g.drawImage(b, 0, 0);
+    const d = g.getImageData(Math.round(b.width * 0.6), Math.round(b.height * 0.93), Math.round(b.width * 0.4), Math.round(b.height * 0.07)).data;
+    let amber = 0, light = 0, dark = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r, gg, bl] = [d[i], d[i + 1], d[i + 2]];
+      if (r > 180 && gg > 120 && gg < 190 && bl < 110) amber++;
+      if (r > 120 && Math.abs(r - gg) < 15 && Math.abs(gg - bl) < 15 && r < 235) light++;
+      if (r < 90 && Math.abs(r - gg) < 12 && Math.abs(gg - bl) < 12) dark++;
+    }
+    return { amber, light, dark };
+  }, buf.toString('base64'));
+  for (const bg of ['black', 'white']) {
+    await page.selectOption('#exigbg', bg);
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), page.click('#exgo')]);
+    const c = await corner(fs.readFileSync(await dl.path()));
+    if (bg === 'black') { expect(c.amber).toBeGreaterThan(300); expect(c.light).toBeLessThan(40); }   // amber, not grey
+    else expect(c.dark).toBeGreaterThan(300);                                                         // dark grey on white
+    await page.click('#export');
+  }
+  expect(errors).toEqual([]);
+});
+
 test('half-frame caption names: one film, none, or each half in order', async ({ page }) => {
   await page.goto('index.html');
   const out = await page.evaluate(async () => {

@@ -122,22 +122,27 @@ function sharpenOut(px, w, h, stride, amount, max) {
 // ---- 16-bit RGB TIFF, uncompressed, little-endian
 // ---- watermark: text drawn with the browser's 2D canvas, blended into the pixels
 // (stride 4 RGBA8 or 3 RGB16). Size is a fraction of the picture's long side.
-function watermark(px, w, h, stride, max, { text, pos = 'br', size = 0.04, opacity = 0.75 }) {
+// on: { bg: 'black' | 'white', x, y, w, h } the photo's place when the picture has a border: a watermark that
+// sits wholly on the border is printed in the caption's colours, amber on black, dark grey on white
+function watermark(px, w, h, stride, max, { text, pos = 'br', size = 0.04, opacity = 0.75 }, on = null) {
   const fs = Math.max(8, Math.round(Math.max(w, h) * size * 0.6));
   const probe = new OffscreenCanvas(1, 1).getContext('2d');
   const font = `600 ${fs}px system-ui, -apple-system, "Segoe UI", sans-serif`;
   probe.font = font;
   const tw = Math.ceil(probe.measureText(text).width), pad = Math.round(fs * 0.6);
   const bw = Math.min(w, tw + pad * 2), bh = Math.min(h, Math.round(fs * 1.6) + pad);
-  const c = new OffscreenCanvas(bw, bh), ctx = c.getContext('2d');
-  ctx.font = font; ctx.textBaseline = 'middle';
-  ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = fs * 0.12;
-  ctx.fillStyle = '#fff';
-  ctx.fillText(text, pad, bh / 2);
-  const m = ctx.getImageData(0, 0, bw, bh).data;
   const margin = Math.round(Math.min(w, h) * 0.03);
   const x0 = pos.endsWith('l') ? margin - pad : pos.endsWith('r') ? w - bw - margin + pad : Math.round((w - bw) / 2);
   const y0 = pos.startsWith('t') ? margin - pad / 2 : pos === 'c' ? Math.round((h - bh) / 2) : h - bh - margin + pad / 2;
+  // the text's own box (without the padding): on the border when it misses the photo
+  const tx0 = x0 + pad, tx1 = x0 + pad + tw, ty0 = y0 + bh / 2 - fs * 0.6, ty1 = y0 + bh / 2 + fs * 0.6;
+  const border = on && (tx1 <= on.x || tx0 >= on.x + on.w || ty1 <= on.y || ty0 >= on.y + on.h);
+  const c = new OffscreenCanvas(bw, bh), ctx = c.getContext('2d');
+  ctx.font = font; ctx.textBaseline = 'middle';
+  if (border) { ctx.fillStyle = on.bg === 'black' ? '#e8a03c' : '#333333'; opacity = 1; }
+  else { ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = fs * 0.12; ctx.fillStyle = '#fff'; }
+  ctx.fillText(text, pad, bh / 2);
+  const m = ctx.getImageData(0, 0, bw, bh).data;
   for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
     const X = Math.round(x0) + x, Y = Math.round(y0) + y;
     if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
@@ -342,7 +347,7 @@ async function developOne(R, item, opts) {
     const L = { FW: W, FH: H, x: m, y: m, w: W - 2 * m, h: hh, u: U * 0.88 };
     const n = halfFrame.n, mid = halfFrame.pair ? [`HALF FRAME · ${n} / ${n}A`, `${n} / ${n}A`] : [`HALF FRAME · ${n}`, `${n}`];
     await drawCaption(px, L, '', halfFrame.bg === 'black', { caption: true, mid, films: halfFrame.films });
-    if (wm) watermark(px, W, H, 4, 255, wm);
+    if (wm) watermark(px, W, H, 4, 255, wm, { bg: halfFrame.bg, x: m, y: m, w: W - 2 * m, h: hh });
     return preview ? { px, w: W, h: H } : encode8(px, W, H);
   }
   const limit = R.maxTex;
@@ -402,7 +407,7 @@ async function developOne(R, item, opts) {
     const cam = frame.camera ? cameraLine(await meta()) : null;
     const caption = frame.caption !== false && (frame.caption || frame.mode === 'caption');
     if (caption || cam) await drawCaption(px, L, film, frame.bg === 'black', { caption, cam });
-    if (wm) watermark(px, w, h, 4, 255, wm);
+    if (wm) watermark(px, w, h, 4, 255, wm, { bg: frame.bg === 'black' ? 'black' : 'white', x: L.x, y: L.y, w: L.w, h: L.h });
     return preview ? { px, w, h } : encode8(px, w, h);
   }
   if (format === 'tiff16' && !preview) {

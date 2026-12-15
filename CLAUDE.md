@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.19.8</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.19.8'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.19.9</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.19.9'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 11 min, 97 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 11 min, 98 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -315,6 +315,13 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 - v1.19.8: **hold for Before on the iPhone** worked for about a second, then Safari's long-press text selection took over the
   photo area. `#viewer` now has `-webkit-touch-callout: none; user-select: none` (as `.film` tiles already had), and a
   `contextmenu` on the canvas is prevented. Test: the hold test in `tests/ux.spec.js` checks both (iOS itself can't be run here).
+- v1.19.9: **watermark in the caption colours on a border** (the owner: on a black diptych border it came out grey, "should be amber").
+  `watermark(…, on)` gets the photo's place and the border colour; when the text's box misses the photo it is drawn solid in
+  `#e8a03c` (black) or `#333333` (white), no shadow, opacity ignored; over the photo it stays white with a shadow. Diptych and
+  framed exports (caption / camera / Instagram). Test: `tests/v110.spec.js` (fails on the old code).
+- The owner picked **C and X** (being built for v1.19.10) of the mockup sheet: **camera info on a diptych** (A: a line under each photo,
+  B: one shared line, C: along the top edge) and **swap the two photos** in the Export dialog (X: ⇄ on the preview, Y: a button
+  under it).
 
 ## Ideas to work on next (none started; mock up and ask first)
 
