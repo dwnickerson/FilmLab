@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.16.1</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.16.1'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.17.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.17.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 7 min, 68 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 7 min, 69 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -196,8 +196,18 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   the same file uncompressed through LibRaw agree to rounding (worst 0.0005). `meta.wb` for kelvin. Not done: Bayer
   (CFA) JPEG XL DNGs (still the browser / embedded preview fallback), highlight recovery for these, previews decode
   the whole file. Test: `tests/dngjxl.spec.js` (fixtures `linear.dng` / `linear-jxl.dng` made with tifffile).
-  Not tried with a real iPhone ProRAW JPEG XL file yet. Running downloaded scripts in node with eval was refused by the
-  session's safety check; vendor and load files instead.
+  Running downloaded scripts in node with eval was refused by the session's safety check; vendor and load files instead.
+- v1.17.0, **checked with the owner's real iPhone 16 Pro Max ProRAW** (12 MP, saved as JPEG XL although Settings said
+  JPEG Lossless; 10-bit tiles of 1008 px, a 1024-entry LinearizationTable, AsShotNeutral 1,1,1, BaselineExposure +1.59,
+  ProfileGainTableMap; LibRaw/rawpy refuse it). Found and fixed: (1) the colour tags are in IFD0 (the raw picture is in
+  a SubIFD), so v1.16.0 fell back to the preview: now `{ ...ifd0, ...raw }`; (2) 11 s a decode, 85% of it jxl-oxide
+  writing PNGs (its browser build has no other output; jSquash's libjxl decoder is 8-bit only): now up to 4 workers
+  (`DNG_WORKERS`, cores − 1) share the tiles, 4.3 s here with 3; the main thread puts the tiles together upright
+  (`placeOf`); (3) **BaselineExposure is now applied for every DNG** (`baseline` in `decodeRaw`, added to `baseEV`;
+  LibRaw ignores it, Lightroom applies it): this ProRAW's middle tones then match Apple's own preview within 0.03 EV
+  (it was 1.6 EV darker); DNGs edited before look brighter by their baseline. Colours and orientation match Apple's
+  preview by eye (its local tone map holds bright areas down more). Test fixture `linear-sub-jxl.dng`: the iPhone's
+  layout (IFD0 preview with the colour tags, the JPEG XL raw in a SubIFD). The owner's file is not in the repo.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

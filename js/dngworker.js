@@ -2,7 +2,7 @@
 // demosaiced pictures), which LibRaw can't read. Each tile is decoded by jxl-oxide (MIT/Apache-2.0,
 // vendor/jxl-oxide); jxl-oxide gives a PNG, read here with fflate's inflate (vendor/fflate). The values are
 // then developed the way LibRaw develops a linear DNG (dcraw's scale_colors and convert_to_rgb), so the
-// result matches what the same file uncompressed gives through LibRaw: 16-bit linear sRGB, upright.
+// result matches what the same file uncompressed gives through LibRaw: 16-bit linear sRGB. decode.js turns it upright.
 import init, { JxlImage } from '../vendor/jxl-oxide/jxl_oxide_wasm.js';
 import { unzlibSync } from '../vendor/fflate/fflate.js';
 
@@ -54,42 +54,36 @@ function jxlTile(bytes) {
   } finally { im.free(); }
 }
 
-// where a pixel goes for each EXIF orientation, and the upright size
-const place = (o, W, H) => ({
-  1: [W, H, (x, y) => y * W + x], 2: [W, H, (x, y) => y * W + (W - 1 - x)], 3: [W, H, (x, y) => (H - 1 - y) * W + (W - 1 - x)],
-  4: [W, H, (x, y) => (H - 1 - y) * W + x], 5: [H, W, (x, y) => x * H + y], 6: [H, W, (x, y) => x * H + (H - 1 - y)],
-  7: [H, W, (x, y) => (W - 1 - x) * H + (H - 1 - y)], 8: [H, W, (x, y) => (W - 1 - x) * H + y],
-}[o] || [W, H, (x, y) => y * W + x]);
-
-// job: { buf, W, H, tiles: [{ x, y, off, len }], spp, black[3], scale[3], lin (table or null), rgbCam (9), orient }
-function develop({ buf, W, H, tiles, spp, black, scale, lin, rgbCam: M, orient }) {
-  const [ow, oh, at] = place(orient, W, H), out = new Uint16Array(ow * oh * 3), cam = [0, 0, 0];
-  const clip = (v) => (v < 0 ? 0 : v > 65535 ? 65535 : v);
+// job: { tiles: [{ x, y, bytes }], W, H, spp, black[3], scale[3], lin (table or null), rgbCam (9) } →
+// each tile developed: { x, y, w, h, data (16-bit RGB) }. Several of these workers share a file's tiles.
+function develop({ tiles, W, H, spp, black, scale, lin, rgbCam: M }) {
+  const clip = (v) => (v < 0 ? 0 : v > 65535 ? 65535 : v), cam = [0, 0, 0], out = [];
   for (const t of tiles) {
-    const px = jxlTile(new Uint8Array(buf, t.off, t.len));
+    const px = jxlTile(t.bytes);
     if (px.ch < spp) throw new Error('a JPEG XL tile has too few channels');
-    for (let y = 0; y < px.h && t.y + y < H; y++) {
-      for (let x = 0; x < px.w && t.x + x < W; x++) {
-        const s = (y * px.w + x) * px.ch;
+    const w = Math.min(px.w, W - t.x), h = Math.min(px.h, H - t.y), data = new Uint16Array(w * h * 3);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const s = (y * px.w + x) * px.ch, d = (y * w + x) * 3;
         for (let c = 0; c < 3; c++) {
           const r = px.data[s + (spp === 1 ? 0 : c)];
           cam[c] = clip(((lin ? lin[Math.min(r, lin.length - 1)] : r) - black[c]) * scale[c]);
         }
-        const d = at(t.x + x, t.y + y) * 3;
-        out[d] = clip(Math.round(M[0] * cam[0] + M[1] * cam[1] + M[2] * cam[2]));
-        out[d + 1] = clip(Math.round(M[3] * cam[0] + M[4] * cam[1] + M[5] * cam[2]));
-        out[d + 2] = clip(Math.round(M[6] * cam[0] + M[7] * cam[1] + M[8] * cam[2]));
+        data[d] = clip(Math.round(M[0] * cam[0] + M[1] * cam[1] + M[2] * cam[2]));
+        data[d + 1] = clip(Math.round(M[3] * cam[0] + M[4] * cam[1] + M[5] * cam[2]));
+        data[d + 2] = clip(Math.round(M[6] * cam[0] + M[7] * cam[1] + M[8] * cam[2]));
       }
     }
+    out.push({ x: t.x, y: t.y, w, h, data });
   }
-  return { data: out, width: ow, height: oh };
+  return out;
 }
 
 onmessage = async ({ data: job }) => {
   try {
     await ready;
-    const r = develop(job);
-    postMessage(r, [r.data.buffer]);
+    const tiles = develop(job);
+    postMessage({ tiles }, tiles.map((t) => t.data.buffer));
   } catch (e) {
     postMessage({ error: e.message || String(e) });
   }

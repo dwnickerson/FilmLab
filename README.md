@@ -27,6 +27,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Crop** by dragging the frame's edges and corners, freely or at a ratio (3:2, 4:3, 1:1, 4:5, 16:9…, tap again to turn it); rotate, flip, straighten. The whole picture shows dimmed around the frame.
 - **Zoom:** Fit / 100% buttons, double-click, mouse wheel or pinch; drag to pan. At 100% the full-resolution picture is used.
 - **Detail:** luminance and color noise reduction, and sharpening. Auto sets them from the ISO for RAWs. Best judged at 100%.
+- **DNG baseline exposure:** a DNG's BaselineExposure (how much brighter its maker means it to be: about +1.6 EV for iPhone ProRAW) is applied, as Lightroom does, so a ProRAW opens about as bright as the iPhone shows it.
 - **Highlight recovery** (Light tab): rebuilds clipped highlights from the channels that are not clipped (LibRaw's highlight mode 5). Auto turns it on when a photo has clipped areas.
 - **Masks** (Local tab): up to 6 brush, sky, subject, object, linear gradient and radial gradient masks, each with its own exposure, contrast, temperature and saturation. Drag the handles on the photo; **Paint** / **Erase** adds to or takes away from any filter. **Sky** and **Subject** (people, animals) are found by a small AI model (SegFormer-B0) that runs on the device; it downloads once.
 - **Clarity** and **Dehaze** (Light tab).
@@ -183,7 +184,7 @@ python3 tools/build_lensfun.py lensfun
 
 ## Known limits
 
-- **JPEG XL compressed DNGs** (the newest DNG format, used by recent phones and some new cameras) can't be decoded by LibRaw 0.22 yet. The demosaiced kind (linear DNG: iPhone ProRAW saved as JPEG XL, Lightroom's JPEG XL DNGs) is decoded by jxl-oxide and developed the way LibRaw develops the same file uncompressed. The undeveloped (Bayer) kind still opens with the browser's own RAW support (Safari on Mac and iPhone can read them) or, failing that, the full-size JPEG preview the camera embeds in the file, and Filmlab tells you which it used.
+- **JPEG XL compressed DNGs** (the newest DNG format, used by recent phones and some new cameras) can't be decoded by LibRaw 0.22 yet. The demosaiced kind (linear DNG: iPhone ProRAW saved as JPEG XL, Lightroom's JPEG XL DNGs) is decoded by jxl-oxide, several tiles at once, and developed the way LibRaw develops the same file uncompressed (checked with a real iPhone 16 Pro Max ProRAW). The undeveloped (Bayer) kind still opens with the browser's own RAW support (Safari on Mac and iPhone can read them) or, failing that, the full-size JPEG preview the camera embeds in the file, and Filmlab tells you which it used.
 
 - **AI denoise without WebGPU** runs on the processor: about 10–20 s per 768 px tile, so a minute or two for the preview and 10+ minutes for a full-size 24 MP export. Firefox has WebGPU only in recent versions; Chrome and Edge have it.
 - **AI upscale** works on the whole picture, even when the export is cropped, so a heavy crop of a big photo may hit the 36 MP limit before it is upscaled; on the processor it takes about a minute per megapixel of the original.

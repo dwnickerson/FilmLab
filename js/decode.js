@@ -132,11 +132,14 @@ export async function decodeRaw(file, { full = false, maxLong = 2048, recover = 
   let why;
   // a linear DNG with JPEG XL tiles (iPhone ProRAW saved as JPEG XL): developed here, LibRaw can't read it
   const pre = (() => { try { return inspectTiff(buf); } catch { return null; } })();
+  // DNG BaselineExposure: how far the camera maker says the picture should be brightened for its default
+  // look (Lightroom applies it; LibRaw doesn't). iPhone ProRAW: about +1.6 EV.
+  const baseline = pre?.dng ? +(pre.raw?.[50730] ?? pre.ifd0?.[50730]) || 0 : 0;
   if (pre?.compression === 52546 && pre.raw?.[262] === 34892) {
     try {
       const img = await decodeLinearJxl(buf, pre, { maxLong });
       img.recover = false;
-      img.baseEV = BASE_EV - bias;
+      img.baseEV = BASE_EV - bias + baseline;
       return img;
     } catch (e) {
       why = e.message;
@@ -147,7 +150,7 @@ export async function decodeRaw(file, { full = false, maxLong = 2048, recover = 
     // the file's bytes are handed to LibRaw's worker, not copied; read again if it fails
     const img = await libraw(file, new Uint8Array(buf), { full, maxLong, recover });
     img.recover = recover;
-    img.baseEV = BASE_EV - bias;
+    img.baseEV = BASE_EV - bias + baseline;
     if (sim) img.meta.sim = sim;          // the film simulation set in the camera (Fujifilm): its look is marked
     return img;
   } catch (e) {
@@ -314,15 +317,24 @@ function linearDngColour(t) {
   const mul = asn.map((v) => 1 / v);
   return { camXyz, rgbCam, mul };
 }
-let dngW = null;
-function linearJxlPixels(job, transfer) {
-  return using('dngjxl', () => { dngW?.terminate(); dngW = null; }, () => new Promise((ok, fail) => {
-    const w = dngW ??= new Worker(new URL('./dngworker.js', import.meta.url), { type: 'module' });
-    w.onmessage = ({ data }) => (data.error ? fail(new Error(data.error)) : ok(data));
-    w.onerror = (e) => { dngW = null; w.terminate(); fail(new Error(e.message || 'the JPEG XL decoder could not start')); };
-    w.postMessage(job, transfer);
-  }));
+// Several workers share a file's tiles (each tile is its own JPEG XL picture): about 4x faster on a phone.
+// Kept while photos are being opened, let go after a minute unused.
+let dngWs = [];
+const DNG_WORKERS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+function linearJxlTiles(jobs) {
+  return using('dngjxl', () => { for (const w of dngWs) w.terminate(); dngWs = []; }, () => Promise.all(jobs.map((job, k) => new Promise((ok, fail) => {
+    const w = dngWs[k] ??= new Worker(new URL('./dngworker.js', import.meta.url), { type: 'module' });
+    w.onmessage = ({ data }) => (data.error ? fail(new Error(data.error)) : ok(data.tiles));
+    w.onerror = (e) => { dngWs[k] = undefined; w.terminate(); fail(new Error(e.message || 'the JPEG XL decoder could not start')); };
+    w.postMessage(job, job.tiles.map((t) => t.bytes.buffer));
+  }))).then((parts) => parts.flat()));
 }
+// where a pixel goes for each EXIF orientation, and the upright size
+const placeOf = (o, W, H) => ({
+  1: [W, H, (x, y) => y * W + x], 2: [W, H, (x, y) => y * W + (W - 1 - x)], 3: [W, H, (x, y) => (H - 1 - y) * W + (W - 1 - x)],
+  4: [W, H, (x, y) => (H - 1 - y) * W + x], 5: [H, W, (x, y) => x * H + y], 6: [H, W, (x, y) => x * H + (H - 1 - y)],
+  7: [H, W, (x, y) => (W - 1 - x) * H + (H - 1 - y)], 8: [H, W, (x, y) => (W - 1 - x) * H + y],
+}[o] || [W, H, (x, y) => y * W + x]);
 async function decodeLinearJxl(buf, info, { maxLong }) {
   const t = info.raw, W = t[256], H = t[257], spp = t[277] || 1;
   if (!W || !H || (spp !== 3 && spp !== 1)) throw new Error('an unusual linear DNG');
@@ -339,13 +351,24 @@ async function decodeLinearJxl(buf, info, { maxLong }) {
   const per = (x, d) => { const a = list(x); return [0, 1, 2].map((c) => a[Math.min(c, a.length - 1)] ?? d); };
   const black = per(t[50714], 0), white = per(t[50717], 65535);
   const lin = Array.isArray(t[50712]) ? Uint16Array.from(t[50712]) : null;
-  const { camXyz, rgbCam, mul } = linearDngColour(t);
+  // colour tags (matrices, AsShotNeutral…) live in IFD0 by the DNG spec; the raw image's own come first
+  const { camXyz, rgbCam, mul } = linearDngColour({ ...info.ifd0, ...t });
   const dmin = Math.min(...mul);
   // LibRaw-Wasm takes the black level off but scales by the white level itself (checked against it with the
   // same DNG uncompressed: a uniform WhiteLevel / (WhiteLevel - BlackLevel) apart otherwise), so the same here
   const scale = mul.map((m, c) => (m / dmin) * 65535 / Math.max(1, white[c]));
   const orient = info.ifd0?.[274] || t[274] || 1;
-  const r = await linearJxlPixels({ buf, W, H, tiles, spp, black, scale, lin, rgbCam: rgbCam.flat(), orient }, [buf]);
+  const n = Math.min(DNG_WORKERS, tiles.length), common = { W, H, spp, black, scale, lin, rgbCam: rgbCam.flat() };
+  const jobs = Array.from({ length: n }, (_, k) => ({ ...common, tiles: tiles.filter((_, i) => i % n === k).map((x) => ({ x: x.x, y: x.y, bytes: new Uint8Array(buf.slice(x.off, x.off + x.len)) })) }));
+  const done = await linearJxlTiles(jobs);
+  const [ow, oh, at] = placeOf(orient, W, H), data = new Uint16Array(ow * oh * 3);
+  for (const t of done) {
+    for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) {
+      const s = (y * t.w + x) * 3, d = at(t.x + x, t.y + y) * 3;
+      data[d] = t.data[s]; data[d + 1] = t.data[s + 1]; data[d + 2] = t.data[s + 2];
+    }
+  }
+  const r = { data, width: ow, height: oh };
   const packed = pack(r.data, r.width, r.height, 3, maxLong, half16());
   const e = info.tags || {};
   const meta = {
