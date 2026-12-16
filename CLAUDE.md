@@ -359,6 +359,15 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   built by GitHub Actions, a release step in the publish routine. Ask first what it's for and who it's for.
 - Export presets (save a set of export options under a name) and sharing a look as a link (the edit's settings in
   the URL): **on hold**, the owner said no for now (December 2026). Don't propose them unless the owner brings them up.
+- **New film stocks: check spektrafilm** (https://github.com/andreavolpato/spektrafilm, Andrea Volpato). It is a
+  spectral film → print → scan simulation from datasheets, and it's where new stocks will show up: the author is running
+  votes on which datasheets to digitise next. Checked December 2026: still 0.3.4 (last commit 7 June 2026), the version
+  `tools/build_extra_films.py` used, and all 28 of its profiles are already in Filmlab, either directly (`spk-*`, source
+  `spektrafilm`) or through M-Film (`mfilm-spektrafilm`). When it gets new profiles, add them to the lists in
+  `build_extra_films.py` (MORE / VISION3 / PAIRINGS) and rebuild (Python 3.13; `pip install -e <checkout>`).
+  Licences: the code is GPLv3, so use it only to bake the tables and never copy it into the app. The profiles and
+  LUTs made from them are CC BY-SA 4.0: keep the README credit and add to `data/licenses/EXTRA_FILMS.txt`.
+  Its grain, halation and coupler diffusion are spatial effects that a LUT can't carry; Filmlab applies its own.
 - From AUDIT.md, left for later: smaller start-up work on phones; films.png as lossless WebP; full-size export
   of 45–60 MP RAWs on older phones may run out of memory.
 - **Wide-colour (Display P3) export: decided against** by the owner (December 2026). The pipeline is sRGB from decode
