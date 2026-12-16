@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.19.12</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.19.12'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.20.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.20.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 11 min, 101 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 12 min, 104 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -336,6 +336,26 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   e.g. after a reload: library order) for both Export buttons, so a diptych pairs the 1st and 2nd ticked, the 3rd and 4th…
   Contact sheets keep library order. Test: `tests/v110.spec.js`. Not picked (yet), from the same list: Same as last photo, Compare
   with a snapshot, crop size readout, Undo after Remove, peek a thumbnail, Export again, warn before closing during an export.
+
+## v1.20.0: camera details typed in (film cameras, scans)
+
+- The owner asked for a custom camera block for film cameras (camera, f/, ISO / film speed, film), then for the EXIF
+  to be editable per photo and kept. Picked mockup **P + R** (of P: boxes in the details under the photo, Q: an Edit
+  form, R: Roll details for ticked photos), border **X** (a typed film takes the look name's place; without the caption
+  it goes after the ISO), and yes to both: typed details go into the exported file's EXIF and onto diptychs.
+- `#pinfo` (class `ed`): File and Size as before, then 8 boxes `#shot-<k>` for camera, lens, focal, aperture, shutter,
+  iso, film, time; placeholder = the file's value (grey, "not in the file" / "—"), typed = amber (`.typed`). Values tidied
+  (`tidyShot`: "8" → "f/8", "50" → "50 mm"). `#shotapply` "Apply camera, lens and film to N ticked" (typed fields only),
+  `#shotclear` "Use the file's". Inputs are 16 px so iOS doesn't zoom on focus (a little bigger than the mockup's text).
+- Stored per **file**: `shot|<file key>` in store.js (`loadShot`/`saveShot`, in backups, gone with forgetPhoto); a virtual
+  copy shares its original's (`shotKey`). `item.shot` loaded with the rating in `openFiles`. Not in History.
+- Suggestions: `suggestFor` lists earlier values ("Your cameras/lenses/films", localStorage `shotlists`, 20 each).
+- **Roll details…** (`#rollsel`, amber edge, shown when photos are ticked) → `#rolldlg`: camera, lens, film, ISO, "Shot in";
+  a box shows the shared value or "mixed"; only changed boxes are saved (`setShot`). Enter = Save (Cancel is type=button).
+- Export: exif.js `withShot(fields, shot)` (camera → Model, Make dropped), `shotShutter`, `shotTime` ("Oct 2026" → the 1st,
+  "12 Oct 2026 14:30", "2026-10-12"); export.js `printedFilm` for the caption and diptych films; `meta()` and the diptych
+  top line use `withShot`. ImageDescription = the caption, else the typed film; XMP `filmlab:FilmStock`.
+  File names' `{film}` stay the look. Test: `tests/shot.spec.js`; `tests/details.spec.js` reads the boxes.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

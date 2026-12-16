@@ -484,3 +484,27 @@ body.grid .thumb .done { bottom: 24px; right: 5px; width: 20px; height: 20px; li
 #cmplabels > span { position: absolute; background: #000b; color: #fff; border-radius: 6px; padding: 3px 9px; font-size: 13px; white-space: nowrap; pointer-events: auto; max-width: 48%; overflow: hidden; text-overflow: ellipsis; }
 #cmplabels:not([hidden]) ~ #splitline { display: none; }
 #cmpuse { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: #e8a03c; cursor: pointer; }
+
+/* v1.20.0: camera details typed in (the details under the photo, Roll details) */
+#pinfo.ed div { position: relative; align-items: center; }
+#pinfo.ed dd { flex: 1; min-width: 0; }
+#pinfo.ed dt label { color: inherit; }
+#pinfo.ed dd input { font: inherit; font-size: 16px; text-align: right; background: transparent; border: 0; border-bottom: 1px dashed var(--line); color: var(--text); width: 100%; padding: 2px 0; border-radius: 0; }
+#pinfo.ed dd input::placeholder { color: var(--dim); opacity: .8; }
+#pinfo.ed dd input:focus { outline: none; border-bottom-color: var(--accent); }
+#pinfo.ed dd input.typed, .rollgrid input.typed { color: #e8a03c; }
+#pinfo.ed .acts { display: flex; gap: 8px; justify-content: flex-start; flex-wrap: wrap; border: 0; padding-top: 10px; }
+#pinfo .shotnote { margin: 4px 0 0; }
+.sug { position: absolute; right: 0; top: 100%; z-index: 20; background: var(--btn); border: 1px solid var(--line); border-radius: 8px; min-width: 200px; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); font-size: 14px; color: var(--text); text-align: left; }
+#pinfo .sug { display: block; padding: 0; }
+.sug small { display: block; color: var(--dim); padding: 6px 12px 2px; }
+#pinfo .sug div, .sug div { display: block; padding: 8px 12px; border: 0; cursor: pointer; }
+.sug div:hover { background: rgba(232, 160, 60, .18); }
+.rollgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rollgrid label { position: relative; }
+.rollgrid label.w { grid-column: 1 / -1; }
+.rollgrid .sug { left: 0; right: auto; }
+.rollgrid input { font: inherit; font-size: 16px; width: 100%; box-sizing: border-box; padding: 6px; background: var(--btn); color: var(--text); border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+.rollgrid input::placeholder { color: var(--dim); }
+#rollsel { border-color: #e8a03c; color: #e8a03c; }
+#rolldlg .row { display: flex; gap: 8px; }

@@ -30,7 +30,7 @@ export const saveEdit = (key, settings) => tx('readwrite', (s) => s.put(settings
 export const forgetAll = () => tx('readwrite', (s) => s.clear());
 // one photo's edit, rating, keywords and snapshots, and its cached history and depth map
 export async function forgetPhoto(key) {
-  await tx('readwrite', (s) => { for (const k of [key, 'rating|' + key, 'tags|' + key, 'snaps|' + key]) s.delete(k); });
+  await tx('readwrite', (s) => { for (const k of [key, 'rating|' + key, 'tags|' + key, 'snaps|' + key, 'shot|' + key]) s.delete(k); });
   await tx('readwrite', (s) => { for (const k of ['hist|' + key, 'depth|' + key]) s.delete(k); }, CACHE);
 }
 
@@ -50,6 +50,11 @@ export const saveExportDir = (h) => tx('readwrite', (s) => s.put(h, 'exportdir')
 // ratings and reject flags: { rating 0-5, rejected }, next to the edits
 export const loadRating = async (key) => (await tx('readonly', (s) => s.get('rating|' + key))) || { rating: 0, rejected: false };
 export const saveRating = (key, r) => tx('readwrite', (s) => s.put(r, 'rating|' + key));
+
+// camera details typed in by hand (a film camera, a scan): { camera, lens, focal, aperture, shutter, iso,
+// film, time }, per file (a virtual copy shares its original's); null: none, the file's own are used
+export const loadShot = async (key) => (await tx('readonly', (s) => s.get('shot|' + key))) || null;
+export const saveShot = (key, v) => tx('readwrite', (s) => (v ? s.put(v, 'shot|' + key) : s.delete('shot|' + key)));
 
 // keywords and caption: { keywords: [..], caption } (null: none of our own yet, the file's are shown)
 export const loadTags = (key) => tx('readonly', (s) => s.get('tags|' + key));

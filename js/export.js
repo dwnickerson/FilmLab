@@ -7,7 +7,7 @@ const UP_MAX = 36e6;          // AI upscale: at most this many pixels out
 import { outputSize } from './geometry.js';
 import { edgeName } from './contact.js';
 import { halfToFloat, toHalf } from './half.js';
-import { exifFields, exifSegment, exifTiff, xmpSegment, xmpPacket, withExif, tiffFile, webpWithMeta, avifWithMeta } from './exif.js';
+import { exifFields, withShot, exifSegment, exifTiff, xmpSegment, xmpPacket, withExif, tiffFile, webpWithMeta, avifWithMeta } from './exif.js';
 import { Zip, ZipPassThrough } from '../vendor/fflate/fflate.js';
 
 // the browser's own encoder: JPEG everywhere, WebP in Chrome, Edge and Firefox (null where it can't)
@@ -369,7 +369,7 @@ async function developOne(R, item, opts) {
       // camera info (mockup C): each photo's camera and exposure along the top edge, above it, like the
       // printing on a film's edge; dimmer than the caption, one size for both, small enough to fit over its photo
       const lines = await Promise.all(halves.map(async (h) => {
-        const cl = cameraLine(await exifFields(h.file, h.img).catch(() => ({})));
+        const cl = cameraLine(withShot(await exifFields(h.file, h.img).catch(() => ({})), h.shot));
         return cl ? [cl.camera, cl.settings].filter(Boolean).join(' · ') : '';
       }));
       const font = (n) => `500 ${n}px "IBM Plex Mono", ui-monospace, monospace`;
@@ -442,8 +442,11 @@ async function developOne(R, item, opts) {
     for (let i = 0; i < px.length; i += 4) { px[i] = px[i + 1] = px[i + 2] = bg; px[i + 3] = 255; }
     for (let y = 0; y < L.h; y++) px.set(pic.subarray(y * L.w * 4, (y + 1) * L.w * 4), ((L.y + y) * L.FW + L.x) * 4);
     [w, h] = [L.FW, L.FH];
-    const cam = frame.camera ? cameraLine(await meta()) : null;
+    let cam = frame.camera ? cameraLine(await meta()) : null;
     const caption = frame.caption !== false && (frame.caption || frame.mode === 'caption');
+    // a film typed in (a film camera): in the film's place with the caption on, else after the ISO
+    const stock = String(item.shot?.film || '').trim().toUpperCase();
+    if (frame.camera && !caption && stock) cam = { camera: cam?.camera || '', settings: [cam?.settings, stock].filter(Boolean).join(' · ') };
     if (caption || cam) await drawCaption(px, L, film, frame.bg === 'black', { caption, cam });
     if (wm) watermark(px, w, h, 4, 255, wm, { bg: frame.bg === 'black' ? 'black' : 'white', x: L.x, y: L.y, w: L.w, h: L.h });
     return preview ? { px, w, h } : encode8(px, w, h);
@@ -461,8 +464,9 @@ async function developOne(R, item, opts) {
   if (preview) return { px, w, h };
   return encode8(px, w, h);
   async function meta() {
-    try { return { ...(await exifFields(item.file, item.img)), caption: tags?.caption, comment: tags?.comment }; }
-    catch { return { caption: tags?.caption, comment: tags?.comment }; }
+    let f = {};
+    try { f = await exifFields(item.file, item.img); } catch { /* none */ }
+    return { ...withShot(f, item.shot), caption: tags?.caption, comment: tags?.comment };
   }
   async function encode8(px, w, h) {
   // the camera details, the film and the edits go into every format: EXIF and XMP
@@ -492,7 +496,9 @@ export function exportJobs(list, { layout = 'single', format = 'jpeg' } = {}) {
   return pairs ? Array.from({ length: Math.ceil(list.length / 2) }, (_, k) => [list[2 * k], list[2 * k + 1] || null]) : list.map((i) => [i, null]);
 }
 const filmOf = (R, i) => (i.settings.film ? R.filmByKey?.[i.settings.film]?.name || '' : '');
-const halfFrameOf = (R, [item, pair], n, bg, camera = false) => ({ pair, bg, n, camera, films: halfFrameFilms([item, pair].filter(Boolean).map((i) => filmOf(R, i))) });
+// the film printed on a border: the one typed in for a film camera, else the look's
+const printedFilm = (R, i) => String(i.shot?.film || '').trim() || filmOf(R, i);
+const halfFrameOf = (R, [item, pair], n, bg, camera = false) => ({ pair, bg, n, camera, films: halfFrameFilms([item, pair].filter(Boolean).map((i) => printedFilm(R, i))) });
 
 // The preview of file k of an export (its pictures must be open: item.img), about `long` px:
 // { px, w, h } RGBA, and the size the real file will have
@@ -500,7 +506,7 @@ export async function previewExport(R, jobs, k, opts, long = 1000) {
   const job = jobs[k], dip = !!job[1] || (opts.layout === 'halfframe' && jobs.length > 1 && opts.format !== 'tiff16' && opts.format !== 'hdr');
   const ig = opts.frame && opts.frame.mode !== 'caption';
   const o = { format: opts.format, sharpen: opts.sharpen, wm: opts.watermark, frame: dip ? null : opts.frame, preview: true,
-    maxLong: ig ? opts.maxLong : long, film: filmOf(R, job[0]), halfFrame: dip ? halfFrameOf(R, job, k + 1, opts.bg, !!opts.frame?.camera) : null };
+    maxLong: ig ? opts.maxLong : long, film: printedFilm(R, job[0]), halfFrame: dip ? halfFrameOf(R, job, k + 1, opts.bg, !!opts.frame?.camera) : null };
   const pic = await developOne(R, job[0], o);
   return { ...pic, size: exportSize(R, job, opts, dip) };
 }
@@ -565,7 +571,7 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
     progress(n / jobs.length, jobs.length > 1 ? `Developing ${n + 1} of ${jobs.length}: ${what}` : `Developing ${what} at full quality…`);
     await ensurePreview(item);
     if (pair) await ensurePreview(pair);
-    const filmName = filmOf(R, item);
+    const filmName = printedFilm(R, item);
     const halfFrame = pairs ? halfFrameOf(R, [item, pair], n + 1, bg, !!frame?.camera) : null;
     const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, blur, up, frame, film: filmName || '', tags: tags?.(item), halfFrame, say: (t) => progress(n / jobs.length, t) });
     const name = names[n];

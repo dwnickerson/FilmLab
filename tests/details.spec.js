@@ -11,7 +11,7 @@ test('photo details: one line, the rest when tapped, the place shown here but no
   await expect(page.locator('#pinfo')).toBeHidden();
   await page.click('#pinfohead');
   await expect(page.locator('#pinfohead')).toHaveAttribute('aria-expanded', 'true');
-  const rows = await page.$$eval('#pinfo > div', (ds) => ds.map((d) => [d.querySelector('dt').textContent, d.querySelector('dd').textContent]));
+  const rows = await page.$$eval('#pinfo > div', (ds) => ds.filter((d) => d.querySelector('dt')).map((d) => { const i = d.querySelector('dd input'); return [d.querySelector('dt').textContent, i ? i.value || i.placeholder : d.querySelector('dd').textContent]; }));
   const get = (k) => rows.find((r) => r[0] === k)?.[1];
   expect(get('File')).toMatch(/^details\.jpg · JPEG · \d+ KB$/);
   expect(get('Size')).toBe('900 × 600 · 0.5 MP');
@@ -44,7 +44,8 @@ test('a photo without camera details shows its file name', async ({ page }) => {
   await openPhoto(page);
   await expect(page.locator('#pinfoline')).toHaveText('sample.jpg');
   await page.click('#pinfohead');
-  await expect(page.locator('#pinfo > div')).toHaveCount(2);         // File and Size only
+  await expect(page.locator('#pinfo > div:has(dt)')).toHaveCount(10);   // File, Size and the eight boxes to type in
+  await expect(page.locator('#shot-camera')).toHaveAttribute('placeholder', 'not in the file');
   await expect(page.locator('#pinfo a')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

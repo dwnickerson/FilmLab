@@ -34,6 +34,51 @@ export async function exifFields(file, img) {
   };
 }
 
+// Camera details typed in by hand (a film camera, a scan), kept per photo (store.js 'shot|'):
+// { camera, lens, focal, aperture, shutter, iso, film, time } as typed. A field typed is used
+// instead of the file's own; an empty one leaves the file's.
+const shotNum = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.').replace(/^\s*f\s*\/?\s*/i, '')); return n > 0 && isFinite(n) ? n : 0; };
+export function shotShutter(v) {
+  const t = String(v ?? '').trim().replace(',', '.').replace(/\s*(s|sec|″|")$/i, '');
+  const m = t.match(/^1\s*\/\s*(\d+(?:\.\d+)?)$/);
+  if (m) return +m[1] > 0 ? 1 / +m[1] : 0;
+  return shotNum(t);
+}
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+// "2026-10-12 14:30", "12 Oct 2026", "Oct 12, 2026", "Oct 2026", "2026-10" → EXIF "YYYY:MM:DD HH:MM:SS"
+// (a month alone: its 1st). '' when it can't be read.
+export function shotTime(v) {
+  const t = String(v ?? '').trim().toLowerCase();
+  if (!t) return '';
+  const p2 = (n) => String(n).padStart(2, '0');
+  const out = (y, mo, d = 1, h = 0, mi = 0) => (y >= 1800 && y <= 2200 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && h < 24 && mi < 60 ? `${y}:${p2(mo)}:${p2(d)} ${p2(h)}:${p2(mi)}:00` : '');
+  const hm = t.match(/(\d{1,2})[:.](\d{2})\s*(am|pm)?\s*$/);
+  let h = 0, mi = 0;
+  if (hm) { h = +hm[1] % (hm[3] ? 12 : 24) + (hm[3] === 'pm' ? 12 : 0); mi = +hm[2]; }
+  const day = hm ? t.slice(0, hm.index).replace(/[\s,t]+$/, '') : t;
+  let m = day.match(/^(\d{4})[-:/.](\d{1,2})(?:[-:/.](\d{1,2}))?$/);
+  if (m) return out(+m[1], +m[2], +(m[3] || 1), h, mi);
+  const mon = (w) => MONTHS.indexOf(w.slice(0, 3)) + 1;
+  m = day.match(/^(\d{1,2})\.?\s+([a-z]+)\.?,?\s+(\d{4})$/);
+  if (m && mon(m[2])) return out(+m[3], mon(m[2]), +m[1], h, mi);
+  m = day.match(/^([a-z]+)\.?\s+(?:(\d{1,2}),?\s+)?(\d{4})$/);
+  if (m && mon(m[1])) return out(+m[3], mon(m[1]), +(m[2] || 1), h, mi);
+  return '';
+}
+export function withShot(f = {}, s = null) {
+  if (!s) return f;
+  const o = { ...f };
+  const str = (v) => String(v ?? '').trim();
+  if (str(s.camera)) { o.make = ''; o.model = str(s.camera); }
+  if (str(s.lens)) o.lens = str(s.lens);
+  if (shotNum(s.focal)) { o.focal = shotNum(s.focal); o.focal35 = undefined; }
+  if (shotNum(s.aperture)) o.aperture = shotNum(s.aperture);
+  if (shotShutter(s.shutter)) o.shutter = shotShutter(s.shutter);
+  if (shotNum(s.iso)) o.iso = Math.round(shotNum(s.iso));
+  if (shotTime(s.time)) o.time = shotTime(s.time);
+  return o;
+}
+
 // The camera details as TIFF tags: IFD0 (the picture) and the EXIF IFD (how it was taken)
 function exifEntries(f, w, h) {
   const ifd0 = [], exif = [];
@@ -175,12 +220,13 @@ export function tiffFile(px, w, h, f = {}, xmp = null) {
 // Photos and the file managers read. null when there are none.
 const xmlEsc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 // The film look and the edit go in as filmlab:Film and filmlab:Edits, with xmp:CreatorTool.
-export function xmpPacket({ keywords = [], caption = '', film = '', edits = [] } = {}) {
-  if (!keywords.length && !caption && !film && !edits.length) return null;
+export function xmpPacket({ keywords = [], caption = '', film = '', stock = '', edits = [] } = {}) {
+  if (!keywords.length && !caption && !film && !stock && !edits.length) return null;
   return `<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">`
     + `<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:filmlab="https://dwnickerson.github.io/FilmLab/ns/1.0/">`
     + `<xmp:CreatorTool>Filmlab</xmp:CreatorTool>`
     + (film ? `<filmlab:Film>${xmlEsc(film)}</filmlab:Film>` : '')
+    + (stock ? `<filmlab:FilmStock>${xmlEsc(stock)}</filmlab:FilmStock>` : '')
     + (edits.length ? `<filmlab:Edits><rdf:Seq>${edits.map((e) => `<rdf:li>${xmlEsc(e)}</rdf:li>`).join('')}</rdf:Seq></filmlab:Edits>` : '')
     + (keywords.length ? `<dc:subject><rdf:Bag>${keywords.map((k) => `<rdf:li>${xmlEsc(k)}</rdf:li>`).join('')}</rdf:Bag></dc:subject>` : '')
     + (caption ? `<dc:description><rdf:Alt><rdf:li xml:lang="x-default">${xmlEsc(caption)}</rdf:li></rdf:Alt></dc:description>` : '')

@@ -1,0 +1,144 @@
+// v1.20.0: camera details typed in for film cameras and scans (the owner picked mockup P + R): every camera row in
+// the details under the photo is a box (grey: the file's, amber: typed), Roll details sets a roll's camera, lens, film,
+// speed and date on the ticked photos. Typed details go on the border, into the exported file and on diptychs.
+const fs = require('fs');
+const path = require('path');
+const { test, expect } = require('@playwright/test');
+const { fresh, openPhoto } = require('./helpers');
+
+const type = async (page, k, v) => { await page.fill('#shot-' + k, v); await page.press('#shot-' + k, 'Enter'); await page.waitForTimeout(150); };
+
+test('type a film camera’s details: kept, shown, and written into the export', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);                                     // sample.jpg: no camera info, like a scan
+  await page.click('#pinfohead');
+  await expect(page.locator('#shot-camera')).toHaveAttribute('placeholder', 'not in the file');
+  await expect(page.locator('#shotclear')).toHaveCount(0);
+  await type(page, 'camera', 'Pentax K1000');
+  await type(page, 'lens', 'SMC Pentax-M 50mm f/1.7');
+  await type(page, 'focal', '50');
+  await type(page, 'aperture', '8');
+  await type(page, 'shutter', '1/125');
+  await type(page, 'iso', '400');
+  await type(page, 'film', 'Kodak Gold 200');
+  await type(page, 'time', '12 Oct 2026 14:30');
+  await expect(page.locator('#shot-aperture')).toHaveValue('f/8');           // tidied
+  await expect(page.locator('#shot-focal')).toHaveValue('50 mm');
+  await expect(page.locator('#shot-camera')).toHaveClass(/typed/);
+  await expect(page.locator('#pinfoline')).toHaveText('Pentax K1000 · 50 mm · f/8 · 1/125 · ISO 400');
+  // kept for next time
+  await page.reload();
+  await openPhoto(page);
+  await expect(page.locator('#shot-film')).toHaveValue('Kodak Gold 200');
+  await expect(page.locator('#pinfoline')).toHaveText('Pentax K1000 · 50 mm · f/8 · 1/125 · ISO 400');
+  // the export: camera info and the film under the photo; the details in the file's own EXIF
+  await page.click('#export');
+  await page.selectOption('#exformat', 'jpeg');
+  await page.selectOption('#exsize', '2048');
+  await page.selectOption('#excap', 'on');
+  await page.selectOption('#excam', 'on');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), page.click('#exgo')]);
+  const file = await dl.path();
+  const exifr = (await import(path.resolve(__dirname, '../vendor/exifr/full.esm.mjs'))).default;
+  const t = await exifr.parse(file, { tiff: true, exif: true, xmp: true, translateValues: false, reviveValues: false });
+  expect(t.Make).toBeUndefined();
+  expect(t.Model).toBe('Pentax K1000');
+  expect(t.LensModel).toBe('SMC Pentax-M 50mm f/1.7');
+  expect(t.FNumber).toBe(8);
+  expect(t.ISO).toBe(400);
+  expect(t.FocalLength).toBe(50);
+  expect(Math.round(1 / t.ExposureTime)).toBe(125);
+  expect(t.DateTimeOriginal).toBe('2026:10:12 14:30:00');
+  expect(t.ImageDescription).toBe('Kodak Gold 200');              // no caption of its own: the film
+  expect(String(fs.readFileSync(file))).toContain('<filmlab:FilmStock>Kodak Gold 200</filmlab:FilmStock>');
+  // back to the file's own
+  await page.click('#shotclear');
+  await expect(page.locator('#shot-camera')).toHaveValue('');
+  await expect(page.locator('#pinfoline')).toHaveText('sample.jpg');
+  expect(errors).toEqual([]);
+});
+
+test('typed film on the border: in the film’s place with the caption, after the ISO without it', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  await page.click('#pinfohead');
+  await type(page, 'camera', 'Pentax K1000');
+  await type(page, 'film', 'Kodak Gold 200');
+  // the caption line as drawn: read back through the export module with the same item
+  const lines = await page.evaluate(async () => {
+    const { cameraLine } = await import('./js/export.js');
+    const { withShot } = await import('./js/exif.js');
+    return cameraLine(withShot({}, { camera: 'Pentax K1000', aperture: 'f/8', iso: '400' }));
+  });
+  expect(lines).toEqual({ camera: 'PENTAX K1000', settings: 'F/8 · ISO 400' });
+  // ink in the caption band: with the caption on, FILMLAB + camera + film; off: camera + film
+  const ink = () => page.evaluate(async () => {
+    const c = document.querySelector('#expvc'); if (!c.width) return -1;
+    const b = await createImageBitmap(c);
+    const o = new OffscreenCanvas(b.width, b.height), x = o.getContext('2d'); x.drawImage(b, 0, 0);
+    const d = x.getImageData(Math.round(b.width * 0.6), Math.round(b.height * 0.75), Math.round(b.width * 0.38), Math.round(b.height * 0.25)).data;
+    let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 100 && d[i] > d[i + 2] + 50) n++; return n;
+  });
+  await page.click('#export');
+  await page.selectOption('#exformat', 'jpeg');
+  await page.selectOption('#exsize', '2048');
+  await page.selectOption('#excap', 'off');
+  await page.selectOption('#excam', 'on');
+  await page.selectOption('#exigbg', 'black');
+  await expect.poll(ink, { timeout: 30_000 }).toBeGreaterThan(30);    // the film at the right, after the (empty) settings
+  expect(errors).toEqual([]);
+});
+
+test('Roll details for the ticked photos, earlier cameras offered, Apply to ticked, shared by virtual copies', async ({ page }) => {
+  const errors = await fresh(page);
+  await page.setInputFiles('#openfolder', path.join(__dirname, 'fixtures', 'folder'));
+  await expect(page.locator('#strip .thumb')).toHaveCount(3, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+  await expect(page.locator('#rollsel')).toBeHidden();
+  await page.click('#selall');
+  await expect(page.locator('#rollsel')).toBeVisible();
+  await page.click('#rollsel');
+  await expect(page.locator('#rolltitle')).toHaveText('Roll details · 3 photos');
+  await page.fill('#roll-camera', 'Pentax K1000');
+  await page.fill('#roll-film', 'Kodak Gold 200');
+  await page.fill('#roll-iso', '400');
+  await page.fill('#roll-time', 'Oct 2026');
+  await page.press('#roll-time', 'Enter');                  // Enter saves
+  await expect(page.locator('#rolldlg')).not.toHaveAttribute('open', '');
+  await expect(page.locator('#toast')).toContainText('Roll details saved for 3 photos');
+  for (let k = 0; k < 3; k++) {
+    await page.locator('#strip .thumb canvas').nth(k).click(); await page.waitForTimeout(500);
+    if (k === 0) await page.click('#pinfohead');
+    await expect(page.locator('#shot-camera')).toHaveValue('Pentax K1000');
+    await expect(page.locator('#shot-iso')).toHaveValue('400');
+  }
+  // one frame on another film: the roll shows the camera, the film as mixed; Cancel changes nothing
+  await type(page, 'film', 'Kodak Portra 400');
+  await page.click('#rollsel');
+  await expect(page.locator('#roll-camera')).toHaveValue('Pentax K1000');
+  await expect(page.locator('#roll-film')).toHaveValue('');
+  await expect(page.locator('#roll-film')).toHaveAttribute('placeholder', 'mixed');
+  await page.click('#rollcancel');
+  await expect(page.locator('#shot-film')).toHaveValue('Kodak Portra 400');
+  // earlier cameras offered as you type
+  await page.fill('#shot-camera', '');
+  await page.type('#shot-camera', 'pen');
+  await expect(page.locator('#pinfo .sug div').first()).toHaveText('Pentax K1000');
+  await page.fill('#shot-camera', 'Olympus OM-1'); await page.press('#shot-camera', 'Enter');
+  // Apply camera, lens and film to the other ticked photos
+  await expect(page.locator('#shotapply')).toHaveText('Apply camera, lens and film to 2 ticked');
+  await page.click('#shotapply');
+  await page.locator('#strip .thumb canvas').nth(0).click(); await page.waitForTimeout(500);
+  await expect(page.locator('#shot-camera')).toHaveValue('Olympus OM-1');
+  await expect(page.locator('#shot-film')).toHaveValue('Kodak Portra 400');
+  await expect(page.locator('#shot-iso')).toHaveValue('400');        // ISO left as it was
+  // a virtual copy shares its original's details
+  await page.click('#selall');                              // untick all
+  await page.click('#vcopy');
+  await page.waitForTimeout(800);
+  await expect(page.locator('#shot-camera')).toHaveValue('Olympus OM-1');
+  await type(page, 'camera', 'Nikon FM2');
+  await page.locator('#strip .thumb canvas').nth(0).click(); await page.waitForTimeout(500);
+  await expect(page.locator('#shot-camera')).toHaveValue('Nikon FM2');
+  expect(errors).toEqual([]);
+});

@@ -4,8 +4,9 @@ import { lensProfile, NO_LENS } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
 import { kelvinOf, setKelvin, slidersFor } from './kelvin.js';
 import { geometry, ASPECTS, BORDERS, apply, invert } from './geometry.js';
-import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, dumpAll, restoreAll, loadCached, saveCached, loadExportDir, saveExportDir } from './store.js';
+import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, loadShot, saveShot, dumpAll, restoreAll, loadCached, saveCached, loadExportDir, saveExportDir } from './store.js';
 import { readLutFile } from './customlut.js';
+import { withShot } from './exif.js';
 import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN } from './export.js';
 import * as session from './session.js';
 import * as ai from './ai.js';
@@ -1652,6 +1653,7 @@ async function openFiles(list, { folder = false, restore = null } = {}) {
     const saved = await loadEdit(key);
     if (saved) item.settings = { ...DEFAULTS, ...saved };
     item.rate = await loadRating(key);
+    item.shot = await loadShot(key);
     item.history.push({ ...item.settings });
     await loadHistory(item);
     addThumb(item);
@@ -1786,7 +1788,8 @@ function exportTags(i) {
   const film = i.settings.film ? R.filmByKey?.[i.settings.film]?.name || i.settings.film : '';
   const edits = changeList(DEFAULTS, i.settings).filter((c) => !c.startsWith(SETTING_NAMES.film + ':') && !c.startsWith(SETTING_NAMES.fxSeed) && !c.startsWith(SETTING_NAMES.dustSeed)).map((c) => c.replace(/^(.*?): .* → (.*)$/, '$1 $2'));
   const comment = [`Filmlab${film ? ': ' + film : ''}`, ...edits].join('; ');
-  return { ...tagsOf(i), film, edits, comment: comment.length > 2000 ? comment.slice(0, 1997) + '...' : comment };
+  const t = tagsOf(i), stock = String(i.shot?.film || '').trim();
+  return { ...t, caption: t.caption || stock, film, stock, edits, comment: comment.length > 2000 ? comment.slice(0, 1997) + '...' : comment };
 }
 async function loadLibInfo(list) {
   for (const i of list) { i.tags = (await loadTags(i.key)) || null; await readInfo(i); }
@@ -1828,7 +1831,7 @@ function matches(i) {
   const q = $('#libsearch').value.trim().toLowerCase();
   if (!q) return true;
   const info = i.info || {}, t = tagsOf(i);
-  const hay = [i.file.name, info.camera, info.lens, filmName(i), ...t.keywords, t.caption, info.iso ? `iso${info.iso}` : ''].join(' \u0001 ').toLowerCase();
+  const hay = [i.file.name, info.camera, info.lens, filmName(i), i.shot?.camera, i.shot?.lens, i.shot?.film, ...t.keywords, t.caption, info.iso ? `iso${info.iso}` : ''].join(' \u0001 ').toLowerCase();
   return q.split(/\s+/).every((w) => {
     const m = w.match(/^(iso|mm|f)\s*(>=?|<=?|:)\s*([\d.]+)(?:-([\d.]+))?$/);
     if (m) {
@@ -1904,7 +1907,8 @@ function updateSelection() {
   const n = items.filter((i) => i.selected).length, shownN = items.filter((i) => !i.el.hidden).length;
   $('#selcount').textContent = `${shownN < items.length ? `${shownN} of ` : ''}${items.length} photo${items.length === 1 ? '' : 's'}${n ? `, ${n} selected` : ''}`;
   $('#selall').checked = n > 0 && n === shownN;
-  for (const b of ['#autosel', '#pastesel', '#exportsel', '#removesel', '#forgetsel']) $(b).hidden = !n;
+  for (const b of ['#autosel', '#pastesel', '#exportsel', '#removesel', '#forgetsel', '#rollsel']) $(b).hidden = !n;
+  if (n !== updateSelection.n) { updateSelection.n = n; if (cur && !$('#pinfo').hidden && !$('#pinfo').contains(document.activeElement)) showDetails(cur); }
   $('#pastesel').disabled = !clip;
   $('#selhint').hidden = n > 0 || items.length < 2;
   $('#kwsel').disabled = !items.some((i) => i.selected && i !== cur);
@@ -2405,6 +2409,72 @@ function setPinfoOpen() {
   $('#pinfo').hidden = !open;
 }
 $('#pinfohead').onclick = () => { store('pinfo', !keep('pinfo', false)); setPinfoOpen(); requestRender(); };
+// Camera details typed in by hand (v1.20.0, the owner picked mockup P + R): every camera row of the
+// details is a box; grey is what the file says, amber what was typed, which is used instead (border,
+// exported file, this line). Kept per file (a virtual copy shares its original's), not in History.
+const shotKey = (i) => i.baseKey || i.key;
+const SHOT_ROWS = [
+  ['camera', 'Camera'], ['lens', 'Lens'], ['focal', 'Focal length', 'decimal'], ['aperture', 'Aperture', 'decimal'],
+  ['shutter', 'Shutter'], ['iso', 'ISO / film speed', 'numeric'], ['film', 'Film'], ['time', 'Taken'],
+];
+const SUGGEST = { camera: 'Your cameras', lens: 'Your lenses', film: 'Your films' };
+// as typed, tidied: "8" → "f/8", "50" → "50 mm"
+function tidyShot(k, v) {
+  v = String(v ?? '').trim().replace(/\s+/g, ' ');
+  if (!v) return '';
+  if (k === 'aperture') { const n = parseFloat(v.replace(',', '.').replace(/^f\s*\/?\s*/i, '')); return n > 0 ? `f/${+n.toFixed(1)}` : v; }
+  if (k === 'focal') { const n = parseFloat(v.replace(',', '.')); return n > 0 ? `${+n.toFixed(1)} mm` : v; }
+  if (k === 'iso') { const n = parseFloat(v.replace(/^iso\s*/i, '')); return n > 0 ? String(Math.round(n)) : v; }
+  return v;
+}
+// set fields on photos (null/'' clears one); remembers cameras, lenses and films for next time
+async function setShot(list, fields) {
+  const done = new Set();
+  for (const i of list) {
+    const key = shotKey(i);
+    if (done.has(key)) continue;
+    done.add(key);
+    const shot = { ...(i.shot || {}) };
+    for (const [k, v] of Object.entries(fields)) { const t = tidyShot(k, v); if (t) shot[k] = t; else delete shot[k]; }
+    const v = Object.keys(shot).length ? shot : null;
+    for (const j of items) if (shotKey(j) === key) j.shot = v;
+    await saveShot(key, v);
+  }
+  const known = keep('shotlists', {});
+  for (const k of Object.keys(SUGGEST)) {
+    const t = tidyShot(k, fields[k]);
+    if (t) known[k] = [t, ...(known[k] || []).filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, 20);
+  }
+  store('shotlists', known);
+  if (cur && list.some((i) => shotKey(i) === shotKey(cur))) showDetails(cur);
+}
+// the list of earlier cameras / lenses / films under a box, as you type (mockup P2)
+function suggestFor(input, k, pick) {
+  if (!SUGGEST[k]) return;
+  let list = null;
+  const hide = () => { list?.remove(); list = null; };
+  const show = () => {
+    const q = input.value.trim().toLowerCase();
+    const all = keep('shotlists', {})[k] || [];
+    const hits = all.filter((x) => x.toLowerCase() !== q && (!q || x.toLowerCase().includes(q))).slice(0, 6);
+    hide();
+    if (!hits.length) return;
+    list = document.createElement('div');
+    list.className = 'sug'; list.setAttribute('role', 'listbox');
+    list.append(Object.assign(document.createElement('small'), { textContent: SUGGEST[k] }));
+    for (const h of hits) {
+      const b = Object.assign(document.createElement('div'), { textContent: h, role: 'option' });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); input.value = h; hide(); pick(h); });
+      list.append(b);
+    }
+    input.closest('div, label')?.append(list);
+  };
+  input.addEventListener('focus', show);
+  input.addEventListener('input', show);
+  input.addEventListener('blur', () => setTimeout(hide, 150));
+  input.addEventListener('keydown', (e) => { if (e.key === 'Escape' && list) { e.stopPropagation(); e.preventDefault(); hide(); } });
+}
+function tickedOthers(item) { return items.filter((i) => i.selected && shotKey(i) !== shotKey(item)); }
 async function showDetails(item) {
   const box = $('#photoinfo'), wasHidden = box.hidden;
   box.hidden = false; setPinfoOpen();
@@ -2415,34 +2485,116 @@ async function showDetails(item) {
   const focal = num(t.FocalLength) || m.focal, f35 = num(t.FocalLengthIn35mmFormat) || m.focal35;
   const ap = num(t.FNumber) || m.aperture, sh = num(t.ExposureTime) || m.shutter, iso = num(t.ISO) || m.iso;
   const body = bodyName(t.Make || m.make, t.Model || m.model);
-  const line = [body, (f35 || focal) ? `${Math.round(f35 || focal)} mm` : '', ap ? `f/${+ap.toFixed(1)}` : '',
-    sh ? (sh >= 0.3 ? `${+sh.toFixed(1)} s` : `1/${Math.round(1 / sh)}`) : '', iso ? `ISO ${Math.round(iso)}` : ''].filter(Boolean);
-  $('#pinfoline').textContent = line.join(' · ') || item.file.name;
-  const rows = [];
-  rows.push(['File', [item.file.name, fileKind(item, t), item.file.size ? mb(item.file.size) : ''].filter(Boolean).join(' · ')]);
-  const W = item.img?.fullW || item.img?.width, H = item.img?.fullH || item.img?.height;
-  if (W && H) rows.push(['Size', `${W} × ${H} · ${(W * H / 1e6).toFixed(1)} MP`]);
+  const shut = (v) => (v ? (v >= 0.3 ? `${+v.toFixed(1)} s` : `1/${Math.round(1 / v)}`) : '');
   let lens = String(t.LensModel || m.lens || '').trim();
   const model = String(t.Model || m.model || '').trim();
   if (lens && model && lens.toLowerCase().startsWith(model.toLowerCase() + ' ')) lens = lens.slice(model.length + 1);
   if (lens) lens = lens[0].toUpperCase() + lens.slice(1);
-  else if (focal) lens = `${+focal.toFixed(1)} mm`;
-  if (lens) rows.push(['Lens', lens]);
   const when = t.DateTimeOriginal || t.CreateDate;
-  if (when instanceof Date && !isNaN(when)) rows.push(['Taken', when.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })]);
+  const whenText = when instanceof Date && !isNaN(when) ? when.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  // what the file says, shown in grey in each box
+  const file = {
+    camera: body || 'not in the file', lens: lens || 'not in the file', focal: focal ? `${+focal.toFixed(1)} mm` : '—',
+    aperture: ap ? `f/${+ap.toFixed(1)}` : '—', shutter: shut(sh) || '—', iso: iso ? String(Math.round(iso)) : '—', film: '—', time: whenText || '—',
+  };
+  // the line: the typed details over the file's
+  const s = item.shot || {}, f = withShot({ make: '', model: body, focal: f35 || focal, aperture: ap, shutter: sh, iso }, s);
+  const line = [f.model, f.focal ? `${Math.round(f.focal)} mm` : '', f.aperture ? `f/${+f.aperture.toFixed(1)}` : '', shut(f.shutter), f.iso ? `ISO ${Math.round(f.iso)}` : ''].filter(Boolean);
+  $('#pinfoline').textContent = line.join(' · ') || item.file.name;
+  const row = (k, v) => { const d = document.createElement('div'); d.append(Object.assign(document.createElement('dt'), { textContent: k }), Object.assign(document.createElement('dd'), { textContent: v })); return d; };
+  const dl = $('#pinfo');
+  dl.classList.add('ed');
+  const rows = [row('File', [item.file.name, fileKind(item, t), item.file.size ? mb(item.file.size) : ''].filter(Boolean).join(' · '))];
+  const W = item.img?.fullW || item.img?.width, H = item.img?.fullH || item.img?.height;
+  if (W && H) rows.push(row('Size', `${W} × ${H} · ${(W * H / 1e6).toFixed(1)} MP`));
+  for (const [k, label, mode] of SHOT_ROWS) {
+    const d = document.createElement('div'), dd = document.createElement('dd'), id = 'shot-' + k;
+    const input = Object.assign(document.createElement('input'), { id, value: s[k] || '', placeholder: file[k], autocomplete: 'off', spellcheck: false });
+    if (mode) input.inputMode = mode;
+    input.setAttribute('autocapitalize', k === 'camera' || k === 'lens' || k === 'film' ? 'words' : 'off');
+    input.classList.toggle('typed', !!s[k]);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+    input.addEventListener('change', () => setShot([item], { [k]: input.value }));
+    suggestFor(input, k, (v) => setShot([item], { [k]: v }));
+    dd.append(input);
+    const dt = document.createElement('dt');
+    dt.append(Object.assign(document.createElement('label'), { htmlFor: id, textContent: label }));
+    d.append(dt, dd);
+    rows.push(d);
+  }
   const flash = t.Flash == null ? '' : (+t.Flash & 0x20) ? 'None' : (+t.Flash & 1) ? 'On' : 'Off';
   const wb = t.WhiteBalance == null ? '' : +t.WhiteBalance === 0 ? 'Auto' : 'Manual';
-  if (flash || wb) rows.push([[flash && 'Flash', wb && 'WB'].filter(Boolean).join(' · '), [flash, wb].filter(Boolean).join(' · ')]);
+  if (flash || wb) rows.push(row([flash && 'Flash', wb && 'WB'].filter(Boolean).join(' · '), [flash, wb].filter(Boolean).join(' · ')));
   const place = placeOf(t);
-  const dl = $('#pinfo');
-  dl.replaceChildren(...rows.map(([k, v]) => { const d = document.createElement('div'); d.append(Object.assign(document.createElement('dt'), { textContent: k }), Object.assign(document.createElement('dd'), { textContent: v })); return d; }));
+  dl.replaceChildren(...rows);
   if (place) {
     const d = document.createElement('div'), dd = document.createElement('dd');
     dd.append(Object.assign(document.createElement('a'), { href: place.url, target: '_blank', rel: 'noopener', textContent: `${place.text} ↗`, title: 'Open in a map' }));
     d.append(Object.assign(document.createElement('dt'), { textContent: 'Place' }), dd);
     dl.append(d);
   }
+  // Apply to the ticked photos, and back to the file's own
+  const acts = document.createElement('div');
+  acts.className = 'acts';
+  const others = tickedOthers(item);
+  if (others.length && (s.camera || s.lens || s.film)) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small', id: 'shotapply', textContent: `Apply camera, lens and film to ${others.length} ticked` });
+    b.onclick = async () => {
+      const f2 = Object.fromEntries(['camera', 'lens', 'film'].filter((k) => s[k]).map((k) => [k, s[k]]));
+      await setShot(others, f2);
+      toast(`Camera, lens and film set on ${others.length} photo${others.length === 1 ? '' : 's'}.`);
+    };
+    acts.append(b);
+  }
+  if (Object.keys(s).length) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small', id: 'shotclear', textContent: 'Use the file\'s' });
+    b.onclick = () => setShot([item], Object.fromEntries(SHOT_ROWS.map(([k]) => [k, ''])));
+    acts.append(b);
+  }
+  if (acts.childElementCount) dl.append(acts);
+  dl.append(Object.assign(document.createElement('p'), { className: 'note shotnote', textContent: 'Amber = typed by you. Saved with the photo\'s edits; the original file isn\'t changed.' }));
 }
+
+// Roll details (mockup R): camera, lens, film, speed and date for every ticked photo at once. A box
+// shows the value the photos share (empty and "mixed" when they differ); only boxes changed are saved.
+const ROLL = ['camera', 'lens', 'film', 'iso', 'time'];
+let rollList = [], rollWas = {};
+$('#rollsel').onclick = () => {
+  rollList = ticked();
+  if (!rollList.length) return;
+  const n = rollList.length;
+  $('#rolltitle').textContent = `Roll details · ${n} photo${n === 1 ? '' : 's'}`;
+  $('#rollnote').textContent = `For each of the ${n === 1 ? '' : n + ' '}ticked photo${n === 1 ? '' : 's'}. Aperture and shutter differ frame to frame: type those in each photo's details under the photo. Cameras, lenses and films are offered next time you type.`;
+  rollWas = {};
+  for (const k of ROLL) {
+    const vals = new Set(rollList.map((i) => i.shot?.[k] || ''));
+    const input = $('#roll-' + k);
+    rollWas[k] = vals.size === 1 ? [...vals][0] : null;
+    input.value = rollWas[k] ?? '';
+    input.placeholder = rollWas[k] === null ? 'mixed' : k === 'time' ? 'month or date' : '';
+    input.classList.toggle('typed', !!input.value);
+  }
+  $('#rolldlg').showModal();
+  $('#rolltitle').focus();
+};
+for (const k of ROLL) {
+  const input = $('#roll-' + k);
+  input.addEventListener('input', () => input.classList.toggle('typed', !!input.value.trim()));
+  suggestFor(input, k, () => input.classList.add('typed'));
+}
+$('#rollcancel').onclick = () => $('#rolldlg').close();
+$('#rolldlg').addEventListener('close', async () => {
+  if ($('#rolldlg').returnValue !== 'save') return;
+  $('#rolldlg').returnValue = '';
+  const fields = {};
+  for (const k of ROLL) {
+    const v = $('#roll-' + k).value.trim();
+    if (v !== (rollWas[k] ?? '') && !(rollWas[k] === null && !v)) fields[k] = v;
+  }
+  if (!Object.keys(fields).length) return;
+  await setShot(rollList, fields);
+  toast(`Roll details saved for ${rollList.length} photo${rollList.length === 1 ? '' : 's'}.`);
+});
 
 function showInfo() {
   const m = cur.img.meta || {};
@@ -3685,6 +3837,7 @@ async function addCopy(base, n) {
   const saved = await loadEdit(key);
   if (saved) item.settings = { ...DEFAULTS, ...saved };
   item.rate = await loadRating(key);
+  item.shot = await loadShot(base.key);
   item.history.push({ ...item.settings });
   await loadHistory(item);
   addThumb(item);
