@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.19.11</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.19.11'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.19.12</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.19.12'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 11 min, 100 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 11 min, 101 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -331,6 +331,11 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   films: FILMLAB left, the frame numbers centred under the gap (only `1 / 1A` if a film would get under a third of a photo), each
   film centred under its own photo, kept clear of the others (`edgeName` shortens, then down to 70% size). One film or none: as
   before. Replaces v1.11.2's `FILM / FILM` at the right. Test: `tests/v110.spec.js`.
+- v1.19.12: **diptych pairs in the order photos are ticked** (item 7 of a fifth batch; the owner said "Do 7" only). `item.tickedAt`
+  (`++tickN`) when a box is ticked or by All (library order, after earlier ticks); `ticked()` sorts the selection by it (no time,
+  e.g. after a reload: library order) for both Export buttons, so a diptych pairs the 1st and 2nd ticked, the 3rd and 4th…
+  Contact sheets keep library order. Test: `tests/v110.spec.js`. Not picked (yet), from the same list: Same as last photo, Compare
+  with a snapshot, crop size readout, Undo after Remove, peek a thumbnail, Export again, warn before closing during an export.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

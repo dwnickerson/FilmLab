@@ -1680,7 +1680,7 @@ function addThumb(item) {
   el.querySelector('.name').textContent = item.copyNo ? `${item.file.name} (${item.copyNo})` : item.file.name;
   el.querySelector('.edited').hidden = !isEdited(item.settings);
   const box = el.querySelector('input');
-  box.onclick = (e) => { e.stopPropagation(); item.selected = box.checked; updateSelection(); };
+  box.onclick = (e) => { e.stopPropagation(); if (box.checked && !item.selected) item.tickedAt = ++tickN; item.selected = box.checked; updateSelection(); };
   el.onclick = () => select(item);
   item.el = el;
   $('#strip').append(el);
@@ -2879,7 +2879,7 @@ $('#snapadd').onclick = async () => {
   syncSnaps(true);
   toast('Snapshot kept. Tap it to come back to this version.');
 };
-$('#selall').onchange = (e) => { items.filter((i) => !i.el.hidden).forEach((i) => { i.selected = e.target.checked; i.el.querySelector('input').checked = i.selected; }); updateSelection(); };
+$('#selall').onchange = (e) => { items.filter((i) => !i.el.hidden).forEach((i) => { if (e.target.checked && !i.selected) i.tickedAt = ++tickN; i.selected = e.target.checked; i.el.querySelector('input').checked = i.selected; }); updateSelection(); };
 $('#autosel').onclick = async () => {
   const list = items.filter((i) => i.selected);
   for (const [n, i] of list.entries()) {
@@ -3190,7 +3190,7 @@ function exportUi() {
     const n = exportList.length, k = Math.ceil(n / 2);
     if (!$('#exprog').hidden) { /* exporting: the note shows the progress */ } else $('#exnote').textContent = dip && k === 1 ? '' : 'They are saved together in one .zip file.';
     $('#exlayoutnote').textContent = flat ? 'A half-frame diptych can be saved as JPEG, AVIF or WebP.'
-      : `The ${n} photos in pairs, in order: ${k} diptych${k === 1 ? '' : 's'}${n % 2 ? ', the last photo on its own' : ''}. Each is cut to an upright 3:4 (its own crop, or the middle of it), with FILMLAB, the frame numbers and the film under them (and each photo’s camera info along the top, with Camera info on). ⇄ on the preview swaps the two photos. The size is the width of the pair.`;
+      : `The ${n} photos in pairs, in the order you ticked them: ${k} diptych${k === 1 ? '' : 's'}${n % 2 ? ', the last photo on its own' : ''}. Each is cut to an upright 3:4 (its own crop, or the middle of it), with FILMLAB, the frame numbers and the film under them (and each photo’s camera info along the top, with Camera info on). ⇄ on the preview swaps the two photos. The size is the width of the pair.`;
   }
   $('#exigrow').hidden = !ig || dip;
   $('#excaprow').hidden = flat || dip;
@@ -3311,7 +3311,11 @@ function openExport(list) {
   exportUi();
 }
 // two or more photos ticked: Export takes them all (as Export selected does), so a diptych can be made from here
-$('#export').onclick = () => { const sel = items.filter((i) => i.selected); if (sel.length > 1) openExport(sel); else if (cur) openExport([cur]); };
+// the ticked photos in the order they were ticked (All: library order, after any ticked before): an export,
+// and so a diptych's pairs, follows it. Ticks from before a reload have no time and go in library order.
+let tickN = 0;
+const ticked = () => items.filter((i) => i.selected).map((i, k) => [i, k]).sort(([a, j], [b, k]) => (a.tickedAt ?? 1e9 + j) - (b.tickedAt ?? 1e9 + k)).map(([i]) => i);
+$('#export').onclick = () => { const sel = ticked(); if (sel.length > 1) openExport(sel); else if (cur) openExport([cur]); };
 // the edit's colour as a .cube LUT (video editors), sRGB / Rec.709 in and out
 function cubeText(table, title, N = 33) {
   const lines = [`TITLE "${title.replace(/"/g, "'")}"`, '# Made with Filmlab: the colour of one edit (no crop, masks, grain, glow or vignettes).',
@@ -3332,7 +3336,7 @@ $('#excube').onclick = () => {
   } catch (e) { toast('Could not make the LUT: ' + e.message); }
   finally { restoreCur(); }
 };
-$('#exportsel').onclick = () => openExport(items.filter((i) => i.selected));
+$('#exportsel').onclick = () => openExport(ticked());
 // the options that change what the pictures look like (shared by the export and its preview)
 function exOpts() {
   const ig = $('#exsize').value === 'ig', dip = exportList.length > 1 && $('#exlayout').value === 'halfframe';

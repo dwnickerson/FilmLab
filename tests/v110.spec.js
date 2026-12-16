@@ -196,3 +196,34 @@ test('diptych on two films: each film under its own photo, the frame numbers und
   expect(at(18, 20)).toBeLessThan(at(14, 17));   // not pushed to the right end as before
   expect(errors).toEqual([]);
 });
+
+test('diptych pairs follow the order the photos were ticked', async ({ page }) => {
+  const errors = await fresh(page);
+  await page.setInputFiles('#open', ['details.jpg', 'sample.jpg'].map((f) => path.join(__dirname, 'fixtures', f)));   // details.jpg has camera info
+  await expect(page.locator('#strip .thumb')).toHaveCount(2, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+  const thumbs = page.locator('#strip .thumb input');
+  await thumbs.nth(1).check();                 // sample.jpg first,
+  await thumbs.nth(0).check();                 // then details.jpg
+  await page.click('#export');
+  await page.selectOption('#exformat', 'jpeg');
+  await page.selectOption('#exsize', '2048');
+  await page.selectOption('#exlayout', 'halfframe');
+  await expect(page.locator('#exlayoutnote')).toContainText('in the order you ticked them');
+  await page.selectOption('#exigbg', 'black');
+  await page.selectOption('#excam', 'on');
+  const ink = () => page.evaluate(() => {
+    const c = document.querySelector('#expvc'); if (!c.width) return [-1, -1];
+    const g = c.getContext('2d'), count = (x0) => { const d = g.getImageData(Math.round(c.width * x0), 0, Math.round(c.width * 0.45), Math.round(c.width * 0.045)).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 100 && d[i] > d[i + 2] + 50) n++; return n; };
+    return [count(0.045), count(0.51)];
+  });
+  // the camera line belongs to details.jpg, ticked second: over the right photo
+  await expect.poll(async () => { const [l, r] = await ink(); return l === 0 && r > 50; }, { timeout: 30_000 }).toBe(true);
+  // untick both, tick in library order: back on the left
+  await page.click('#excancel');
+  await thumbs.nth(1).uncheck(); await thumbs.nth(0).uncheck();
+  await thumbs.nth(0).check(); await thumbs.nth(1).check();
+  await page.click('#export');
+  await expect.poll(async () => { const [l, r] = await ink(); return l > 50 && r === 0; }, { timeout: 30_000 }).toBe(true);
+  expect(errors).toEqual([]);
+});
