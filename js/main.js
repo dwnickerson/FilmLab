@@ -499,6 +499,7 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
   if (was !== b.dataset.tab && tabPlace[b.dataset.tab] != null) panel.scrollTop = tabPlace[b.dataset.tab];
+  else if (was !== b.dataset.tab && panel.scrollTop > tabsTop()) panel.scrollTop = tabsTop();   // a new tab starts under the tabs
   if (b.dataset.tab === 'film') queueFilmThumbs();
   if (b.parentElement.scrollWidth > b.parentElement.clientWidth) b.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
   requestRender();
@@ -4432,6 +4433,16 @@ if ('launchQueue' in window) {
 // phones: the groups row sticks just under the tabs, so it needs their height
 const tabsEl = document.querySelector('#panel > .tabs');
 new ResizeObserver(() => document.documentElement.style.setProperty('--tabs-h', `${tabsEl.offsetHeight}px`)).observe(tabsEl);
+// the tabs stay at the top of the panel (CSS sticky); .stuck once they are there, and where that starts
+let tabsAt = 0;
+function tabsTop() { tabsStuck(); return tabsAt; }
+function tabsStuck() {
+  const panel = $('#panel'), top = panel.getBoundingClientRect().top + panel.clientTop, y = tabsEl.getBoundingClientRect().top - top;
+  const stuck = panel.scrollTop > 0 && y <= 1;
+  if (!stuck) tabsAt = Math.max(0, y + panel.scrollTop);
+  tabsEl.classList.toggle('stuck', stuck);
+}
+$('#panel').addEventListener('scroll', tabsStuck, { passive: true });
 
 // the version, also shown in Help (the one next to the name is hidden on phones)
 $('#helpver').textContent = $('.ver').textContent;

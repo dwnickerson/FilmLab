@@ -531,3 +531,31 @@ test('search in the help: matches lit where they are, ‹ › and Enter step thr
   await expect(page.locator('#helpq')).toBeFocused();
   expect(errors).toEqual([]);
 });
+
+// v1.20.1: the tabs stay at the top of the panel on a computer too, so the next tab is a tap away; a tab opened
+// for the first time starts right under them
+test('tabs stay at the top of the panel while it scrolls (computer)', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 951 });
+  const errors = await fresh(page);
+  await openPhoto(page);
+  await page.click('.tabs button[data-tab=light]');
+  await page.evaluate(() => { document.querySelector('#panel').scrollTop = 900; });
+  await page.waitForTimeout(200);
+  const at = () => page.evaluate(() => {
+    const p = document.querySelector('#panel'), t = document.querySelector('#panel > .tabs');
+    return { dy: Math.round(t.getBoundingClientRect().top - p.getBoundingClientRect().top), stuck: t.classList.contains('stuck'), st: p.scrollTop };
+  });
+  const a = await at();
+  expect(a.st).toBeGreaterThan(100);
+  expect(a.dy).toBeLessThanOrEqual(1);
+  expect(a.stuck).toBe(true);
+  await page.click('.tabs button[data-tab=color]');
+  const gap = await page.evaluate(() => document.querySelector('#tab-color').getBoundingClientRect().top - document.querySelector('#panel > .tabs').getBoundingClientRect().bottom);
+  expect(Math.round(gap)).toBe(10);                          // the Color tab from its top
+  await page.click('.tabs button[data-tab=light]');
+  expect((await at()).st).toBe(a.st);                        // back where Light was
+  await page.evaluate(() => { document.querySelector('#panel').scrollTop = 0; });
+  await page.waitForTimeout(200);
+  expect((await at()).stuck).toBe(false);
+  expect(errors).toEqual([]);
+});
