@@ -1,5 +1,5 @@
 import { Renderer, DEFAULTS, BANDS, curveSamples, estimateNegative, GRADE_ZONES, gradeOf, wbGains, negInv } from './renderer.js';
-import { decode, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
+import { decode, decodeRaw, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
 import { lensProfile, NO_LENS } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
 import { kelvinOf, setKelvin, slidersFor } from './kelvin.js';
@@ -1664,8 +1664,8 @@ async function openFiles(list, { folder = false, restore = null } = {}) {
   }
   $('#library').hidden = false;
   $('#empty').hidden = true;
-  updateSelection();
-  if (fresh.length) await select((restore && fresh.find((i) => i.key === restore)) || fresh[0]);
+  applyFilter();                     // (hides JPEG twins of RAWs straight away)
+  if (fresh.length) await select((restore && fresh.find((i) => i.key === restore)) || fresh.find((i) => !i.el.hidden) || fresh[0]);
   rememberLibrary();
   loadLibInfo(fresh);
   // strip thumbnails, one at a time so phones are not swamped
@@ -1673,7 +1673,45 @@ async function openFiles(list, { folder = false, restore = null } = {}) {
     if (item.thumbDone) continue;
     const c = await thumbnail(item.file, 360).catch(() => null);
     if (c && !item.thumbDone) { const t = item.el.querySelector('canvas'); t.width = c.width; t.height = c.height; t.getContext('2d').drawImage(c, 0, 0); }
+    if (isRaw(item.file) && (!c || greyPicture(c))) rawThumbs.push(item);
   }
+  developRawThumbs();
+}
+
+// A RAW's grid picture is the preview its camera stored in it, developed in the camera: black and white when
+// a B&W film simulation was set, though the RAW opens in colour. Those (and RAWs with no preview) get a grid
+// picture developed here instead, as the photo would open, one at a time after the quick ones (v1.20.2).
+const rawThumbs = [];
+let rawThumbsBusy = false;
+function greyPicture(c) {
+  const g = c.getContext('2d', { willReadFrequently: true }), d = g.getImageData(0, 0, c.width, c.height).data;
+  let tinted = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4 * 7, n++) if (Math.max(Math.abs(d[i] - d[i + 1]), Math.abs(d[i + 1] - d[i + 2]), Math.abs(d[i] - d[i + 2])) > 12) tinted++;
+  return tinted < n * 0.005;
+}
+async function developRawThumbs() {
+  if (rawThumbsBusy) return;
+  rawThumbsBusy = true;
+  try {
+    while (rawThumbs.length) {
+      const item = rawThumbs.shift();
+      if (item.thumbDone || !items.includes(item) || !cur) continue;
+      let img;
+      try { img = await decodeRaw(item.file, { maxLong: 640 }); } catch { continue; }
+      if (item.thumbDone || !items.includes(item) || img.fallback) continue;
+      // on the renderer between frames, then the photo on screen put back (as the contact sheet does)
+      const g = geometry(item.settings, img.width, img.height), th = 220, tw = Math.max(1, Math.round(th * g.aspect));
+      let px;
+      try { R.setImage(img); px = R.render(item.settings, NO_LENS, { w: tw, h: th, read: true }); } catch { px = null; }
+      finally { if (cur?.img) restoreCur(); }
+      if (!px) continue;
+      const t = item.el.querySelector('canvas');
+      t.width = tw; t.height = th;
+      t.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), tw, th), 0, 0);
+      item.thumbDone = true;
+      await new Promise((ok) => setTimeout(ok, 30));      // let the page breathe between photos
+    }
+  } finally { rawThumbsBusy = false; }
 }
 
 function addThumb(item) {
@@ -1731,8 +1769,25 @@ for (let r = 1; r <= 5; r++) {
   $('#rating').insertBefore(b, $('#reject'));
 }
 $('#reject').onclick = () => rateByHand({ rejected: !cur?.rate?.rejected });
+// RAW + JPEG pairs (v1.20.2, the owner picked mockup A): when a shot is in the same folder as a RAW and a JPEG
+// (or HEIF) of the same name, the JPEG twin is hidden; the amber button in the library bar says so and shows them again.
+const TWIN_EXT = /\.(jpe?g|hif|heic|heif)$/i;
+let twins = new Set();
+function findTwins() {
+  const stem = (f) => relPath(f).replace(/\.[^./]+$/, '').toLowerCase();
+  const raws = new Set(items.filter((i) => isRaw(i.file)).map((i) => stem(i.file)));
+  twins = new Set(raws.size ? items.filter((i) => TWIN_EXT.test(i.file.name) && raws.has(stem(i.file))) : []);
+  const n = new Set([...twins].map((i) => i.file)).size, on = keep('rawonly', true);
+  const b = $('#rawonly');
+  b.hidden = !n;
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', String(on));
+  b.textContent = on ? `RAW only · ${n} JPEG${n === 1 ? '' : 's'} hidden` : `RAW + JPEG · hide ${n} JPEG${n === 1 ? '' : 's'}`;
+}
+$('#rawonly').onclick = () => { store('rawonly', !keep('rawonly', true)); applyFilter(); };
 const passes = (i) => {
   const f = $('#libfilter').value, r = i.rate || { rating: 0, rejected: false };
+  if (twins.has(i) && keep('rawonly', true)) return false;
   if (!matches(i)) return false;
   if (f === 'all') return true;
   if (f === 'rejected') return r.rejected;
@@ -1742,6 +1797,7 @@ const passes = (i) => {
   return !r.rejected && r.rating >= +f;
 };
 function applyFilter() {
+  findTwins();
   for (const i of items) {
     const ok = passes(i);
     i.el.hidden = !ok;
@@ -3061,9 +3117,9 @@ function removeSelected(forget) {
     i.el.remove(); items.splice(items.indexOf(i), 1);
     if (i === cur) cur = null;
   }
-  updateSelection();
+  applyFilter();
   rememberLibrary();
-  if (!cur && items.length) select(items[0]);
+  if (!cur && items.length) select(items.find((i) => !i.el.hidden) || items[0]);
   if (!items.length) { $('#library').hidden = true; $('#empty').hidden = false; $('#panel').classList.add('disabled'); $('#panel').inert = true; canvas.width = canvas.height = 1; $('#photoinfo').hidden = true; drawOverlays(); }
 }
 

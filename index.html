@@ -46,7 +46,7 @@ window.filmlabTheme();
 </head>
 <body>
 <header class="bar">
-  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.20.1</span></div>
+  <div class="brand">Filmlab <span class="ver" title="Version: if this is older than the one you downloaded, your browser is using cached files. Reload with Ctrl+Shift+R.">v1.20.2</span></div>
   <label class="btn primary" title="Open RAW or JPEG files">
     <input id="open" type="file" multiple hidden>
     <span class="long">Open photos</span><span class="short">Open</span>
@@ -321,6 +321,7 @@ window.filmlabTheme();
     <button class="btn small" id="autosel" hidden>Auto selected</button>
     <button class="btn small" id="pastesel" disabled hidden>Paste to selected</button>
     <button class="btn small" id="exportsel" hidden>Export selected</button>
+    <button class="btn small" id="rawonly" type="button" hidden aria-pressed="true" title="A shot that is here as a RAW and a JPEG of the same name: show only the RAW, or both"></button>
     <button class="btn small" id="rollsel" hidden title="Camera, lens, film, speed and date for the ticked photos: a roll from a film camera">Roll details…</button>
     <button class="btn small" id="contactsel" title="The selected photos (or all shown), or this photo in many film looks, as frames on film strips, as a JPEG">Contact sheet</button>
     <button class="btn small" id="vcopy" title="Another version of this photo with its own edits (e.g. one color, one black and white)">Virtual copy</button>
@@ -411,6 +412,7 @@ window.filmlabTheme();
         <li><b>Virtual copy</b> adds another version of the current photo with its own edits, e.g. one in color and one in black and white. It is remembered like any photo; <b>Remove</b> deletes a copy.</li>
         <li><b>Remove</b> takes the selected photos out of the library; their edits stay in this browser and come back if you open the same file again. <b>Remove and forget edits</b> also wipes their edits, rating, keywords and snapshots, so they open as shot.</li>
         <li><b>Grid</b> (or <kbd>G</kbd>) shows the photos as large pictures, to sort a folder: click one to pick it, rate it with the keys, move with the arrow keys; double-click it, or press <kbd>Enter</kbd> or <kbd>G</kbd>, to edit it.</li>
+        <li><b>RAW + JPEG</b>: when a shot is here as a RAW and a JPEG (or HEIF) of the same name in the same folder, only the RAW is shown. The amber <b>RAW only</b> button in the library bar says how many JPEGs are hidden; tap it to see both (remembered). A RAW whose camera preview is black and white (a B&amp;W film simulation) or missing gets a picture developed by Filmlab in the grid, as it opens, a little after the others.</li>
         <li><b>Contact sheet</b> lays the selected photos (or all shown) on strips of film on white paper, numbered, with the film's name on the edge: a proof sheet to print or send. 36 small frames or 12 large ones to a sheet. Saved as a JPEG (several sheets: a .zip).</li>
         <li><b>Film test</b>: in <b>Contact sheet</b>, choose <b>This photo in different film looks</b> to see the photo you are on in many looks at once, one look to a frame, with no virtual copies. Use your ★ Favorites, one group, looks you tick, or all of them. Your other edits (exposure, crop, colour…) stay the same on every frame; only the film changes.</li>
         <li>Rate photos with the stars (<kbd>1</kbd>–<kbd>5</kbd>, <kbd>0</kbd> clears) or reject them (✕ or <kbd>X</kbd>). <b>Show all</b> filters the library by rating, or picks out the photos already exported (they have a green ✓) or <b>Not exported yet</b>. In the grid, pinch (or Ctrl + scroll, or the slider on a computer) to make the pictures bigger or smaller; on a phone, pinch the strip too.</li>

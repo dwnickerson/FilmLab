@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.20.1</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.20.1'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.20.2</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.20.2'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 12 min, 105 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 14 min, 107 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -361,6 +361,15 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   sizes; `.stuck` (set by `tabsStuck` on the panel's scroll) gives the phone's full-width look only once it is at the top,
   so nothing moves before. A tab opened with no saved place starts right under the tabs (`tabsTop()`), not mid-way down.
   The Film tab's sticky head (tall screens) now sits under the tabs (`--tabs-h`). Test: `tests/ux.spec.js`.
+- v1.20.2: **RAW grid pictures and RAW + JPEG pairs** (the owner loaded 450 photos: RAWs showed in black and white, the
+  same as their JPEG twins). A RAW's grid picture is the JPEG preview the camera stores in it, developed in the camera with
+  its film simulation. Now when that preview is grey (`greyPicture`: under 0.5% of sampled pixels tinted) or missing, the
+  RAW goes on `rawThumbs`; `developRawThumbs` decodes it at 640 px, renders it with its own settings on `R` between frames
+  and puts the photo on screen back (`restoreCur`), one at a time after the quick pictures. Not kept after a reload.
+  Pairs: the owner picked mockup A (of A: hide the JPEG twins with an amber library button, B: stack them, C: a note and a
+  Show choice). `findTwins` (in `applyFilter`): a .jpg/.jpeg/.hif/.heic with a RAW of the same path and name; hidden while
+  localStorage `rawonly` (default on); `#rawonly` "RAW only · N JPEGs hidden" / "RAW + JPEG · hide N JPEGs". The first photo
+  opened (and after Remove) is one that is shown. Test: `tests/pairs.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
