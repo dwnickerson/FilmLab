@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.20.2</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.20.2'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.20.3</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.20.3'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -345,7 +345,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   it goes after the ISO), and yes to both: typed details go into the exported file's EXIF and onto diptychs.
 - `#pinfo` (class `ed`): File and Size as before, then 8 boxes `#shot-<k>` for camera, lens, focal, aperture, shutter,
   iso, film, time; placeholder = the file's value (grey, "not in the file" / "—"), typed = amber (`.typed`). Values tidied
-  (`tidyShot`: "8" → "f/8", "50" → "50 mm"). `#shotapply` "Apply camera, lens and film to N ticked" (typed fields only),
+  (`tidyShot`: "8" → "f/8", "50" → "50 mm"). `#shotapply` "Apply camera, lens, focal length, ISO and film to N ticked" (typed fields only; since v1.20.3),
   `#shotclear` "Use the file's". Inputs are 16 px so iOS doesn't zoom on focus (a little bigger than the mockup's text).
 - Stored per **file**: `shot|<file key>` in store.js (`loadShot`/`saveShot`, in backups, gone with forgetPhoto); a virtual
   copy shares its original's (`shotKey`). `item.shot` loaded with the rating in `openFiles`. Not in History.
@@ -370,6 +370,10 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   Show choice). `findTwins` (in `applyFilter`): a .jpg/.jpeg/.hif/.heic with a RAW of the same path and name; hidden while
   localStorage `rawonly` (default on); `#rawonly` "RAW only · N JPEGs hidden" / "RAW + JPEG · hide N JPEGs". The first photo
   opened (and after Remove) is one that is shown. Test: `tests/pairs.spec.js`.
+- v1.20.3: **Apply to ticked copies focal length and ISO too** (the owner typed camera, lens, focal, ISO and film on one photo,
+  applied it to the others and found only the camera and film on their exports: the button copied camera, lens and film,
+  and the lens isn't printed on the border). Now `SHARED` = camera, lens, focal, iso, film; aperture, shutter and date stay
+  each frame's own. Test: `tests/shot.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

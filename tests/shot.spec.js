@@ -125,13 +125,18 @@ test('Roll details for the ticked photos, earlier cameras offered, Apply to tick
   await page.type('#shot-camera', 'pen');
   await expect(page.locator('#pinfo .sug div').first()).toHaveText('Pentax K1000');
   await page.fill('#shot-camera', 'Olympus OM-1'); await page.press('#shot-camera', 'Enter');
-  // Apply camera, lens and film to the other ticked photos
-  await expect(page.locator('#shotapply')).toHaveText('Apply camera, lens and film to 2 ticked');
+  await type(page, 'iso', '800');
+  await type(page, 'focal', '35');
+  await type(page, 'aperture', '4');
+  // Apply camera, lens, focal length, ISO and film to the other ticked photos (not the aperture)
+  await expect(page.locator('#shotapply')).toHaveText('Apply camera, lens, focal length, ISO and film to 2 ticked');
   await page.click('#shotapply');
   await page.locator('#strip .thumb canvas').nth(0).click(); await page.waitForTimeout(500);
   await expect(page.locator('#shot-camera')).toHaveValue('Olympus OM-1');
   await expect(page.locator('#shot-film')).toHaveValue('Kodak Portra 400');
-  await expect(page.locator('#shot-iso')).toHaveValue('400');        // ISO left as it was
+  await expect(page.locator('#shot-iso')).toHaveValue('800');
+  await expect(page.locator('#shot-focal')).toHaveValue('35 mm');
+  await expect(page.locator('#shot-aperture')).toHaveValue('');     // each frame's own
   // a virtual copy shares its original's details
   await page.click('#selall');                              // untick all
   await page.click('#vcopy');

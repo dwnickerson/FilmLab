@@ -2594,12 +2594,14 @@ async function showDetails(item) {
   const acts = document.createElement('div');
   acts.className = 'acts';
   const others = tickedOthers(item);
-  if (others.length && (s.camera || s.lens || s.film)) {
-    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small', id: 'shotapply', textContent: `Apply camera, lens and film to ${others.length} ticked` });
+  // everything a roll shares; aperture, shutter and date differ from frame to frame (v1.20.3: focal length and ISO too)
+  const SHARED = ['camera', 'lens', 'focal', 'iso', 'film'];
+  if (others.length && SHARED.some((k) => s[k])) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small', id: 'shotapply', textContent: `Apply camera, lens, focal length, ISO and film to ${others.length} ticked` });
     b.onclick = async () => {
-      const f2 = Object.fromEntries(['camera', 'lens', 'film'].filter((k) => s[k]).map((k) => [k, s[k]]));
+      const f2 = Object.fromEntries(SHARED.filter((k) => s[k]).map((k) => [k, s[k]]));
       await setShot(others, f2);
-      toast(`Camera, lens and film set on ${others.length} photo${others.length === 1 ? '' : 's'}.`);
+      toast(`Camera, lens, focal length, ISO and film set on ${others.length} photo${others.length === 1 ? '' : 's'}.`);
     };
     acts.append(b);
   }
