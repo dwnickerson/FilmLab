@@ -3388,6 +3388,17 @@ for (const [id, k] of [['#exup', 'exup'], ['#exsize', 'exsize'], ['#exig', 'exig
   $(id).addEventListener('input', exportUi);
 }
 if (!$('#exname').value) $('#exname').value = DEFAULT_PATTERN;
+// Instagram re-encodes every photo it gets, and shrinks a bigger one with its own sharpening. A file made
+// for it is sharpened for screens and saved at quality 100: the browser's JPEG then keeps colour at full
+// resolution (below 100 Chrome halves it, 4:2:0), and Instagram's own compression is the only one.
+// Set when Instagram is picked (and once for those who had it picked); either can be changed after.
+function igTune() {
+  if ($('#exsharp').value === '0') { $('#exsharp').value = '1'; store('exsharp', '1'); }
+  $('#exq').value = '100'; store('exq', '100'); $('#exqout').textContent = '100';
+  store('igtuned', 1);
+}
+$('#exsize').addEventListener('change', () => { if ($('#exsize').value === 'ig') { igTune(); exportUi(); } });
+if ($('#exsize').value === 'ig' && !keep('igtuned', 0)) igTune();
 $('#exqout').textContent = $('#exq').value;
 function exportUi() {
   $('#exupnote').hidden = $('#exup').value === '1';

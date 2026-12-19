@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.20.4</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.20.4'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.20.5</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.20.5'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -382,6 +382,13 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   with it; on a busy machine the page could close with History a step behind, and History was then dropped ("Earlier
   edits"). Now `loadHistory` keeps it and adds the saved edit as its last step; closing saves History too (`saveNow`,
   beforeunload and pagehide). The owner turned down Grain and Glow without a film look (asked about, then "skip it").
+- v1.20.5: **sharper Instagram exports** (the owner: ours looked softer than giving Instagram the full-size file). Measured:
+  Instagram keeps 1080 px wide (its help page), and our Lanczos shrink keeps as much fine detail as Pillow's Lanczos, so the
+  size and the resize were fine. The loss was the file: no output sharpening by default (Instagram sharpens when it shrinks a big
+  photo itself), and Chrome's JPEG below quality 100 halves the colour resolution (4:2:0; 4:4:4 at 100), and Instagram then
+  compresses it a second time. Now picking Instagram (`igTune` in main.js) sets Output sharpening to For screens (if None) and
+  Quality to 100; once for anyone who already had Instagram picked (`igtuned`); both can be changed after. Safari's encoder at
+  100 was not checked here. Help updated. Test: `tests/v18.spec.js` (JPEG sampling 0x11 for all three components).
 
 ## Ideas to work on next (none started; mock up and ask first)
 

@@ -168,11 +168,16 @@ test('Instagram export: 1080 wide, framed so Instagram never crops it', async ({
     // SOF0/SOF2 marker: height, width
     for (let i = 2; i < buf.length;) {
       const m = buf[i + 1], len = buf.readUInt16BE(i + 2);
-      if (m === 0xc0 || m === 0xc2) return { w: buf.readUInt16BE(i + 7), h: buf.readUInt16BE(i + 5), corner: null };
+      if (m === 0xc0 || m === 0xc2) return { w: buf.readUInt16BE(i + 7), h: buf.readUInt16BE(i + 5), corner: null, sampling: [0, 1, 2].map((c) => buf[i + 11 + c * 3]) };
       i += 2 + len;
     }
   };
   expect(await size({ mode: 'fit' })).toMatchObject({ w: 1080, h: 720 });
+  // picking Instagram sharpens for screens and saves at quality 100, colour at full resolution (4:4:4):
+  // Instagram compresses it again, so ours shouldn't take detail away first
+  expect(await page.inputValue('#exsharp')).toBe('1');
+  expect(await page.inputValue('#exq')).toBe('100');
+  expect((await size({ mode: 'fit' })).sampling).toEqual([0x11, 0x11, 0x11]);
   expect(await size({ mode: '3:4' })).toMatchObject({ w: 1080, h: 1440 });
   expect(await size({ mode: '4:5', bg: 'black' })).toMatchObject({ w: 1080, h: 1350 });
   // a 2:3 portrait is taller than Instagram keeps: as shot, it gets side borders in a 3:4 frame
