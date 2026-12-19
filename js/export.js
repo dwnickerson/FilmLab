@@ -153,11 +153,21 @@ function watermark(px, w, h, stride, max, { text, pos = 'br', size = 0.04, opaci
   }
 }
 
-// Instagram keeps a photo as it is when it is 1080 px wide and between 1.91:1 and 3:4
-// (help.instagram.com/1631821640426723); anything else it crops. frame: { width, mode, bg }:
+// Instagram keeps a photo as it is when it is between 1.91:1 and 3:4 (help.instagram.com/1631821640426723);
+// anything else it crops. It shows photos 1080 px wide and shrinks a bigger one itself, sharpening as it goes:
+// the owner found a full-size file posted that way kept more detail than our 1080 px one (December 2026). So the
+// photo goes into the frame at its own pixels (width 'own': ownWidth), between 1080 and 4096 px wide (max: a
+// phone's memory for a 45-60 MP photo), and Instagram does the shrinking. Sizes inside a frame are shares of its width.
+// frame: { width, mode, bg }:
 // mode 'fit' sizes the photo to that width and adds a border only when Instagram would crop it;
 // '3:4' and '4:5' put the whole photo, with a margin, in a frame of that shape.
-export const IG = { width: 1080, wide: 1.91, tall: 3 / 4 };
+export const IG = { width: 1080, max: 4096, wide: 1.91, tall: 3 / 4 };
+// the frame's width when the photo (pw × ph, its own pixels) goes in at its own size
+export function ownWidth(pw, ph, frame) {
+  const at = frameLayout(pw, ph, { ...frame, width: IG.width });
+  return Math.max(IG.width, Math.min(IG.max, Math.round(IG.width * pw / at.w)));
+}
+const sized = (pw, ph, frame) => (frame?.width === 'own' ? { ...frame, width: ownWidth(pw, ph, frame) } : frame);
 export function frameLayout(pw, ph, { width = IG.width, mode = 'fit', caption = false, camera = false, long = 0 } = {}) {
   const a = pw / ph;
   // a caption: a band under the photo, with a margin round it, for any export size
@@ -425,6 +435,7 @@ async function developOne(R, item, opts) {
     // how many source pixels go into one output pixel (across the picture as cropped)
     const [pw, ph] = outputSize(item.settings, img.width, img.height);
     if (frame?.mode === 'caption') frame = { ...frame, long: Number.isFinite(maxLong) && maxLong > 0 ? maxLong : Math.max(pw, ph) };
+    frame = sized(pw, ph, frame);
     const want = frame && format !== 'tiff16' && format !== 'hdr' ? frameLayout(pw, ph, frame).w : outputSize(item.settings, img.width, img.height, maxLong)[0];
     const k = pw / want;
     if (k > 1.05 && !preview) img = resampleHalf(img, Math.max(1, Math.round(img.width / k)), Math.max(1, Math.round(img.height / k)));
@@ -508,7 +519,7 @@ const halfFrameOf = (R, [item, pair], n, bg, camera = false) => ({ pair, bg, n, 
 export async function previewExport(R, jobs, k, opts, long = 1000) {
   const job = jobs[k], dip = !!job[1] || (opts.layout === 'halfframe' && jobs.length > 1 && opts.format !== 'tiff16' && opts.format !== 'hdr');
   const ig = opts.frame && opts.frame.mode !== 'caption';
-  const o = { format: opts.format, sharpen: opts.sharpen, wm: opts.watermark, frame: dip ? null : opts.frame, preview: true,
+  const o = { format: opts.format, sharpen: opts.sharpen, wm: opts.watermark, frame: dip ? null : ig ? { ...opts.frame, width: IG.width } : opts.frame, preview: true,   // (the same frame, drawn smaller)
     maxLong: ig ? opts.maxLong : long, film: printedFilm(R, job[0]), halfFrame: dip ? halfFrameOf(R, job, k + 1, opts.bg, !!opts.frame?.camera) : null };
   const pic = await developOne(R, job[0], o);
   return { ...pic, size: exportSize(R, job, opts, dip) };
@@ -527,7 +538,7 @@ function exportSize(R, [item, pair], { maxLong, frame = null, format = 'jpeg', u
   }
   if (frame && !flat) {
     const [pw, ph] = outputSize(item.settings, sw, sh);
-    const fr = frame.mode === 'caption' ? { ...frame, long: Number.isFinite(maxLong) && maxLong > 0 ? maxLong : Math.max(pw, ph) } : frame;
+    const fr = frame.mode === 'caption' ? { ...frame, long: Number.isFinite(maxLong) && maxLong > 0 ? maxLong : Math.max(pw, ph) } : sized(pw, ph, frame);
     const L = frameLayout(pw, ph, fr);
     return [L.FW, L.FH];
   }

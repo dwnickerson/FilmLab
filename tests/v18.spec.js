@@ -152,7 +152,7 @@ test('Remove and forget edits: the photo opens as shot next time', async ({ page
   expect(errors).toEqual([]);
 });
 
-test('Instagram export: 1080 wide, framed so Instagram never crops it', async ({ page }) => {
+test('Instagram export: the photo at its own size (at least 1080 wide), framed so Instagram never crops it', async ({ page }) => {
   const errors = await fresh(page);
   await openPhoto(page);
   const size = async (opts) => {
@@ -173,6 +173,16 @@ test('Instagram export: 1080 wide, framed so Instagram never crops it', async ({
     }
   };
   expect(await size({ mode: 'fit' })).toMatchObject({ w: 1080, h: 720 });
+  // a bigger photo goes in at its own pixels (Instagram shrinks it), up to 4096 px wide
+  const own = await page.evaluate(async () => {
+    const { frameLayout, ownWidth } = await import('./js/export.js');
+    const at = (pw, ph, mode) => { const W = ownWidth(pw, ph, { mode }); return [W, frameLayout(pw, ph, { mode, width: W }).w]; };
+    return { fit: at(3000, 2000, 'fit'), tall: at(3648, 4864, '3:4'), big: at(9000, 6000, 'fit'), small: at(900, 600, 'fit') };
+  });
+  expect(own.fit).toEqual([3000, 3000]);
+  expect(Math.abs(own.tall[1] - 3648)).toBeLessThanOrEqual(2);
+  expect(own.big).toEqual([4096, 4096]);
+  expect(own.small).toEqual([1080, 1080]);
   // picking Instagram sharpens for screens and saves at quality 100, colour at full resolution (4:4:4):
   // Instagram compresses it again, so ours shouldn't take detail away first
   expect(await page.inputValue('#exsharp')).toBe('1');

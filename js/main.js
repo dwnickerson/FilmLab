@@ -7,7 +7,7 @@ import { geometry, ASPECTS, BORDERS, apply, invert } from './geometry.js';
 import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, loadShot, saveShot, dumpAll, restoreAll, loadCached, saveCached, loadExportDir, saveExportDir } from './store.js';
 import { readLutFile } from './customlut.js';
 import { withShot } from './exif.js';
-import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN } from './export.js';
+import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN, IG } from './export.js';
 import * as session from './session.js';
 import * as ai from './ai.js';
 import { lensBlurGL, glAvailable, MAX_PX as GL_MAX_PX } from './lensblurgl.js';
@@ -3566,10 +3566,10 @@ function exOpts() {
   const ig = $('#exsize').value === 'ig', dip = exportList.length > 1 && $('#exlayout').value === 'halfframe';
   const cap = $('#excap').value === 'on', cam = $('#excam').value === 'on';
   return {
-    maxLong: ig ? (dip ? 1080 : 1440) : ($('#exsize').value === 'custom' ? parseInt($('#excustom').value, 10) : parseInt($('#exsize').value, 10)) || Infinity,
+    maxLong: ig ? (dip ? IG.max : Infinity) : ($('#exsize').value === 'custom' ? parseInt($('#excustom').value, 10) : parseInt($('#exsize').value, 10)) || Infinity,
     layout: exportList.length > 1 ? $('#exlayout').value : 'single',
     bg: $('#exigbg').value,
-    frame: ig ? { mode: $('#exig').value, bg: $('#exigbg').value, caption: cap, camera: cam }
+    frame: ig ? { width: 'own', mode: $('#exig').value, bg: $('#exigbg').value, caption: cap, camera: cam }
       : cap || cam ? { mode: 'caption', bg: $('#exigbg').value, caption: cap, camera: cam } : null,
     format: $('#exformat').value,
     sharpen: parseInt($('#exsharp').value, 10) || 0,

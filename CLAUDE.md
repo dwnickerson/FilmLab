@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.20.5</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.20.5'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.20.6</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.20.6'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -389,6 +389,15 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   compresses it a second time. Now picking Instagram (`igTune` in main.js) sets Output sharpening to For screens (if None) and
   Quality to 100; once for anyone who already had Instagram picked (`igtuned`); both can be changed after. Safari's encoder at
   100 was not checked here. Help updated. Test: `tests/v18.spec.js` (JPEG sampling 0x11 for all three components).
+- v1.20.6: **Instagram files at the photo's full size** (the owner still found our Instagram file softer than their full-size
+  export posted to Instagram, comparing the files in Photos). Checked with their files: our 1080 px file is as sharp as their
+  full-size export shrunk to 1080 with Lanczos (the camera JPEG through Filmlab both ways: a little sharper), so nothing in the
+  pipeline was broken; a 1080 px file just holds far less, and Instagram sharpens as it shrinks. The owner: "what's the point
+  in resizing if we let IG do it" and agreed to: the Instagram option keeps its frame shapes and caption, and the photo goes in
+  at its own pixels (`frame.width: 'own'` → `ownWidth`: between 1080 and `IG.max` 4096 px wide, for phone memory with 45–60 MP
+  photos); `maxLong` Infinity (a diptych: 4096 px, the pair's width). The X half's 3648 × 4864 goes in whole. The preview draws
+  the same frame at 1080 (`previewExport`); the size shown is the file's. Menu "Instagram (full size, in a shape it won't crop)";
+  the pixel sizes left the frame options. Tests: `tests/v18.spec.js` (`ownWidth`).
 
 ## Ideas to work on next (none started; mock up and ask first)
 
