@@ -185,14 +185,17 @@ export function frameLayout(pw, ph, { width = IG.width, mode = 'fit', caption = 
   return { FW, FH, w, h, x: Math.round((FW - w) / 2), y: Math.round((FH - h) / 2) };
 }
 
-// The camera line from the photo's EXIF: "FUJIFILM X100 · 23MM" and "F/9 · 1/750 · ISO 200".
+// The camera line from the photo's EXIF: "FUJIFILM X100 · 35MM" and "F/9 · 1/750 · ISO 200".
 // null when the photo has none (a screenshot, a picture from the web).
 export function cameraLine(f = {}) {
   let make = String(f.make || '').replace(/\b(corporation|corp\.?|co\.,? ?ltd\.?|company|imaging|optical|electronics)\b/gi, '').replace(/[\s,]+$/, '').trim();
   let model = String(f.model || '').trim();
   if (make && model.toLowerCase().startsWith(make.split(/\s/)[0].toLowerCase())) make = '';   // "Canon" + "Canon EOS R5"
   const body = [make, model].filter(Boolean).join(' ');
-  const focal = f.focal > 0 ? `${Math.round(f.focal)}MM` : '';
+  // the 35 mm equivalent when the file gives it (a Fujifilm X half: 10.8 mm frames like 32 mm), else the lens's own,
+  // to a tenth when it is short (v1.20.4)
+  const mm = f.focal35 > 0 ? f.focal35 : f.focal > 0 ? f.focal : 0;
+  const focal = mm ? `${mm >= 20 ? Math.round(mm) : +mm.toFixed(1)}MM` : '';
   const ap = f.aperture > 0 ? `F/${+f.aperture.toFixed(1)}` : '';
   const sh = f.shutter > 0 ? (f.shutter < 0.3 ? `1/${Math.round(1 / f.shutter)}` : `${+f.shutter.toFixed(1)}S`) : '';
   const iso = f.iso > 0 ? `ISO ${Math.round(f.iso)}` : '';
@@ -203,8 +206,8 @@ export function cameraLine(f = {}) {
 // The caption under the photo, like the printing on a film's edge, in capitals, lined up with
 // the photo's edges, in the app's IBM Plex Mono; amber on a black frame, dark grey on a white one.
 //   film caption:          FILMLAB ........................................ FILM
-//   film and camera:       FILMLAB    FUJIFILM X100 · 23MM · F/9 · 1/750 · ISO 200    FILM
-//   camera only:           FUJIFILM X100 · 23MM ........................ F/9 · 1/750 · ISO 200
+//   film and camera:       FILMLAB    FUJIFILM X100 · 35MM · F/9 · 1/750 · ISO 200    FILM
+//   camera only:           FUJIFILM X100 · 35MM ........................ F/9 · 1/750 · ISO 200
 //   half-frame diptych:    FILMLAB .......... HALF FRAME · 3 / 3A .......... FILM (one film, or none)
 //   on two films:          FILMLAB .... FILM 1 .... HALF FRAME · 3 / 3A .... FILM 2 (each under its photo)
 async function drawCaption(px, L, film, black, { caption = true, cam = null, mid = null, films = null, halves = null } = {}) {

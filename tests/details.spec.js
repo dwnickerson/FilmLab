@@ -16,6 +16,7 @@ test('photo details: one line, the rest when tapped, the place shown here but no
   expect(get('File')).toMatch(/^details\.jpg · JPEG · \d+ KB$/);
   expect(get('Size')).toBe('900 × 600 · 0.5 MP');
   expect(get('Lens')).toBe('Back triple camera 6.765mm f/1.78');
+  expect(get('Focal length')).toBe('6.8 mm · 24 mm equiv.');          // the lens's own and the 35 mm equivalent
   expect(get('Taken')).toMatch(/2026/);
   expect(get('Flash · WB')).toBe('Off · Auto');
   expect(get('Place')).toBe('34.0521° N, 118.2437° W ↗');

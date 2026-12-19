@@ -599,10 +599,12 @@ function saveHistory(item) {
 async function loadHistory(item) {
   const v = (await loadCached('hist', item.key))?.value;
   const full = (e) => ({ ...DEFAULTS, ...e });
-  if (v?.history?.length && JSON.stringify(full(v.history[v.history.length - 1])) === JSON.stringify(item.settings)) {
+  if (v?.history?.length) {
     item.history = v.history.map(full);
     item.future = (v.future || []).map(full);
     item.earlier = !!v.earlier;
+    // the edit was saved after its History (the page closed before History's save): the edit is the last step
+    if (JSON.stringify(item.history[item.history.length - 1]) !== JSON.stringify(item.settings)) { item.history.push({ ...item.settings }); item.future = []; }
   }
   // History always starts from the untouched photo: edits kept from before come in as a step of
   // their own ("Earlier edits"), so Undo, or deleting that step, takes them away.
@@ -2551,7 +2553,7 @@ async function showDetails(item) {
   const whenText = when instanceof Date && !isNaN(when) ? when.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   // what the file says, shown in grey in each box
   const file = {
-    camera: body || 'not in the file', lens: lens || 'not in the file', focal: focal ? `${+focal.toFixed(1)} mm` : '—',
+    camera: body || 'not in the file', lens: lens || 'not in the file', focal: focal ? `${+focal.toFixed(1)} mm${f35 && Math.abs(f35 - focal) > 0.5 ? ` · ${Math.round(f35)} mm equiv.` : ''}` : '—',
     aperture: ap ? `f/${+ap.toFixed(1)}` : '—', shutter: shut(sh) || '—', iso: iso ? String(Math.round(iso)) : '—', film: '—', time: whenText || '—',
   };
   // the line: the typed details over the file's
@@ -4475,7 +4477,10 @@ filmsReady
     if (!items.length) await bringBack();
   })
   .catch((e) => toast('Could not load the film looks: ' + e.message, 8000));
-window.addEventListener('beforeunload', () => { for (const [item, t] of saveTimers) { clearTimeout(t); saveEdit(item.key, item.settings); } });
+// leaving (or reloading) before a save's half second is up: the edit and its History both go now (v1.20.4: History too)
+const saveNow = () => { for (const [item, t] of saveTimers) { clearTimeout(t); saveEdit(item.key, item.settings); saveHistory(item); } saveTimers.clear(); };
+window.addEventListener('beforeunload', saveNow);
+window.addEventListener('pagehide', saveNow);
 
 // ------------------------------------------------------------------ app: offline, install, "open with"
 let installPrompt = null;

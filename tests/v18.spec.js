@@ -306,6 +306,8 @@ test('camera info line: names tidied, settings written the usual way, nothing fo
       cameraLine({ make: 'NIKON CORPORATION', model: 'NIKON Z 6', aperture: 5.6, shutter: 1 / 125 }),
       cameraLine({ make: 'SONY', model: 'ILCE-7M3', iso: 100 }),
       cameraLine({}),
+      cameraLine({ make: 'FUJIFILM', model: 'X-HF1', focal: 10.8, focal35: 32, aperture: 2.8 }),   // the X half: 32 mm equivalent
+      cameraLine({ make: 'FUJIFILM', model: 'X-HF1', focal: 10.8 }),
     ];
   });
   expect(r[0]).toEqual({ camera: 'FUJIFILM X100 · 23MM', settings: 'F/9 · 1/750 · ISO 200' });
@@ -313,6 +315,8 @@ test('camera info line: names tidied, settings written the usual way, nothing fo
   expect(r[2]).toEqual({ camera: 'NIKON Z 6', settings: 'F/5.6 · 1/125' });
   expect(r[3]).toEqual({ camera: 'SONY ILCE-7M3', settings: 'ISO 100' });
   expect(r[4]).toBeNull();
+  expect(r[5]).toEqual({ camera: 'FUJIFILM X-HF1 · 32MM', settings: 'F/2.8' });
+  expect(r[6]).toEqual({ camera: 'FUJIFILM X-HF1 · 10.8MM', settings: '' });
 });
 
 test('camera info on with a photo that has no camera data: a plain border, no error', async ({ page }) => {

@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.20.3</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.20.3'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.20.4</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.20.4'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 14 min, 107 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 107 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -374,6 +374,14 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   applied it to the others and found only the camera and film on their exports: the button copied camera, lens and film,
   and the lens isn't printed on the border). Now `SHARED` = camera, lens, focal, iso, film; aperture, shutter and date stay
   each frame's own. Test: `tests/shot.spec.js`.
+- v1.20.4: **focal length: the 35 mm equivalent on the border** (the owner's Fujifilm X half photo: line "32 mm", details
+  "10.8 mm", border "11MM", for one fixed lens; the owner said go with: equivalent where printed, both in the details).
+  `cameraLine` uses `focal35` when the file has it, else the lens's own (a tenth below 20 mm: "10.8MM"); the details' Focal
+  length row reads "10.8 mm · 32 mm equiv." A typed focal length is used as typed. Tests: `v18.spec.js`, `details.spec.js`.
+  Also **History after a quick reload**: the edit is saved half a second after a change (and when the page closes), History
+  with it; on a busy machine the page could close with History a step behind, and History was then dropped ("Earlier
+  edits"). Now `loadHistory` keeps it and adds the saved edit as its last step; closing saves History too (`saveNow`,
+  beforeunload and pagehide). The owner turned down Grain and Glow without a film look (asked about, then "skip it").
 
 ## Ideas to work on next (none started; mock up and ask first)
 
