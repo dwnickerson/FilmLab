@@ -7,7 +7,7 @@ import { geometry, ASPECTS, BORDERS, apply, invert } from './geometry.js';
 import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, loadShot, saveShot, dumpAll, restoreAll, loadCached, saveCached, loadExportDir, saveExportDir } from './store.js';
 import { readLutFile } from './customlut.js';
 import { withShot } from './exif.js';
-import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN, IG } from './export.js';
+import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN, IG, upscalePlan } from './export.js';
 import * as session from './session.js';
 import * as ai from './ai.js';
 import { lensBlurGL, glAvailable, MAX_PX as GL_MAX_PX } from './lensblurgl.js';
@@ -3400,8 +3400,31 @@ function igTune() {
 $('#exsize').addEventListener('change', () => { if ($('#exsize').value === 'ig') { igTune(); exportUi(); } });
 if ($('#exsize').value === 'ig' && !keep('igtuned', 0)) igTune();
 $('#exqout').textContent = $('#exq').value;
+// AI upscale: a line saying when it won't run (or runs at less) for the photos being exported, and why
+// (upscalePlan in export.js decides for the export itself). Diptychs are not upscaled.
+function upscaleNote() {
+  const up = parseInt($('#exup').value, 10) || 1, o = exOpts(), out = $('#exupwhy');
+  const dip = exportList.length > 1 && o.layout === 'halfframe' && o.format !== 'tiff16' && o.format !== 'hdr';
+  const plans = up > 1 && !dip ? exportList.filter((i) => i.img).map((i) => {
+    let sw = i.img.fullW || i.img.width, sh = i.img.fullH || i.img.height;
+    const c = Math.min(1, R.maxTex / Math.max(sw, sh));
+    sw = Math.round(sw * c); sh = Math.round(sh * c);
+    return { i, ...upscalePlan(sw, sh, up, o.maxLong, R.maxTex) };
+  }) : [];
+  const off = plans.filter((p) => p.why), p = off[0];
+  out.hidden = !p;
+  if (!p) return;
+  const mp = (n) => (n < 10 ? +n.toFixed(1) : Math.round(n));
+  const one = plans.length === 1, who = one ? 'This photo' : p.i.file.name;
+  const why = p.why === 'size' ? `${one ? 'The export isn’t' : `${who}: the export isn’t`} bigger than the photo (${p.long} px long side), so it won’t be upscaled. Pick Full size, or a Custom size over ${p.long} px.`
+    : p.why === 'mp' ? `${who} is ${mp(p.mp)} MP: ${up}× would make ${mp(p.out)} MP, over the ${p.max} MP limit, so it won’t be upscaled. AI upscale ${up}× is for photos up to ${mp(p.max / up / up)} MP.`
+    : `${who}: ${up}× would be over the ${p.max} MP limit, so it will be upscaled ${p.f}×.`;
+  const skipped = off.filter((q) => q.why !== 'less').length;
+  out.textContent = one ? why : `${skipped ? `${skipped} of ${plans.length} photos won’t be upscaled. ` : ''}${why}`;
+}
 function exportUi() {
   $('#exupnote').hidden = $('#exup').value === '1';
+  upscaleNote();
   $('#excustomrow').hidden = $('#exsize').value !== 'custom';
   const fmt = $('#exformat').value, ig = $('#exsize').value === 'ig';
   const flat = fmt === 'tiff16' || fmt === 'hdr';

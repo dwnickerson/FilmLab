@@ -4,6 +4,18 @@
 import { decodeRaw, decode, isRaw } from './decode.js';
 import { upscale as aiUpscale, upscaleTiles } from './ai.js';
 const UP_MAX = 36e6;          // AI upscale: at most this many pixels out
+// AI upscale of a sw × sh picture to `up`×: the factor it runs at (f, 1 when it doesn't) and why not:
+// 'size' (the export isn't bigger than the picture) or 'mp' (even 2× would be past UP_MAX or the GPU's limit);
+// 'less' when it runs, but at less than asked. The Export dialog's note says so (main.js upscaleNote).
+export function upscalePlan(sw, sh, up, maxLong, limit) {
+  const long = Math.max(sw, sh);
+  let f = up;
+  while (f > 1 && (sw * sh * f * f > UP_MAX || long * f > limit)) f /= 2;
+  if (!(up > 1)) return { f: 1, why: '' };
+  if (!(maxLong > long * 1.05)) return { f: 1, why: 'size', long };
+  if (!(f > 1)) return { f: 1, why: 'mp', mp: sw * sh / 1e6, out: sw * sh * up * up / 1e6, max: UP_MAX / 1e6 };
+  return { f, why: f < up ? 'less' : '', max: UP_MAX / 1e6 };
+}
 import { outputSize } from './geometry.js';
 import { edgeName } from './contact.js';
 import { halfToFloat, toHalf } from './half.js';
@@ -421,10 +433,8 @@ async function developOne(R, item, opts) {
   if (fix && !preview) await fix(item, img);   // AI denoise and removed objects (main.js); lens blur comes later
   if (up > 1 && !preview) {
     // only when the export is to be bigger than the picture, and not past UP_MAX or the GPU's limit
-    const long = Math.max(img.width, img.height);
-    let f = up;
-    while (f > 1 && (img.width * img.height * f * f > UP_MAX || long * f > limit)) f /= 2;
-    if (f > 1 && maxLong > long * 1.05) {
+    const { f } = upscalePlan(img.width, img.height, up, maxLong, limit);
+    if (f > 1) {
       const tiles = upscaleTiles(img.width, img.height);
       const big = await aiUpscale(img, f, (done, total, text) => say?.(text || `${item.file.name}: AI upscale ${f}×, ${done} of ${total || tiles}…`));
       big.baseEV = img.baseEV;
@@ -532,9 +542,8 @@ function exportSize(R, [item, pair], { maxLong, frame = null, format = 'jpeg', u
   let sw = item.img.fullW || item.img.width, sh = item.img.fullH || item.img.height;
   const c = Math.min(1, limit / Math.max(sw, sh)); sw = Math.round(sw * c); sh = Math.round(sh * c);
   if (up > 1) {   // as developOne: only when the export is to be bigger than the picture
-    let f = up;
-    while (f > 1 && (sw * sh * f * f > UP_MAX || Math.max(sw, sh) * f > limit)) f /= 2;
-    if (f > 1 && maxLong > Math.max(sw, sh) * 1.05) { sw *= f; sh *= f; }
+    const { f } = upscalePlan(sw, sh, up, maxLong, limit);
+    if (f > 1) { sw *= f; sh *= f; }
   }
   if (frame && !flat) {
     const [pw, ph] = outputSize(item.settings, sw, sh);

@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.20.6</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.20.6'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.20.7</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.20.7'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 107 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 108 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -398,6 +398,14 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   photos); `maxLong` Infinity (a diptych: 4096 px, the pair's width). The X half's 3648 × 4864 goes in whole. The preview draws
   the same frame at 1080 (`previewExport`); the size shown is the file's. Menu "Instagram (full size, in a shape it won't crop)";
   the pixel sizes left the frame options. Tests: `tests/v18.spec.js` (`ownWidth`).
+- v1.20.7: **AI upscale says when it won't run** (the owner: "the upscale in the export does not appear to work"; their
+  X half photos are 17.7 MP, so 2× = 71 MP, over `UP_MAX` 36 MP, and the export quietly used the photo's own size; at
+  2048/4096 the export isn't bigger than the photo). `upscalePlan(sw, sh, up, maxLong, limit)` in export.js is now the one
+  place that decides (developOne, exportSize); `upscaleNote()` in main.js (from `exportUi`) fills `#exupwhy` above the
+  usual note: "This photo is 17.7 MP: 2× would make 71 MP, over the 36 MP limit, so it won't be upscaled. AI upscale 2× is
+  for photos up to 9 MP.", "The export isn't bigger than the photo (N px long side)…", or "…will be upscaled 2×" when 4× is
+  too big; several photos: "k of N photos won't be upscaled." and the first one's reason. Diptychs: no line (not upscaled).
+  The owner said yes to the line without a mockup. Test: `tests/upscale.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
