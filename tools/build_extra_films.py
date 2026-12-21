@@ -101,7 +101,9 @@ SPEKTRALAB_BW = [  # profile, key, name, iso, grain, grain size (as the other B&
 ]
 
 # Spectral Film LUT: negative, print, exposure compensation (stops), green printer light
-SFL = [("KODAK_5222", "KODAK_2302", 3.0, -0.082, "sfl-double-x-2302", "Eastman Double-X 5222 → 2302 print", 250, 0.03, 1.2)]
+# negative, print (None: the negative scanned, inverted at gamma 2.2), exposure, print light, key, name, iso, grain, size, kind
+SFL = [("KODAK_5222", "KODAK_2302", 3.0, -0.082, "sfl-double-x-2302", "Eastman Double-X 5222 → 2302 print", 250, 0.03, 1.2, "bw cine"),
+       ("KODAK_2238", None, 0.3, 0.0, "sfl-kodak-2238", "Kodak 2238 (datasheet)", 25, 0.01, 0.8, "bw")]
 
 RECIPES = [  # EmulsionPresets file (Presets/Black-White/), key, name, iso
     ("Kodak Panatomic-X 32.xmp", "ep-panatomic-x", "Kodak Panatomic-X 32 (approximate)", 32),
@@ -184,18 +186,24 @@ def use_spektralab(checkout):
 
 
 def sfl_table(python, neg, prnt, exp_comp, green_light):
-    """33^3 x 3 bytes from spectral_film_lut, run in its own Python, on the same grid."""
+    """33^3 x 3 bytes from spectral_film_lut, run in its own Python, on the same grid.
+    Stocks it lacks come from tools/ (kodak_2238.py). prnt None: the negative scanned and inverted."""
     code = f"""
 import sys, numpy as np, spectral_film_lut as S
+sys.path.insert(0, {str(ROOT / "tools")!r})
+import kodak_2238
+for k in dir(kodak_2238):
+    if k.startswith("KODAK_"): setattr(S, k, getattr(kodak_2238, k))
 from spectral_film_lut.film_spectral import FilmSpectral
 from spectral_film_lut.core.utils import film_conversion
 G, black = {GRID}, {CIN_BLACK!r}
 c = (10 ** ((np.arange(G) / (G - 1) * 1023 - 685) / 300) - black) / (1 - black)
 b, g, r = np.meshgrid(c, c, c, indexing="ij")
-neg, prn = FilmSpectral(S.{neg}), FilmSpectral(S.{prnt})
-neg.set_color_checker(); prn.set_color_checker()
-out = film_conversion(np.stack([r, g, b], -1).astype(np.float32), neg, prn, input_colorspace="sRGB",
-                      output_gamut="Rec. 709", gamma_func="sRGB", exp_comp={exp_comp}, green_light={green_light})
+neg = FilmSpectral(S.{neg}); neg.set_color_checker()
+rgb = np.stack([r, g, b], -1).astype(np.float32)
+{f'prn = FilmSpectral(S.{prnt}); prn.set_color_checker()' if prnt else 'prn = None'}
+out = film_conversion(rgb, neg, prn, input_colorspace="sRGB", output_gamut="Rec. 709", gamma_func="sRGB",
+                      exp_comp={exp_comp}, **({dict(green_light=green_light) if prnt else dict(inversion=True, inversion_gamma=2.2)!r}))
 out = np.clip(np.asarray(out), 0, 1)
 out = np.repeat(out, 3, -1) if out.shape[-1] == 1 else out
 sys.stdout.buffer.write((out * 255 + 0.5).astype(np.uint8).tobytes())
@@ -263,10 +271,12 @@ def cube_table(path):
 
 
 def main():
-    pfx = Path(sys.argv[1]) if len(sys.argv) > 1 else None
-    spl = Path(sys.argv[2]) if len(sys.argv) > 2 else None
-    sfl = Path(sys.argv[3]) if len(sys.argv) > 3 else None
-    emu = Path(sys.argv[4]) if len(sys.argv) > 4 else None
+    # --only=SOURCE: rebuild only that source's films, keeping every other film as it is
+    only = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--only=")]
+    args = [a for a in sys.argv[1:] if not a.startswith("--only=")]
+    replace = set(only) if only else set(SOURCES)
+    arg = lambda i, src: Path(args[i]) if len(args) > i and args[i] != "-" and src in replace else None
+    pfx, spl, sfl, emu = arg(0, "picturefx"), arg(1, "spektralab"), arg(2, "spectral_film_lut"), arg(3, "emulsionpresets")
     meta = json.loads((DATA / "films.json").read_text())
     cols = meta["cols"]
     atlas = np.asarray(Image.open(DATA / "films.png").convert("RGB"))
@@ -276,9 +286,16 @@ def main():
         return atlas[y0:y0 + GRID, x0:x0 + GRID * GRID].reshape(GRID, GRID, GRID, 3).transpose(1, 0, 2, 3).tobytes()
 
     films, blocks = [], []
+    same = meta.setdefault("same", {})     # a look dropped as a copy -> the look with the same table (old edits use it)
     for f in meta["films"]:
-        if f["source"] not in SOURCES:
-            blocks.append(old_table(f["index"]))
+        if f["source"] not in replace:
+            t = old_table(f["index"])
+            twin = next((g for g, u in zip(films, blocks) if u == t), None)
+            if twin:                         # the same table twice (G'MIC files some under two names): keep the first
+                print("same table:", f["name"], "=", twin["name"], "(dropped)")
+                same[f["key"]] = twin["key"]
+                continue
+            blocks.append(t)
             f["index"] = len(films)
             films.append(f)
 
@@ -290,22 +307,23 @@ def main():
         films.append(m)
         blocks.append(table)
 
-    for film, name, iso, grain, size, hal in VISION3:
+    want = lambda src: src in replace
+    for film, name, iso, grain, size, hal in (VISION3 if want("spektrafilm") else []):
         for prnt, pname in PRINTS:
             print(name, pname, flush=True)
             add(spektrafilm_table(film, prnt), key=f"spk-{film}-{prnt}", name=f"{name} → {pname} print", iso=iso,
                 kind="cine", source="spektrafilm", ev=0.3, halation=hal, grain=grain, grain_size=size)
-    for film, name, kind, iso, paper, grain, size, hal, ev in MORE:
+    for film, name, kind, iso, paper, grain, size, hal, ev in (MORE if want("spektrafilm") else []):
         print(name, flush=True)
         add(spektrafilm_table(film, paper or KODAK_PAPER, scan=paper is None), key=f"spk-{film}", name=name, iso=iso,
             kind=kind, source="spektrafilm", ev=ev, halation=hal, grain=grain, grain_size=size)
     films_by = {f: (n, iso, g, sz) for f, n, iso, g, sz in DARKROOM_FILMS}
-    for film, name, iso, grain, size in DARKROOM_FILMS:
+    for film, name, iso, grain, size in (DARKROOM_FILMS if want("spektrafilm") else []):
         for key, label, enl, ev in DARKROOM:
             print(name, label, flush=True)
             add(spektrafilm_table(film, KODAK_PAPER, enl), key=f"spk-{film}-{key}", name=f"{name} · {label}", iso=iso,
                 kind="print", source="spektrafilm", ev=ev, halation=0.3, grain=grain, grain_size=size)
-    for film, paper in PAIRINGS:
+    for film, paper in (PAIRINGS if want("spektrafilm") else []):
         name, iso, grain, size = films_by[film]
         print(name, paper, flush=True)
         add(spektrafilm_table(film, paper), key=f"spk-{film}-{paper}", name=f"{name} on {PAPERS[paper]}", iso=iso,
@@ -324,9 +342,9 @@ def main():
                 key=key, name=name, iso=iso, kind="bw", source="spektralab", ev=0.0, mono=True,
                 halation=0.15, hal_thr=0.93, grain=grain, grain_size=size)
     if sfl:
-        for neg, prnt, ec, gl, key, name, iso, grain, size in SFL:
+        for neg, prnt, ec, gl, key, name, iso, grain, size, kind in SFL:
             print(name, flush=True)
-            add(sfl_table(sfl, neg, prnt, ec, gl), key=key, name=name, iso=iso, kind="bw cine",
+            add(sfl_table(sfl, neg, prnt, ec, gl), key=key, name=name, iso=iso, kind=kind,
                 source="spectral_film_lut", ev=0.0, mono=True, halation=0.15, hal_thr=0.93, grain=grain, grain_size=size)
     if emu:
         for file, key, name, iso in RECIPES:

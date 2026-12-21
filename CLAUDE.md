@@ -1,6 +1,6 @@
 # Filmlab: notes for Claude
 
-A browser photo editor (RAW, JPEG, TIFF) with 175 film looks, installable as a PWA. Everything runs on the
+A browser photo editor (RAW, JPEG, TIFF) with 171 film looks, installable as a PWA. Everything runs on the
 device; nothing is uploaded. No build step: plain ES modules served as static files.
 
 - Live: https://dwnickerson.github.io/FilmLab/ (GitHub Pages from `main`)
@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.20.8</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.20.8'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.21.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.21.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 109 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 111 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -410,6 +410,23 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   it was: `#aa7832` / `#787878` in the middle of the caption and along a diptych's top, from v1.9 / v1.19.10). Recommended and
   agreed ("a bit distracting"): one colour, `#e8a03c` on black, `#333` on white, as a film's edge printing; the camera line
   stays smaller (down to 70%) to read as secondary. Test: `tests/v18.spec.js` (peak red under the photo, middle vs left).
+
+- v1.21.0: **Kodak 2238, no exact copies, a Fujifilm camera group** (the owner shot Kodak 2238 Panchromatic Separation Film and
+  sent its data sheet, TI2404). `tools/kodak_2238.py`: the sheet's spectral sensitivity and green-filter D-96 / D-97 curves read
+  off the 300 dpi page renders (pixel colours along each curve), in spectral_film_lut's FilmData format; the relative exposure
+  axis placed so 0.1 over fog on D-96 6 min sits at ISO 25's speed point (shift −2.34). Very blue-sensitive: blue sky goes near
+  white, reds dark. The owner picked **B** of A: printed on 2302, B: the negative scanned, C: D-97 punchy: `sfl-kodak-2238`
+  "Kodak 2238 (datasheet)", kind bw, ISO 25, grain 0.01 / 0.8, D-96 6 min scanned (`film_conversion` with no print,
+  `inversion=True, inversion_gamma=2.2`), +0.3 stops. **Doubles**: five looks were byte-identical tables under two names
+  (G'MIC files some twice): HP5 Plus 400 (G'MIC) = Ilford HPS 800, Portra 160 NC / VC = 160NC / VC, Neopan 1600 (G'MIC),
+  Delta 3200 (G'MIC); the later one is dropped and films.json `same` maps its key to the kept one (renderer `filmByKey`
+  aliases it, so old edits render the same; favorites and recents are moved over at start). Same name but a different table
+  (e.g. Fujifilm Superia 400 vs Fujicolor Superia 400) stayed. `build_extra_films.py` now drops any same table
+  itself and takes `--only=SOURCE` (rebuild one source, keep every other film): this release ran
+  `--only=spectral_film_lut`, every other table unchanged. 175 → 171 looks (share card remade). **Fujifilm camera** group
+  (the owner picked mockup B: after Infrared; and "all Fuji camera sims should be in the Fuji camera tab"): the 15
+  `gmic-fujixtransiii-*` looks have tile kind `fuji` only (`FUJI_CAM`), no longer under Color negative, Slide or B&W.
+  Tests: `tests/app.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

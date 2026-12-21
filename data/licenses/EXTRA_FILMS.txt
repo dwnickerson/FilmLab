@@ -53,6 +53,16 @@ Eastman Double-X 5222 → 2302 print (source "spectral_film_lut")
   exposure and the green printer light at -0.082, so 18% grey prints where the other films
   put it. Its defaults are otherwise unchanged.
 
+Kodak 2238 (datasheet) (source "spectral_film_lut")
+
+  Kodak 2238 Panchromatic Separation Film's curves read off Kodak's data sheet TI2404 for
+  Filmlab (tools/kodak_2238.py): the spectral sensitivity, and the green-filter
+  characteristic curves in D-96 (4, 6, 8 min) and D-97 (2, 4, 6 min), in spectral_film_lut's
+  FilmData format. The sheet's relative exposure axis was placed so that 0.1 above fog on the
+  D-96 6 min curve sits at the ISO 25 speed point. Rendered by Spectral Film LUT (above) on
+  the same grid: the D-96 6 min negative scanned and inverted (inversion gamma 2.2, no print
+  film), 0.3 stops more exposure.
+
 Kodak Panatomic-X 32, Verichrome Pan, Technical Pan and Recording Film 2475, all
 "(approximate)" (source "emulsionpresets")
 

@@ -208,8 +208,9 @@ for (const group of Object.keys(SLIDERS)) {
   groupResets[group] = { b, keys };
 }
 
-const KINDS = [['all', 'All'], ['fav', '★ Favorites'], ['recent', '🕘 Recent'], ['neg', 'Color negative'], ['slide', 'Slide'], ['bw', 'Black & white'], ['instant', 'Instant'], ['xpro', 'Cross-process'], ['cine', 'Cinema'], ['print', 'Darkroom'], ['ir', 'Infrared'], ['mine', 'Mine']];
+const KINDS = [['all', 'All'], ['fav', '★ Favorites'], ['recent', '🕘 Recent'], ['neg', 'Color negative'], ['slide', 'Slide'], ['bw', 'Black & white'], ['instant', 'Instant'], ['xpro', 'Cross-process'], ['cine', 'Cinema'], ['print', 'Darkroom'], ['ir', 'Infrared'], ['fuji', 'Fujifilm camera'], ['mine', 'Mine']];
 let filmKind = 'all';
+const FUJI_CAM = /^gmic-fujixtransiii-/;
 const filmTiles = new Map();     // key (or '' for none) -> { btn, canvas }
 
 // a look the person picked: kept in Recent (the last 9, newest first) and its name shown over the photo
@@ -261,7 +262,9 @@ function buildFilms(films) {
     const c = document.createElement('canvas'); c.width = 3; c.height = 2;
     btn.append(c);
     const span = document.createElement('span'); span.textContent = f.name.replace(/^(Kodak|Fujifilm|Fujicolor|Ilford|Agfa|Lomography|Rollei) /, ''); btn.append(span);
-    btn.dataset.kind = f.kind + (/infrared|aerochrome/i.test(f.name) ? ' ir' : '');   // infrared films also show under Infrared
+    // Fujifilm cameras' own film simulations only under Fujifilm camera (the owner picked mockup B);
+    // infrared films also show under Infrared
+    btn.dataset.kind = FUJI_CAM.test(f.key) ? 'fuji' : f.kind + (/infrared|aerochrome/i.test(f.name) ? ' ir' : '');
     btn.onclick = () => {
       if (held) { held = false; return; }      // a press-and-hold only tried it
       tryLook(null);
@@ -808,7 +811,8 @@ function syncUi() {
   syncTabDots(s);
   $('#fullpic').hidden = !s.crop && !(s.aspect && s.aspect !== 'original');
   sliderEls.cropX.el.hidden = sliderEls.cropY.el.hidden = true;   // older edits only: the frame is dragged now
-  for (const [key, t] of filmTiles) t.btn.classList.toggle('on', (s.film || '') === key);
+  const on = R.same?.[s.film] || s.film || '';     // an edit made with a look since dropped as a copy
+  for (const [key, t] of filmTiles) t.btn.classList.toggle('on', on === key);
   markCameraLook();
   // the film's own sliders: always shown, usable once a look is picked
   for (const k of ['strength', 'grain', 'halation']) { sliderEls[k].input.disabled = !s.film; sliderEls[k].el.classList.toggle('off', !s.film); }
@@ -4506,6 +4510,10 @@ $('#restore').onchange = async (e) => {
 const filmsReady = R.loadFilms(new URL('../data/', import.meta.url));
 filmsReady
   .then(async () => {
+    // favorites and recent looks that were dropped as copies of another look: that look instead
+    const live = (k) => R.same[k] || k;
+    if ([...favs].some((k) => R.same[k])) { const f = [...favs].map(live); favs.clear(); f.forEach((k) => favs.add(k)); store('favs', [...favs]); }
+    if (recent.some((k) => R.same[k])) { recent = [...new Set(recent.map(live))]; store('recent', recent); }
     buildKinds(); buildFilms(R.setCustomFilms(await loadLuts()));
     if (R.missingFilms) toast(`${R.missingFilms} newer looks will show the next time you are online.`, 6000);
     if (!items.length) await bringBack();

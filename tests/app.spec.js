@@ -165,3 +165,53 @@ for (const width of [360, 390, 430]) {
     expect(over).toEqual([]);
   });
 }
+
+test('no two looks are the same table; a dropped copy\'s favorite moves to its twin; Kodak 2238 sees blue (v1.21.0)', async ({ page }) => {
+  const errors = await fresh(page);
+  await page.evaluate(() => localStorage.setItem('filmlab.favs', JSON.stringify(['gmic-negative-old-ilford-delta-3200', 'portra400'])));
+  await page.reload();
+  await expect(page.locator('#kindcount')).toHaveText(`${FILMS.length} looks`);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('filmlab.favs')))).toEqual(['delta3200', 'portra400']);
+  const got = await page.evaluate(async () => {
+    const meta = await (await fetch('data/films.json')).json();
+    const img = await createImageBitmap(await (await fetch('data/films.png')).blob());
+    const c = new OffscreenCanvas(img.width, img.height), g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const G = meta.grid, seen = new Map(), same = [];
+    for (const f of meta.films) {
+      const x = (f.index % meta.cols) * G * G, y = Math.floor(f.index / meta.cols) * G;
+      const d = g.getImageData(x, y, G * G, G).data;
+      let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d[i]) >>> 0;
+      const k = h + ':' + d.length;
+      if (seen.has(k)) same.push(seen.get(k) + ' = ' + f.name); else seen.set(k, f.name);
+    }
+    // 2238: a blue and a red of the same strength (around mid grey on the grid): the blue comes out far lighter
+    const f = meta.films.find((q) => q.key === 'sfl-kodak-2238');
+    const at = (r, gg, b) => { const x = (f.index % meta.cols) * G * G + b * G + r, y = Math.floor(f.index / meta.cols) * G + gg; return g.getImageData(x, y, 1, 1).data[0]; };
+    return { same, dropped: Object.keys(meta.same || {}), f: f && { name: f.name, kind: f.kind, mono: f.mono }, blue: at(10, 10, 18), red: at(18, 10, 10) };
+  });
+  expect(got.same).toEqual([]);
+  expect(got.dropped.length).toBeGreaterThanOrEqual(5);
+  expect(got.f).toEqual({ name: 'Kodak 2238 (datasheet)', kind: 'bw', mono: true });
+  expect(got.blue).toBeGreaterThan(got.red + 60);
+  expect(errors).toEqual([]);
+});
+
+test('Fujifilm camera: the cameras\' film simulations only in their own group (v1.21.0)', async ({ page }) => {
+  const errors = await fresh(page);
+  const fuji = FILMS.filter((f) => f.key.startsWith('gmic-fujixtransiii-'));
+  expect(fuji.length).toBe(15);
+  await openPhoto(page, 'sample.jpg');
+  const kinds = page.locator('#filmkinds button');
+  await expect(kinds.filter({ hasText: 'Fujifilm camera' })).toHaveCount(1);
+  const order = await kinds.evaluateAll((b) => b.map((x) => x.dataset.kind).filter(Boolean));
+  expect(order.indexOf('fuji')).toBe(order.indexOf('ir') + 1);
+  await kinds.filter({ hasText: 'Fujifilm camera' }).click();
+  const shown = await page.locator('#films .film:not([hidden])').evaluateAll((t) => t.map((x) => x.dataset.key).filter(Boolean));
+  expect(shown.sort()).toEqual(fuji.map((f) => f.key).sort());
+  for (const g of ['neg', 'slide', 'bw']) {
+    await page.click(`#filmkinds button[data-kind="${g}"]`);
+    expect(await page.locator('#films .film:not([hidden])').evaluateAll((t) => t.filter((x) => /fujixtransiii/.test(x.dataset.key)).length)).toBe(0);
+  }
+  expect(errors).toEqual([]);
+});

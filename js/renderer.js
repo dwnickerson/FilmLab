@@ -350,6 +350,7 @@ export class Renderer {
       img = await atlas(new URL('films.png?fresh=' + Date.now(), base), { cache: 'reload' }).catch(() => img0);
       if (img.height < img0.height) img = img0;
     }
+    this.same = meta.same || {};          // a look dropped as an exact copy of another -> that look
     const films = meta.films.filter(fits(img));
     this.missingFilms = meta.films.length - films.length;
     this.atlas = img;
@@ -387,6 +388,7 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     this.films = films;
     this.filmByKey = Object.fromEntries(films.map((f) => [f.key, f]));
+    for (const [gone, to] of Object.entries(this.same || {})) if (this.filmByKey[to] && !this.filmByKey[gone]) this.filmByKey[gone] = this.filmByKey[to];
     return films;
   }
 
