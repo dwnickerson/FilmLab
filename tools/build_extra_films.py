@@ -56,6 +56,27 @@ GRID = 33
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 SOURCES = ("spektrafilm", "picturefx", "spektralab", "spectral_film_lut", "emulsionpresets")
+
+# One look per film (the owner, December 2026: "if we have films with same name keep the one that is the most correct
+# to the actual film"). Dropped look -> the one kept. Modelled from the maker's datasheet beats a hand-made table;
+# between two unmeasured tables, the one nearer a measured model of the same or the next stock.
+PREFER = {
+    "trix400": "spl-tri-x-400", "gmic-bw-kodak-tri-x-400": "spl-tri-x-400",            # datasheet (F-4017)
+    "gmic-negative-new-kodak-tri-x-400-alt": "spl-tri-x-400",
+    "tmax100": "spl-tmax-100", "tmax400": "spl-tmax-400",                                # datasheet (F-4016, F-4043)
+    "tmax3200": "spl-tmax-p3200", "gmic-negative-new-kodak-tmax-3200": "spl-tmax-p3200",
+    "gmic-negative-new-kodak-tmax-3200-alt": "spl-tmax-p3200",
+    "gmic-negative-new-kodak-portra-400": "portra400",                                   # spektrafilm (datasheet)
+    "gmic-negative-color-kodak-ektar-100": "ektar100",
+    "gmic-colorslide-kodak-kodachrome-64-generic": "kodachrome64",
+    "gmic-negative-old-fuji-superia-400": "superia400",      # M-Film's is nearer spektrafilm's X-TRA 400 (25 vs 36)
+    "velvia50": "gmic-colorslide-fuji-velvia-50",            # G'MIC's is nearer spektrafilm's Velvia 100 (25 vs 45)
+    "hp5": "gmic-negative-new-ilford-hp-5",                  # M-Film's darkens blue like a yellow filter; G'MIC's is
+                                                             # panchromatic and nearer the Tri-X / T-Max 400 datasheets
+    "gmic-colorslide-fuji-fp-100c": "gmic-instant-pro-fuji-fp-100c",      # the lifted, cool blacks of the print;
+    "gmic-instant-pro-fuji-fp-100c-alt": "gmic-instant-pro-fuji-fp-100c",  # these two were nearly the same table
+}
+RENAME = {"gmic-negative-new-ilford-hp-5": "Ilford HP5 Plus 400"}
 CIN_BLACK = 10 ** ((95 - 685) * 0.002 / 0.6)
 
 VISION3 = [  # profile, name, iso, grain, grain size, halation (as M-Film's CineStill 800T/400T, without the remjet glow)
@@ -288,6 +309,11 @@ def main():
     films, blocks = [], []
     same = meta.setdefault("same", {})     # a look dropped as a copy -> the look with the same table (old edits use it)
     for f in meta["films"]:
+        if f["key"] in PREFER:
+            same[f["key"]] = PREFER[f["key"]]
+            print("one look per film:", f["name"], "->", PREFER[f["key"]], "(dropped)")
+            continue
+        f["name"] = RENAME.get(f["key"], f["name"])
         if f["source"] not in replace:
             t = old_table(f["index"])
             twin = next((g for g, u in zip(films, blocks) if u == t), None)
@@ -367,6 +393,11 @@ def main():
         oxipng.optimize(DATA / "films.png", level=6, strip=oxipng.StripChunks.safe(), deflate=oxipng.Deflaters.zopfli(15))
     except ImportError:
         print("(pip install pyoxipng to make films.png 11% smaller)")
+    keys = {f["key"] for f in films}
+    for k, to in list(same.items()):         # an old key whose look was dropped later: on to the one kept
+        while to not in keys and to in same: to = same[to]
+        same[k] = to
+    assert all(to in keys for to in same.values()), same
     meta["films"] = films
     (DATA / "films.json").write_text(json.dumps(meta, indent=1))
     print(f"{n} films -> {DATA / 'films.png'} ({(DATA / 'films.png').stat().st_size // 1024} KB)")

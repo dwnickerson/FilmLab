@@ -78,9 +78,7 @@ test('film search finds looks across groups, ignoring dashes and case', async ({
   const visible = () => page.evaluate(() => [...document.querySelectorAll('#films .film')].filter((b) => !b.hidden).map((b) => b.title.replace(/ · ISO \d+$/, '')));
   await page.click('#filmkinds button[data-kind=slide]');          // a group that has no Tri-X in it
   await page.fill('#filmsearch', 'trix');
-  const trix = await visible();
-  expect(trix.length).toBeGreaterThan(2);
-  expect(trix.every((n) => /tri-x/i.test(n))).toBe(true);
+  expect(await visible()).toEqual(['Kodak Tri-X 400 (datasheet)']);   // one look per film since v1.21.1
   await expect(page.locator('#kindcount')).toContainText('match');
   await page.fill('#filmsearch', 'tmax 3200');
   expect((await visible()).every((n) => /t-max.*3200/i.test(n))).toBe(true);
@@ -107,7 +105,7 @@ test('undo puts the picture back', async ({ page }) => {
   await fresh(page);
   await openPhoto(page);
   const before = await canvasFingerprint(page);
-  await pickFilm(page, 'Fujichrome Velvia 50');
+  await pickFilm(page, 'Fujifilm Velvia 50');
   expect(diff(before, await canvasFingerprint(page))).toBeGreaterThan(2);
   await page.click('#undo');
   await page.waitForTimeout(800);
@@ -191,7 +189,11 @@ test('no two looks are the same table; a dropped copy\'s favorite moves to its t
     return { same, dropped: Object.keys(meta.same || {}), f: f && { name: f.name, kind: f.kind, mono: f.mono }, blue: at(10, 10, 18), red: at(18, 10, 10) };
   });
   expect(got.same).toEqual([]);
-  expect(got.dropped.length).toBeGreaterThanOrEqual(5);
+  // one look per film (v1.21.1): no two names for the same film, and old keys go to the look kept
+  const film = (n) => n.toLowerCase().replace(/\((g'mic|alt|datasheet)\)|fujichrome|fujicolor|fujifilm|kodak|ilford|plus|[^a-z0-9]/g, '');
+  const names = FILMS.map((f) => film(f.name));
+  expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
+  expect(got.dropped.length).toBeGreaterThanOrEqual(21);
   expect(got.f).toEqual({ name: 'Kodak 2238 (datasheet)', kind: 'bw', mono: true });
   expect(got.blue).toBeGreaterThan(got.red + 60);
   expect(errors).toEqual([]);

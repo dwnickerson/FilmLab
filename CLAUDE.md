@@ -1,6 +1,6 @@
 # Filmlab: notes for Claude
 
-A browser photo editor (RAW, JPEG, TIFF) with 171 film looks, installable as a PWA. Everything runs on the
+A browser photo editor (RAW, JPEG, TIFF) with 155 film looks, installable as a PWA. Everything runs on the
 device; nothing is uploaded. No build step: plain ES modules served as static files.
 
 - Live: https://dwnickerson.github.io/FilmLab/ (GitHub Pages from `main`)
@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.21.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.21.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.21.1</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.21.1'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -427,6 +427,16 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   (the owner picked mockup B: after Infrared; and "all Fuji camera sims should be in the Fuji camera tab"): the 15
   `gmic-fujixtransiii-*` looks have tile kind `fuji` only (`FUJI_CAM`), no longer under Color negative, Slide or B&W.
   Tests: `tests/app.spec.js`.
+
+- v1.21.1: **one look per film** (the owner: "if we have films with same name keep the one that is the most correct to the
+  actual film"; and FP 100C / FP-100C (alt): "keep only one, in line with the rest naming convention"). `PREFER` in
+  `build_extra_films.py` (dropped key → kept key, into films.json `same`; chains resolved) and `RENAME`. Rule: a datasheet
+  model wins (Tri-X, T-Max 100/400/P3200 → spektralab; Portra 400, Ektar 100, Kodachrome 64 → spektrafilm via M-Film);
+  between unmeasured tables, the one nearer a measured model (mean difference over the scene range of the grid):
+  Superia 400 → M-Film's (25 from spektrafilm's X-TRA 400; G'MIC's 36), Velvia 50 → G'MIC's (25 from Velvia 100; M-Film's
+  45), HP5 → G'MIC's "Ilford HP5" renamed Ilford HP5 Plus 400 (M-Film's look darkens blue like a yellow filter);
+  FP-100C → the Instant Pro one (lifted, cool blacks; FP 100C and (alt) were nearly one table, neutral and deep). 16
+  dropped, 171 → 155 looks; kept tables unchanged. Test: `tests/app.spec.js` (no two names for one film).
 
 ## Ideas to work on next (none started; mock up and ask first)
 
