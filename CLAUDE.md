@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.20.7</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.20.7'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.20.8</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.20.8'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 108 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 109 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -323,7 +323,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   top edge; and X of X: ⇄ on the preview, Y: a button under it). Camera info (`#excam`, now shown for a diptych too, label
   `#excamlabel` "Camera info above each photo"): `halfFrame.camera` (`halfFrameOf(…, camera)` from `frame.camera`), each half's
   `cameraLine(exifFields(…))` as one line `BODY · FOCAL · F/ · SHUTTER · ISO` at the half's left edge in the top margin (y = m/2 +
-  0.008 U), the caption's dim colour (`#aa7832` / `#787878`), one size for both, shrunk to fit 96% of a half. Swap: `#expvswap` in
+  0.008 U), the caption's colour since v1.20.8 (was a dimmer `#aa7832` / `#787878`), one size for both, shrunk to fit 96% of a half. Swap: `#expvswap` in
   `#expvbox`, placed by `placeSwap` on the gap halfway down the photos, shown when the file in the preview is a pair; it swaps
   `exportList[2k]` and `[2k+1]` (a copy, this export only). Test: `tests/v110.spec.js`.
 - v1.19.11: **a diptych on two films** (the owner drew arrows on an export with GOLD 200 / EKTACHROME 100 VS crowded at the right
@@ -406,6 +406,10 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   for photos up to 9 MP.", "The export isn't bigger than the photo (N px long side)…", or "…will be upscaled 2×" when 4× is
   too big; several photos: "k of N photos won't be upscaled." and the first one's reason. Diptychs: no line (not upscaled).
   The owner said yes to the line without a mockup. Test: `tests/upscale.spec.js`.
+- v1.20.8: **the camera line in the caption's colour** (the owner: "is the camera info lighter than FILMLAB and the film?";
+  it was: `#aa7832` / `#787878` in the middle of the caption and along a diptych's top, from v1.9 / v1.19.10). Recommended and
+  agreed ("a bit distracting"): one colour, `#e8a03c` on black, `#333` on white, as a film's edge printing; the camera line
+  stays smaller (down to 70%) to read as secondary. Test: `tests/v18.spec.js` (peak red under the photo, middle vs left).
 
 ## Ideas to work on next (none started; mock up and ask first)
 

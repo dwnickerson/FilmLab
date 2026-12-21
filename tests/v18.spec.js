@@ -372,3 +372,29 @@ test('lens blur in strips (how a big export fits in a phone) gives exactly the w
   expect(r.n).toBeLessThan(50);
   expect(r.worst).toBeLessThanOrEqual(2 ** -10 + 1e-6);
 });
+
+test('camera info between FILMLAB and the film is printed in the same colour (v1.20.8)', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page, 'details.jpg');
+  await page.click('#export');
+  await page.selectOption('#exformat', 'jpeg');
+  await page.selectOption('#exsize', '2048');
+  await page.selectOption('#excap', 'on');
+  await page.selectOption('#excam', 'on');
+  await page.selectOption('#exigbg', 'black');
+  const dl = page.waitForEvent('download');
+  await page.click('#exgo');
+  const b64 = fs.readFileSync(await (await dl).path()).toString('base64');
+  // the brightest red in the band under the photo: FILMLAB (left fifth) and the camera line (middle fifth)
+  const r = await page.evaluate(async (b64) => {
+    const bm = await createImageBitmap(await (await fetch('data:image/jpeg;base64,' + b64)).blob());
+    const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d');
+    x.drawImage(bm, 0, 0);
+    const W = bm.width, H = bm.height, band = x.getImageData(0, Math.round(H * 0.9), W, H - Math.round(H * 0.9)).data;
+    const peak = (a, b) => { let m = 0; for (let i = 0; i < band.length; i += 4) { const px = (i / 4) % W; if (px >= a * W && px < b * W) m = Math.max(m, band[i]); } return m; };
+    return { left: peak(0, 0.2), mid: peak(0.4, 0.6) };
+  }, b64);
+  expect(r.mid).toBeGreaterThan(205);                 // #e8a03c (232), not the old dimmer #aa7832 (170)
+  expect(Math.abs(r.mid - r.left)).toBeLessThan(20);
+  expect(errors).toEqual([]);
+});

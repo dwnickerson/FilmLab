@@ -240,7 +240,8 @@ async function drawCaption(px, L, film, black, { caption = true, cam = null, mid
   const c = new OffscreenCanvas(L.FW, L.FH), ctx = c.getContext('2d');
   ctx.putImageData(new ImageData(px, L.FW, L.FH), 0, 0);
   const y = L.y + L.h + Math.round(Math.min(L.u * 0.042, (L.FH - L.y - L.h) / 2));   // just under the photo
-  const ink = black ? '#e8a03c' : '#333333', dim = black ? '#aa7832' : '#787878';
+  // one colour for every line, as a film's edge printing (v1.20.8: the camera line was a dimmer shade; the owner found it distracting)
+  const ink = black ? '#e8a03c' : '#333333';
   ctx.textBaseline = 'middle';
   const put = (text, x, align, color, n = fs) => { ctx.font = font(n); ctx.textAlign = align; ctx.fillStyle = color; ctx.fillText(text, x, y); };
   const wid = (text, n = fs) => { ctx.font = font(n); return ctx.measureText(text).width; };
@@ -303,7 +304,7 @@ async function drawCaption(px, L, film, black, { caption = true, cam = null, mid
     if (wid(text, n) > room) { text = cam.settings || cam.camera; n = fs; while (n > Math.round(fs * 0.7) && wid(text, n) > room) n--; }
     if (wid(text, n) <= room) {
       const lw = wid('FILMLAB'), rw = wid((film || '').toUpperCase());
-      put(text, L.x + lw + (L.w - lw - rw) / 2, 'center', dim, n);   // centred in the space between
+      put(text, L.x + lw + (L.w - lw - rw) / 2, 'center', ink, n);   // centred in the space between, smaller
     }
   }
   px.set(ctx.getImageData(0, 0, L.FW, L.FH).data);
@@ -392,7 +393,7 @@ async function developOne(R, item, opts) {
     }
     if (halfFrame.camera) {
       // camera info (mockup C): each photo's camera and exposure along the top edge, above it, like the
-      // printing on a film's edge; dimmer than the caption, one size for both, small enough to fit over its photo
+      // printing on a film's edge; in the caption's colour, one size for both, small enough to fit over its photo
       const lines = await Promise.all(halves.map(async (h) => {
         const cl = cameraLine(withShot(await exifFields(h.file, h.img).catch(() => ({})), h.shot));
         return cl ? [cl.camera, cl.settings].filter(Boolean).join(' · ') : '';
@@ -402,7 +403,7 @@ async function developOne(R, item, opts) {
       try { await document.fonts?.load(font(fs), 'FILMLAB'); } catch { /* the fallback font will do */ }
       g.font = font(fs);
       while (fs > 8 && lines.some((t) => g.measureText(t).width > hw * 0.96)) g.font = font(--fs);
-      g.fillStyle = halfFrame.bg === 'black' ? '#aa7832' : '#787878';
+      g.fillStyle = halfFrame.bg === 'black' ? '#e8a03c' : '#333333';   // the caption's colour
       g.textBaseline = 'middle'; g.textAlign = 'left';
       for (const [k, t] of lines.entries()) if (t) g.fillText(t, m + k * (hw + gap), m / 2 + 0.008 * U);
     }
