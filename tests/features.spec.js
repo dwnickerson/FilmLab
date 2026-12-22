@@ -177,7 +177,7 @@ test('film test: one photo in looks ticked in a list, 12 large frames to a sheet
   await page.selectOption('#ctlooks', 'fav');
   await expect(page.locator('#ctnote')).toContainText('No favorites yet');
   await expect(page.locator('#ctgo')).toBeDisabled();
-  // one group: every black-and-white look (30 since v1.21.1), 12 a sheet -> more than one sheet
+  // one group: every black-and-white look (25 since v1.21.2), 12 a sheet -> more than one sheet
   await page.selectOption('#ctlooks', 'group');
   await page.selectOption('#ctgroup', 'bw');
   await page.selectOption('#ctper', '12');
@@ -219,7 +219,7 @@ test('a film test shows its progress while it is made (the page gets to draw bet
   await page.selectOption('#ctwhat', 'looks');
   await page.selectOption('#ctlooks', 'group');
   await page.selectOption('#ctgroup', 'bw');
-  await page.selectOption('#ctper', '12');                           // 30 looks: 3 sheets
+  await page.selectOption('#ctper', '12');                           // 25 looks: 3 sheets
   // what the page shows, sampled on its own timer: it only runs when the page isn't busy
   await page.evaluate(() => { window.__seen = new Set(); setInterval(() => { if (!document.querySelector('#busy').hidden) window.__seen.add(document.querySelector('#busytext').textContent); }, 20); });
   await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), page.click('#ctgo')]);

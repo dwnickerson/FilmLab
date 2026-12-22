@@ -26,7 +26,7 @@ what it added before.
    renders them, printed on SpektraLab's Ilford Multigrade IV RC profile at filter grade 2
    (SpektraLab's own filter pack). Read from the checkout; the installed spektrafilm is
    not changed. Also Tri-X 400 (F-4017) and T-Max 100, 400 and P3200 (F-4016, F-4043), as
-   "(datasheet)" versions next to the existing looks of those films.
+   the only looks of those films (since v1.21.1; v1.21.2 dropped the "(datasheet)" from their names).
 4. Eastman Double-X 5222 printed on Eastman Fine Grain Release Positive 2302, by Spectral
    Film LUT (https://github.com/JanLohse/spectral_film_lut, MIT; both stocks digitised from
    Kodak's datasheets). SFL_PYTHON is a Python that has it installed (it needs newer
@@ -41,7 +41,7 @@ what it added before.
    applied with Filmlab's own formulas (js/shaders.js: the colour mixer's eight bands, which
    are Lightroom's, and the tone sliders without their local part), Lightroom's -100..100
    taken as Filmlab's -1..1. Lightroom's own maths is not published, so these are Filmlab's
-   reading of the same numbers, and their names say "(approximate)".
+   reading of the same numbers (named like the other films since v1.21.2, no "(approximate)").
 """
 
 import json
@@ -75,8 +75,22 @@ PREFER = {
                                                              # panchromatic and nearer the Tri-X / T-Max 400 datasheets
     "gmic-colorslide-fuji-fp-100c": "gmic-instant-pro-fuji-fp-100c",      # the lifted, cool blacks of the print;
     "gmic-instant-pro-fuji-fp-100c-alt": "gmic-instant-pro-fuji-fp-100c",  # these two were nearly the same table
+    # v1.21.2, found by the naming pass
+    "gmic-colorslide-kodak-ektachrome-100-vs-generic": "e100vs",   # nearer spektrafilm's Ektachrome 100 (25 vs 33)
+    "cinestill800t": "pfx-cinestill800t-v2",   # a near tie: 25.3 vs 25.8 from Vision3 500T -> 2383, 26.3 vs 28.8 -> 2393
 }
-RENAME = {"gmic-negative-new-ilford-hp-5": "Ilford HP5 Plus 400"}
+# One way of naming (the owner: "remove approximate and data sheet, we should have standard naming convention"): maker,
+# the product as the maker writes it, its speed; no note of where the look came from.
+RENAME = {"gmic-negative-new-ilford-hp-5": "Ilford HP5 Plus 400", "superia400": "Fujifilm Superia 400",
+          "xtra800": "Fujifilm Superia X-TRA 800", "panf50": "Ilford Pan F Plus 50", "fp4": "Ilford FP4 Plus 125",
+          "xp2": "Ilford XP2 Super 400",
+          # the same as the names in the lists below, for looks kept from an earlier build (--only)
+          "spl-tri-x-400": "Kodak Tri-X 400", "spl-tmax-100": "Kodak T-MAX 100", "spl-tmax-400": "Kodak T-MAX 400",
+          "spl-tmax-p3200": "Kodak T-MAX P3200", "ep-panatomic-x": "Kodak Panatomic-X 32",
+          "ep-verichrome-pan": "Kodak Verichrome Pan 125", "ep-technical-pan": "Kodak Technical Pan 25",
+          "ep-recording-2475": "Kodak Recording Film 2475", "pfx-aerochrome": "Kodak Aerochrome III",
+          "pfx-cinestill800t-v2": "CineStill 800T"}
+KIND = {"spl-double-x-5222": "cine"}   # motion picture films under Cinema; a look is in one group only (the owner)
 CIN_BLACK = 10 ** ((95 - 685) * 0.002 / 0.6)
 
 VISION3 = [  # profile, name, iso, grain, grain size, halation (as M-Film's CineStill 800T/400T, without the remjet glow)
@@ -115,29 +129,29 @@ SPEKTRALAB_PAPER = "ilford_multigrade_iv_rc"
 SPEKTRALAB_BW = [  # profile, key, name, iso, grain, grain size (as the other B&W films of that speed)
     ("kodak_plus_x_125", "spl-plus-x-125", "Kodak Plus-X 125", 125, 0.02, 1.0),
     ("kodak_double_x_5222", "spl-double-x-5222", "Eastman Double-X 5222", 250, 0.03, 1.2),
-    ("kodak_tri_x_400", "spl-tri-x-400", "Kodak Tri-X 400 (datasheet)", 400, 0.036, 1.3),
-    ("kodak_tmax_100", "spl-tmax-100", "Kodak T-Max 100 (datasheet)", 100, 0.015, 0.92),
-    ("kodak_tmax_400", "spl-tmax-400", "Kodak T-Max 400 (datasheet)", 400, 0.024, 1.14),
-    ("kodak_tmax_p3200", "spl-tmax-p3200", "Kodak T-Max P3200 (datasheet)", 3200, 0.0375, 1.47),
+    ("kodak_tri_x_400", "spl-tri-x-400", "Kodak Tri-X 400", 400, 0.036, 1.3),
+    ("kodak_tmax_100", "spl-tmax-100", "Kodak T-MAX 100", 100, 0.015, 0.92),
+    ("kodak_tmax_400", "spl-tmax-400", "Kodak T-MAX 400", 400, 0.024, 1.14),
+    ("kodak_tmax_p3200", "spl-tmax-p3200", "Kodak T-MAX P3200", 3200, 0.0375, 1.47),
 ]
 
 # Spectral Film LUT: negative, print, exposure compensation (stops), green printer light
 # negative, print (None: the negative scanned, inverted at gamma 2.2), exposure, print light, key, name, iso, grain, size, kind
-SFL = [("KODAK_5222", "KODAK_2302", 3.0, -0.082, "sfl-double-x-2302", "Eastman Double-X 5222 → 2302 print", 250, 0.03, 1.2, "bw cine"),
-       ("KODAK_2238", None, 0.3, 0.0, "sfl-kodak-2238", "Kodak 2238 (datasheet)", 25, 0.01, 0.8, "bw")]
+SFL = [("KODAK_5222", "KODAK_2302", 3.0, -0.082, "sfl-double-x-2302", "Eastman Double-X 5222 → 2302 print", 250, 0.03, 1.2, "cine"),
+       ("KODAK_2238", None, 0.3, 0.0, "sfl-kodak-2238", "Kodak Panchromatic Separation Film 2238", 25, 0.01, 0.8, "cine")]
 
 RECIPES = [  # EmulsionPresets file (Presets/Black-White/), key, name, iso
-    ("Kodak Panatomic-X 32.xmp", "ep-panatomic-x", "Kodak Panatomic-X 32 (approximate)", 32),
-    ("Kodak Verichrome Pan.xmp", "ep-verichrome-pan", "Kodak Verichrome Pan (approximate)", 125),
-    ("Kodak Technical Pan.xmp", "ep-technical-pan", "Kodak Technical Pan (approximate)", 25),
-    ("Kodak Recording Film 2475.xmp", "ep-recording-2475", "Kodak Recording Film 2475 (approximate)", 1000),
+    ("Kodak Panatomic-X 32.xmp", "ep-panatomic-x", "Kodak Panatomic-X 32", 32),
+    ("Kodak Verichrome Pan.xmp", "ep-verichrome-pan", "Kodak Verichrome Pan 125", 125),
+    ("Kodak Technical Pan.xmp", "ep-technical-pan", "Kodak Technical Pan 25", 25),
+    ("Kodak Recording Film 2475.xmp", "ep-recording-2475", "Kodak Recording Film 2475", 1000),
 ]
 LR_BANDS = ["Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple", "Magenta"]
 OK_BAND = np.array([25.0, 55.0, 100.0, 140.0, 195.0, 255.0, 295.0, 335.0])   # js/shaders.js BAND
 
 PICTUREFX = [  # file, key, name, kind, iso, grain, grain size, halation
-    ("PictureFX-Kodak-Aerochrome.cube", "pfx-aerochrome", "Kodak Aerochrome III (PictureFX)", "slide", 400, 0.02, 1.1, 0.15),
-    ("CineStill-800-T-V2.0.cube", "pfx-cinestill800t-v2", "CineStill 800T v2 (PictureFX)", "cine", 800, 0.026, 1.4, 0.4),
+    ("PictureFX-Kodak-Aerochrome.cube", "pfx-aerochrome", "Kodak Aerochrome III", "slide", 400, 0.02, 1.1, 0.15),
+    ("CineStill-800-T-V2.0.cube", "pfx-cinestill800t-v2", "CineStill 800T", "cine", 800, 0.026, 1.4, 0.4),
 ]
 
 
@@ -393,6 +407,9 @@ def main():
         oxipng.optimize(DATA / "films.png", level=6, strip=oxipng.StripChunks.safe(), deflate=oxipng.Deflaters.zopfli(15))
     except ImportError:
         print("(pip install pyoxipng to make films.png 11% smaller)")
+    for f in films:
+        f["name"] = RENAME.get(f["key"], f["name"])
+        f["kind"] = KIND.get(f["key"], f["kind"])
     keys = {f["key"] for f in films}
     for k, to in list(same.items()):         # an old key whose look was dropped later: on to the one kept
         while to not in keys and to in same: to = same[to]

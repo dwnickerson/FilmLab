@@ -1,6 +1,6 @@
 # Filmlab: notes for Claude
 
-A browser photo editor (RAW, JPEG, TIFF) with 155 film looks, installable as a PWA. Everything runs on the
+A browser photo editor (RAW, JPEG, TIFF) with 153 film looks, installable as a PWA. Everything runs on the
 device; nothing is uploaded. No build step: plain ES modules served as static files.
 
 - Live: https://dwnickerson.github.io/FilmLab/ (GitHub Pages from `main`)
@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.21.1</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.21.1'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.21.2</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.21.2'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -437,6 +437,19 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   45), HP5 → G'MIC's "Ilford HP5" renamed Ilford HP5 Plus 400 (M-Film's look darkens blue like a yellow filter);
   FP-100C → the Instant Pro one (lifted, cool blacks; FP 100C and (alt) were nearly one table, neutral and deep). 16
   dropped, 171 → 155 looks; kept tables unchanged. Test: `tests/app.spec.js` (no two names for one film).
+
+- v1.21.2: **one naming, one group per look** (the owner: "remove approximate and data sheet, we should have standard
+  naming convention", "I don't want duplicates in different categories", and 2238 is a movie film). Names: maker, the
+  product as the maker writes it, its speed; no source notes ("(datasheet)", "(approximate)", "(PictureFX)" gone):
+  Kodak Tri-X 400, Kodak T-MAX 100/400/P3200, Verichrome Pan 125, Technical Pan 25, Kodak Aerochrome III, Fujifilm
+  Superia 400 (was Fujicolor), Superia X-TRA 800, Ilford Pan F Plus 50, FP4 Plus 125, XP2 Super 400, and **Kodak
+  Panchromatic Separation Film 2238** (Kodak's own name, TI2404). `RENAME` in build_extra_films.py is applied to every
+  look at the end (so `--only` runs rename kept looks too); the help's "(datasheet)/(approximate)" sentence is gone.
+  The naming pass found two more films twice: Ektachrome E100VS (kept M-Film's, 25 from spektrafilm's Ektachrome 100;
+  G'MIC's 33) and CineStill 800T (kept PictureFX's v2 as "CineStill 800T": a near tie, 25.3 vs 25.8 from Vision3 500T
+  → 2383). Groups: `dataset.kind` is one word: `fuji`, else `ir` for infrared names (Aerochrome, HIE, Rollei Infrared
+  400: no longer also under Slide / B&W), else the film's kind. Eastman Double-X 5222, its 2302 print and 2238 have kind
+  `cine` (`KIND`, SFL lists): Cinema only. 155 → 153 looks; tables unchanged. Tests: `tests/app.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

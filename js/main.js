@@ -262,9 +262,9 @@ function buildFilms(films) {
     const c = document.createElement('canvas'); c.width = 3; c.height = 2;
     btn.append(c);
     const span = document.createElement('span'); span.textContent = f.name.replace(/^(Kodak|Fujifilm|Fujicolor|Ilford|Agfa|Lomography|Rollei) /, ''); btn.append(span);
-    // Fujifilm cameras' own film simulations only under Fujifilm camera (the owner picked mockup B);
-    // infrared films also show under Infrared
-    btn.dataset.kind = FUJI_CAM.test(f.key) ? 'fuji' : f.kind + (/infrared|aerochrome/i.test(f.name) ? ' ir' : '');
+    // one group per look (the owner: "I don't want duplicates in different categories"): Fujifilm cameras' own
+    // film simulations under Fujifilm camera (mockup B), infrared films under Infrared, otherwise the film's kind
+    btn.dataset.kind = FUJI_CAM.test(f.key) ? 'fuji' : /infrared|aerochrome/i.test(f.name) ? 'ir' : f.kind.split(' ').pop();
     btn.onclick = () => {
       if (held) { held = false; return; }      // a press-and-hold only tried it
       tryLook(null);

@@ -17,7 +17,7 @@ Fujifilm C200 and Superia X-TRA 400; and the Darkroom prints
   and the film scanned directly for Ektachrome 100, and the result stored as 8-bit tables tiled into data/films.png. Filmlab adds
   its own grain and glow on top.
 
-Kodak Aerochrome III (PictureFX) and CineStill 800T v2 (PictureFX)
+Kodak Aerochrome III and CineStill 800T (PictureFX's CineStill 800T v2.0)
 (source "picturefx")
 
   From PictureFX, https://marcrphoto.wordpress.com/picturefx-pro-2024/ and
@@ -25,8 +25,8 @@ Kodak Aerochrome III (PictureFX) and CineStill 800T v2 (PictureFX)
   were baked into the same 33x33x33 tables by js/customlut.js, the code that bakes a
   .cube file you add in the app.
 
-Kodak Plus-X 125, Eastman Double-X 5222, and Kodak Tri-X 400, T-Max 100, T-Max 400 and
-T-Max P3200 "(datasheet)" (source "spektralab")
+Kodak Plus-X 125, Eastman Double-X 5222, and Kodak Tri-X 400, T-MAX 100, T-MAX 400 and
+T-MAX P3200 (source "spektralab")
 
   From SpektraLab (https://github.com/jegly/Develop, GPL-3.0-or-later), whose own
   black-and-white film profiles in engine/resources_product/profiles/ were built from Kodak's
@@ -53,7 +53,7 @@ Eastman Double-X 5222 → 2302 print (source "spectral_film_lut")
   exposure and the green printer light at -0.082, so 18% grey prints where the other films
   put it. Its defaults are otherwise unchanged.
 
-Kodak 2238 (datasheet) (source "spectral_film_lut")
+Kodak Panchromatic Separation Film 2238 (source "spectral_film_lut")
 
   Kodak 2238 Panchromatic Separation Film's curves read off Kodak's data sheet TI2404 for
   Filmlab (tools/kodak_2238.py): the spectral sensitivity, and the green-filter
@@ -63,8 +63,8 @@ Kodak 2238 (datasheet) (source "spectral_film_lut")
   the same grid: the D-96 6 min negative scanned and inverted (inversion gamma 2.2, no print
   film), 0.3 stops more exposure.
 
-Kodak Panatomic-X 32, Verichrome Pan, Technical Pan and Recording Film 2475, all
-"(approximate)" (source "emulsionpresets")
+Kodak Panatomic-X 32, Verichrome Pan 125, Technical Pan 25 and Recording Film 2475, all
+approximate (source "emulsionpresets")
 
   From EmulsionPresets by peva3, https://github.com/peva3/EmulsionPresets (commit 4312c97),
   MIT License (EMULSIONPRESETS_LICENSE.txt in this folder): Lightroom .xmp presets whose

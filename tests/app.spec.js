@@ -78,11 +78,11 @@ test('film search finds looks across groups, ignoring dashes and case', async ({
   const visible = () => page.evaluate(() => [...document.querySelectorAll('#films .film')].filter((b) => !b.hidden).map((b) => b.title.replace(/ · ISO \d+$/, '')));
   await page.click('#filmkinds button[data-kind=slide]');          // a group that has no Tri-X in it
   await page.fill('#filmsearch', 'trix');
-  expect(await visible()).toEqual(['Kodak Tri-X 400 (datasheet)']);   // one look per film since v1.21.1
+  expect(await visible()).toEqual(['Kodak Tri-X 400']);   // one look per film since v1.21.1
   await expect(page.locator('#kindcount')).toContainText('match');
   await page.fill('#filmsearch', 'tmax 3200');
   expect((await visible()).every((n) => /t-max.*3200/i.test(n))).toBe(true);
-  await page.fill('#filmsearch', 'double x cinema');                 // group names count too
+  await page.fill('#filmsearch', 'double x 2302 cinema');            // group names count too
   expect(await visible()).toEqual(['Eastman Double-X 5222 → 2302 print']);
   await page.press('#filmsearch', 'Enter');                          // Enter picks the first match
   await expect(page.locator('#films .film.on, #films .film[aria-pressed=true]').first()).toHaveAttribute('title', /2302/);
@@ -193,8 +193,12 @@ test('no two looks are the same table; a dropped copy\'s favorite moves to its t
   const film = (n) => n.toLowerCase().replace(/\((g'mic|alt|datasheet)\)|fujichrome|fujicolor|fujifilm|kodak|ilford|plus|[^a-z0-9]/g, '');
   const names = FILMS.map((f) => film(f.name));
   expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
+  // one naming (v1.21.2): no note of where a look came from
+  expect(FILMS.filter((f) => /\((datasheet|approximate|g'mic|alt|picturefx)\)/i.test(f.name)).map((f) => f.name)).toEqual([]);
+  // one group per look (v1.21.2): every tile is in exactly one group
+  expect(await page.locator('#films .film').evaluateAll((t) => t.filter((x) => x.dataset.kind.includes(' ')).map((x) => x.title))).toEqual([]);
   expect(got.dropped.length).toBeGreaterThanOrEqual(21);
-  expect(got.f).toEqual({ name: 'Kodak 2238 (datasheet)', kind: 'bw', mono: true });
+  expect(got.f).toEqual({ name: 'Kodak Panchromatic Separation Film 2238', kind: 'cine', mono: true });
   expect(got.blue).toBeGreaterThan(got.red + 60);
   expect(errors).toEqual([]);
 });
