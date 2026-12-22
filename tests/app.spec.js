@@ -83,7 +83,7 @@ test('film search finds looks across groups, ignoring dashes and case', async ({
   await page.fill('#filmsearch', 'tmax 3200');
   expect((await visible()).every((n) => /t-max.*3200/i.test(n))).toBe(true);
   await page.fill('#filmsearch', 'double x 2302 cinema');            // group names count too
-  expect(await visible()).toEqual(['Eastman Double-X 5222 → 2302 print']);
+  expect(await visible()).toEqual(['Eastman Double-X 5222 · 2302 print']);
   await page.press('#filmsearch', 'Enter');                          // Enter picks the first match
   await expect(page.locator('#films .film.on, #films .film[aria-pressed=true]').first()).toHaveAttribute('title', /2302/);
   await page.fill('#filmsearch', 'zzzz');
@@ -218,6 +218,30 @@ test('looks are in A to Z order, numbers as numbers (v1.21.4)', async ({ page })
   const k = names.filter((n) => /^Kodak Kodachrome/.test(n));
   expect(k).toEqual(['Kodak Kodachrome 25', 'Kodak Kodachrome 64', 'Kodak Kodachrome 200']);
   expect(names.indexOf(k[1])).toBe(names.indexOf(k[0]) + 1);
+  expect(errors).toEqual([]);
+});
+
+test('every film has its speed, one way of naming prints, the makers\' names (v1.21.5)', async ({ page }) => {
+  const errors = await fresh(page);
+  await page.evaluate(() => localStorage.setItem('filmlab.favs', JSON.stringify(['superia400'])));
+  await page.reload();
+  await expect(page.locator('#films .film')).toHaveCount(FILMS.length + 1);
+  // Superia 400 was renamed X-TRA 400 by Fujifilm: one film, the measured look kept, a favorite moved over
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('filmlab.favs')))).toEqual(['spk-fujifilm_xtra_400']);
+  expect(FILMS.find((f) => f.name === 'Fujifilm Superia 400')).toBeUndefined();
+  // every real film shows its ISO (the Fujifilm camera simulations aren't films)
+  expect(FILMS.filter((f) => !f.iso && !f.key.startsWith('gmic-fujixtransiii-')).map((f) => f.name)).toEqual([]);
+  const iso = (n) => FILMS.find((f) => f.name === n).iso;
+  expect([iso('Ilford HP5 Plus 400'), iso('Fujifilm FP-100C'), iso('Fujifilm FP-3000B'), iso('Polaroid 665'), iso('Polaroid PX-680')]).toEqual([400, 100, 3000, 80, 640]);
+  // prints: "film · paper print", never "→" or "on"
+  const prints = FILMS.filter((f) => /print/.test(f.name)).map((f) => f.name);
+  expect(prints.filter((n) => !/^.+ · .+ print( \(pre-flashed\))?$/.test(n))).toEqual([]);
+  expect(prints).toContain('Kodak Portra 400 · Kodak Supra Endura print');
+  expect(prints).toContain('Kodak Vision3 50D · 2383 print');
+  // the Fujifilm cameras' own names
+  const fuji = FILMS.filter((f) => f.key.startsWith('gmic-fujixtransiii-')).map((f) => f.name);
+  for (const n of ['Fujifilm PROVIA/Standard', 'Fujifilm Velvia/Vivid', 'Fujifilm ASTIA/Soft', 'Fujifilm PRO Neg. Hi', 'Fujifilm ACROS+Ye Filter', 'Fujifilm Monochrome']) expect(fuji).toContain(n);
+  for (const n of ['Kodak Portra 800HC', 'Kodak Elite Chrome 100 X-Pro', 'Kodak Ektachrome E100']) expect(FILMS.map((f) => f.name)).toContain(n);
   expect(errors).toEqual([]);
 });
 

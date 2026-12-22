@@ -60,25 +60,6 @@
    "index": 2
   },
   {
-   "key": "superia400",
-   "name": "Fujifilm Superia 400",
-   "iso": 400,
-   "kind": "neg",
-   "source": "mfilm-look",
-   "ev": 0.1,
-   "mono": false,
-   "halation": 0.4,
-   "hal_thr": 0.91,
-   "hal_tint": [
-    1.0,
-    0.59,
-    0.46
-   ],
-   "grain": 0.02,
-   "grain_size": 1.2,
-   "index": 3
-  },
-  {
    "key": "cinestill400t",
    "name": "CineStill 400T",
    "iso": 400,
@@ -95,7 +76,7 @@
    ],
    "grain": 0.022,
    "grain_size": 1.3,
-   "index": 4
+   "index": 3
   },
   {
    "key": "portra160",
@@ -114,7 +95,7 @@
    ],
    "grain": 0.0181,
    "grain_size": 1.0,
-   "index": 5
+   "index": 4
   },
   {
    "key": "portra800",
@@ -133,7 +114,7 @@
    ],
    "grain": 0.0285,
    "grain_size": 1.25,
-   "index": 6
+   "index": 5
   },
   {
    "key": "portra160nc",
@@ -152,7 +133,7 @@
    ],
    "grain": 0.0181,
    "grain_size": 1.0,
-   "index": 7
+   "index": 6
   },
   {
    "key": "portra160vc",
@@ -171,7 +152,7 @@
    ],
    "grain": 0.0181,
    "grain_size": 1.0,
-   "index": 8
+   "index": 7
   },
   {
    "key": "portra400nc",
@@ -190,7 +171,7 @@
    ],
    "grain": 0.018,
    "grain_size": 1.05,
-   "index": 9
+   "index": 8
   },
   {
    "key": "portra400vc",
@@ -209,7 +190,7 @@
    ],
    "grain": 0.018,
    "grain_size": 1.05,
-   "index": 10
+   "index": 9
   },
   {
    "key": "portra400uc",
@@ -228,7 +209,7 @@
    ],
    "grain": 0.018,
    "grain_size": 1.05,
-   "index": 11
+   "index": 10
   },
   {
    "key": "elite200",
@@ -247,7 +228,7 @@
    ],
    "grain": 0.0195,
    "grain_size": 1.03,
-   "index": 12
+   "index": 11
   },
   {
    "key": "elite400",
@@ -266,7 +247,7 @@
    ],
    "grain": 0.024,
    "grain_size": 1.14,
-   "index": 13
+   "index": 12
   },
   {
    "key": "pro160c",
@@ -285,7 +266,7 @@
    ],
    "grain": 0.0181,
    "grain_size": 1.0,
-   "index": 14
+   "index": 13
   },
   {
    "key": "pro400h",
@@ -304,7 +285,7 @@
    ],
    "grain": 0.016,
    "grain_size": 1.0,
-   "index": 15
+   "index": 14
   },
   {
    "key": "pro800z",
@@ -323,7 +304,7 @@
    ],
    "grain": 0.0285,
    "grain_size": 1.25,
-   "index": 16
+   "index": 15
   },
   {
    "key": "reala100",
@@ -342,7 +323,7 @@
    ],
    "grain": 0.015,
    "grain_size": 0.92,
-   "index": 17
+   "index": 16
   },
   {
    "key": "superia100",
@@ -361,7 +342,7 @@
    ],
    "grain": 0.015,
    "grain_size": 0.92,
-   "index": 18
+   "index": 17
   },
   {
    "key": "superia200",
@@ -380,7 +361,7 @@
    ],
    "grain": 0.0195,
    "grain_size": 1.03,
-   "index": 19
+   "index": 18
   },
   {
    "key": "superia800",
@@ -399,7 +380,7 @@
    ],
    "grain": 0.0285,
    "grain_size": 1.25,
-   "index": 20
+   "index": 19
   },
   {
    "key": "superia1600",
@@ -418,7 +399,7 @@
    ],
    "grain": 0.033,
    "grain_size": 1.36,
-   "index": 21
+   "index": 20
   },
   {
    "key": "xtra800",
@@ -437,7 +418,7 @@
    ],
    "grain": 0.0285,
    "grain_size": 1.25,
-   "index": 22
+   "index": 21
   },
   {
    "key": "vista200",
@@ -456,7 +437,7 @@
    ],
    "grain": 0.0195,
    "grain_size": 1.03,
-   "index": 23
+   "index": 22
   },
   {
    "key": "ultra100",
@@ -475,7 +456,7 @@
    ],
    "grain": 0.015,
    "grain_size": 0.92,
-   "index": 24
+   "index": 23
   },
   {
    "key": "redscale100",
@@ -494,7 +475,7 @@
    ],
    "grain": 0.015,
    "grain_size": 0.92,
-   "index": 25
+   "index": 24
   },
   {
    "key": "velvia100",
@@ -513,7 +494,7 @@
    ],
    "grain": 0.0105,
    "grain_size": 0.92,
-   "index": 26
+   "index": 25
   },
   {
    "key": "provia100f",
@@ -532,7 +513,7 @@
    ],
    "grain": 0.0105,
    "grain_size": 0.92,
-   "index": 27
+   "index": 26
   },
   {
    "key": "provia400f",
@@ -551,7 +532,7 @@
    ],
    "grain": 0.0168,
    "grain_size": 1.14,
-   "index": 28
+   "index": 27
   },
   {
    "key": "provia400x",
@@ -570,7 +551,7 @@
    ],
    "grain": 0.0168,
    "grain_size": 1.14,
-   "index": 29
+   "index": 28
   },
   {
    "key": "astia100f",
@@ -589,7 +570,7 @@
    ],
    "grain": 0.0105,
    "grain_size": 0.92,
-   "index": 30
+   "index": 29
   },
   {
    "key": "sensia100",
@@ -608,7 +589,7 @@
    ],
    "grain": 0.0105,
    "grain_size": 0.92,
-   "index": 31
+   "index": 30
   },
   {
    "key": "kodachrome64",
@@ -627,7 +608,7 @@
    ],
    "grain": 0.0083,
    "grain_size": 0.84,
-   "index": 32
+   "index": 31
   },
   {
    "key": "kodachrome200",
@@ -646,7 +627,7 @@
    ],
    "grain": 0.0136,
    "grain_size": 1.03,
-   "index": 33
+   "index": 32
   },
   {
    "key": "e100gx",
@@ -665,7 +646,7 @@
    ],
    "grain": 0.0105,
    "grain_size": 0.92,
-   "index": 34
+   "index": 33
   },
   {
    "key": "e100vs",
@@ -684,7 +665,7 @@
    ],
    "grain": 0.0105,
    "grain_size": 0.92,
-   "index": 35
+   "index": 34
   },
   {
    "key": "elitechrome200",
@@ -703,7 +684,7 @@
    ],
    "grain": 0.0136,
    "grain_size": 1.03,
-   "index": 36
+   "index": 35
   },
   {
    "key": "elitechrome400",
@@ -722,7 +703,7 @@
    ],
    "grain": 0.0168,
    "grain_size": 1.14,
-   "index": 37
+   "index": 36
   },
   {
    "key": "extracolor100",
@@ -741,7 +722,7 @@
    ],
    "grain": 0.0105,
    "grain_size": 0.92,
-   "index": 38
+   "index": 37
   },
   {
    "key": "precisa100",
@@ -760,11 +741,11 @@
    ],
    "grain": 0.0105,
    "grain_size": 0.92,
-   "index": 39
+   "index": 38
   },
   {
    "key": "elite100xpro",
-   "name": "Kodak Elite 100 X-Pro",
+   "name": "Kodak Elite Chrome 100 X-Pro",
    "iso": 100,
    "kind": "xpro",
    "source": "mfilm-lut",
@@ -779,7 +760,7 @@
    ],
    "grain": 0.015,
    "grain_size": 0.92,
-   "index": 40
+   "index": 39
   },
   {
    "key": "superia200xpro",
@@ -798,7 +779,7 @@
    ],
    "grain": 0.0195,
    "grain_size": 1.03,
-   "index": 41
+   "index": 40
   },
   {
    "key": "xproslide200",
@@ -817,7 +798,7 @@
    ],
    "grain": 0.0195,
    "grain_size": 1.03,
-   "index": 42
+   "index": 41
   },
   {
    "key": "bw400cn",
@@ -836,7 +817,7 @@
    ],
    "grain": 0.024,
    "grain_size": 1.14,
-   "index": 43
+   "index": 42
   },
   {
    "key": "hie",
@@ -855,7 +836,7 @@
    ],
    "grain": 0.024,
    "grain_size": 1.14,
-   "index": 44
+   "index": 43
   },
   {
    "key": "delta100",
@@ -874,7 +855,7 @@
    ],
    "grain": 0.015,
    "grain_size": 0.92,
-   "index": 45
+   "index": 44
   },
   {
    "key": "delta400",
@@ -893,7 +874,7 @@
    ],
    "grain": 0.024,
    "grain_size": 1.14,
-   "index": 46
+   "index": 45
   },
   {
    "key": "delta3200",
@@ -912,7 +893,7 @@
    ],
    "grain": 0.0375,
    "grain_size": 1.47,
-   "index": 47
+   "index": 46
   },
   {
    "key": "fp4",
@@ -931,7 +912,7 @@
    ],
    "grain": 0.0163,
    "grain_size": 0.95,
-   "index": 48
+   "index": 47
   },
   {
    "key": "panf50",
@@ -950,7 +931,7 @@
    ],
    "grain": 0.0105,
    "grain_size": 0.81,
-   "index": 49
+   "index": 48
   },
   {
    "key": "hps800",
@@ -969,7 +950,7 @@
    ],
    "grain": 0.0285,
    "grain_size": 1.25,
-   "index": 50
+   "index": 49
   },
   {
    "key": "xp2",
@@ -988,7 +969,7 @@
    ],
    "grain": 0.024,
    "grain_size": 1.14,
-   "index": 51
+   "index": 50
   },
   {
    "key": "acros100",
@@ -1007,7 +988,7 @@
    ],
    "grain": 0.015,
    "grain_size": 0.92,
-   "index": 52
+   "index": 51
   },
   {
    "key": "neopan1600",
@@ -1026,7 +1007,7 @@
    ],
    "grain": 0.033,
    "grain_size": 1.36,
-   "index": 53
+   "index": 52
   },
   {
    "key": "apx25",
@@ -1045,7 +1026,7 @@
    ],
    "grain": 0.006,
    "grain_size": 0.7,
-   "index": 54
+   "index": 53
   },
   {
    "key": "apx100",
@@ -1064,7 +1045,7 @@
    ],
    "grain": 0.015,
    "grain_size": 0.92,
-   "index": 55
+   "index": 54
   },
   {
    "key": "retro80s",
@@ -1083,7 +1064,7 @@
    ],
    "grain": 0.0132,
    "grain_size": 0.88,
-   "index": 56
+   "index": 55
   },
   {
    "key": "retro100",
@@ -1102,7 +1083,7 @@
    ],
    "grain": 0.015,
    "grain_size": 0.92,
-   "index": 57
+   "index": 56
   },
   {
    "key": "ortho25",
@@ -1121,7 +1102,7 @@
    ],
    "grain": 0.006,
    "grain_size": 0.7,
-   "index": 58
+   "index": 57
   },
   {
    "key": "ir400",
@@ -1140,12 +1121,31 @@
    ],
    "grain": 0.024,
    "grain_size": 1.14,
-   "index": 59
+   "index": 58
   },
   {
    "key": "gmic-bw-polaroid-664",
    "name": "Polaroid 664",
-   "iso": null,
+   "iso": 100,
+   "kind": "instant",
+   "source": "gmic",
+   "ev": 0.0,
+   "mono": true,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.015,
+   "grain_size": 0.92,
+   "index": 59
+  },
+  {
+   "key": "gmic-bw-polaroid-667",
+   "name": "Polaroid 667",
+   "iso": 3000,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1162,9 +1162,9 @@
    "index": 60
   },
   {
-   "key": "gmic-bw-polaroid-667",
-   "name": "Polaroid 667",
-   "iso": null,
+   "key": "gmic-bw-polaroid-672",
+   "name": "Polaroid 672",
+   "iso": 3000,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1179,25 +1179,6 @@
    "grain": 0.015,
    "grain_size": 0.92,
    "index": 61
-  },
-  {
-   "key": "gmic-bw-polaroid-672",
-   "name": "Polaroid 672",
-   "iso": null,
-   "kind": "instant",
-   "source": "gmic",
-   "ev": 0.0,
-   "mono": true,
-   "halation": 0.15,
-   "hal_thr": 0.93,
-   "hal_tint": [
-    1.0,
-    0.28,
-    0.06
-   ],
-   "grain": 0.015,
-   "grain_size": 0.92,
-   "index": 62
   },
   {
    "key": "gmic-colorslide-fuji-astia-100-generic",
@@ -1216,7 +1197,7 @@
    ],
    "grain": 0.0105,
    "grain_size": 0.92,
-   "index": 63
+   "index": 62
   },
   {
    "key": "gmic-colorslide-fuji-provia-100-generic",
@@ -1235,7 +1216,7 @@
    ],
    "grain": 0.0105,
    "grain_size": 0.92,
-   "index": 64
+   "index": 63
   },
   {
    "key": "gmic-colorslide-fuji-velvia-50",
@@ -1254,12 +1235,31 @@
    ],
    "grain": 0.0073,
    "grain_size": 0.81,
-   "index": 65
+   "index": 64
   },
   {
    "key": "gmic-colorslide-polaroid-669",
    "name": "Polaroid 669",
-   "iso": null,
+   "iso": 80,
+   "kind": "instant",
+   "source": "gmic",
+   "ev": 0.0,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.015,
+   "grain_size": 0.92,
+   "index": 65
+  },
+  {
+   "key": "gmic-colorslide-polaroid-690",
+   "name": "Polaroid 690",
+   "iso": 100,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1276,9 +1276,9 @@
    "index": 66
   },
   {
-   "key": "gmic-colorslide-polaroid-690",
-   "name": "Polaroid 690",
-   "iso": null,
+   "key": "gmic-colorslide-polaroid-polachrome",
+   "name": "Polaroid Polachrome",
+   "iso": 40,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1295,27 +1295,27 @@
    "index": 67
   },
   {
-   "key": "gmic-colorslide-polaroid-polachrome",
-   "name": "Polaroid Polachrome",
+   "key": "gmic-fujixtransiii-fuji-xtrans-iii-acros-g",
+   "name": "Fujifilm ACROS+G Filter",
    "iso": null,
-   "kind": "instant",
+   "kind": "bw",
    "source": "gmic",
    "ev": 0.0,
-   "mono": false,
-   "halation": 0.15,
+   "mono": true,
+   "halation": 0.0,
    "hal_thr": 0.93,
    "hal_tint": [
     1.0,
     0.28,
     0.06
    ],
-   "grain": 0.015,
-   "grain_size": 0.92,
+   "grain": 0.0,
+   "grain_size": 1.0,
    "index": 68
   },
   {
-   "key": "gmic-fujixtransiii-fuji-xtrans-iii-acros-g",
-   "name": "Fujifilm Acros + green filter",
+   "key": "gmic-fujixtransiii-fuji-xtrans-iii-acros-r",
+   "name": "Fujifilm ACROS+R Filter",
    "iso": null,
    "kind": "bw",
    "source": "gmic",
@@ -1333,8 +1333,8 @@
    "index": 69
   },
   {
-   "key": "gmic-fujixtransiii-fuji-xtrans-iii-acros-r",
-   "name": "Fujifilm Acros + red filter",
+   "key": "gmic-fujixtransiii-fuji-xtrans-iii-acros-ye",
+   "name": "Fujifilm ACROS+Ye Filter",
    "iso": null,
    "kind": "bw",
    "source": "gmic",
@@ -1352,8 +1352,8 @@
    "index": 70
   },
   {
-   "key": "gmic-fujixtransiii-fuji-xtrans-iii-acros-ye",
-   "name": "Fujifilm Acros + yellow filter",
+   "key": "gmic-fujixtransiii-fuji-xtrans-iii-acros",
+   "name": "Fujifilm ACROS",
    "iso": null,
    "kind": "bw",
    "source": "gmic",
@@ -1371,27 +1371,8 @@
    "index": 71
   },
   {
-   "key": "gmic-fujixtransiii-fuji-xtrans-iii-acros",
-   "name": "Fujifilm Acros",
-   "iso": null,
-   "kind": "bw",
-   "source": "gmic",
-   "ev": 0.0,
-   "mono": true,
-   "halation": 0.0,
-   "hal_thr": 0.93,
-   "hal_tint": [
-    1.0,
-    0.28,
-    0.06
-   ],
-   "grain": 0.0,
-   "grain_size": 1.0,
-   "index": 72
-  },
-  {
    "key": "gmic-fujixtransiii-fuji-xtrans-iii-astia",
-   "name": "Fujifilm Astia",
+   "name": "Fujifilm ASTIA/Soft",
    "iso": null,
    "kind": "slide",
    "source": "gmic",
@@ -1406,7 +1387,7 @@
    ],
    "grain": 0.0,
    "grain_size": 1.0,
-   "index": 73
+   "index": 72
   },
   {
    "key": "gmic-fujixtransiii-fuji-xtrans-iii-classic-chrome",
@@ -1425,11 +1406,30 @@
    ],
    "grain": 0.0,
    "grain_size": 1.0,
-   "index": 74
+   "index": 73
   },
   {
    "key": "gmic-fujixtransiii-fuji-xtrans-iii-mono-g",
-   "name": "Fujifilm Mono + green filter",
+   "name": "Fujifilm Monochrome+G Filter",
+   "iso": null,
+   "kind": "bw",
+   "source": "gmic",
+   "ev": 0.0,
+   "mono": true,
+   "halation": 0.0,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.0,
+   "grain_size": 1.0,
+   "index": 74
+  },
+  {
+   "key": "gmic-fujixtransiii-fuji-xtrans-iii-mono-r",
+   "name": "Fujifilm Monochrome+R Filter",
    "iso": null,
    "kind": "bw",
    "source": "gmic",
@@ -1447,8 +1447,8 @@
    "index": 75
   },
   {
-   "key": "gmic-fujixtransiii-fuji-xtrans-iii-mono-r",
-   "name": "Fujifilm Mono + red filter",
+   "key": "gmic-fujixtransiii-fuji-xtrans-iii-mono-ye",
+   "name": "Fujifilm Monochrome+Ye Filter",
    "iso": null,
    "kind": "bw",
    "source": "gmic",
@@ -1466,8 +1466,8 @@
    "index": 76
   },
   {
-   "key": "gmic-fujixtransiii-fuji-xtrans-iii-mono-ye",
-   "name": "Fujifilm Mono + yellow filter",
+   "key": "gmic-fujixtransiii-fuji-xtrans-iii-mono",
+   "name": "Fujifilm Monochrome",
    "iso": null,
    "kind": "bw",
    "source": "gmic",
@@ -1485,13 +1485,13 @@
    "index": 77
   },
   {
-   "key": "gmic-fujixtransiii-fuji-xtrans-iii-mono",
-   "name": "Fujifilm Mono",
+   "key": "gmic-fujixtransiii-fuji-xtrans-iii-pro-neg-hi",
+   "name": "Fujifilm PRO Neg. Hi",
    "iso": null,
-   "kind": "bw",
+   "kind": "neg",
    "source": "gmic",
    "ev": 0.0,
-   "mono": true,
+   "mono": false,
    "halation": 0.0,
    "hal_thr": 0.93,
    "hal_tint": [
@@ -1504,8 +1504,8 @@
    "index": 78
   },
   {
-   "key": "gmic-fujixtransiii-fuji-xtrans-iii-pro-neg-hi",
-   "name": "Fujifilm Pro Neg Hi",
+   "key": "gmic-fujixtransiii-fuji-xtrans-iii-pro-neg-std",
+   "name": "Fujifilm PRO Neg. Std",
    "iso": null,
    "kind": "neg",
    "source": "gmic",
@@ -1523,27 +1523,8 @@
    "index": 79
   },
   {
-   "key": "gmic-fujixtransiii-fuji-xtrans-iii-pro-neg-std",
-   "name": "Fujifilm Pro Neg Std",
-   "iso": null,
-   "kind": "neg",
-   "source": "gmic",
-   "ev": 0.0,
-   "mono": false,
-   "halation": 0.0,
-   "hal_thr": 0.93,
-   "hal_tint": [
-    1.0,
-    0.28,
-    0.06
-   ],
-   "grain": 0.0,
-   "grain_size": 1.0,
-   "index": 80
-  },
-  {
    "key": "gmic-fujixtransiii-fuji-xtrans-iii-provia",
-   "name": "Fujifilm Provia",
+   "name": "Fujifilm PROVIA/Standard",
    "iso": null,
    "kind": "slide",
    "source": "gmic",
@@ -1558,7 +1539,7 @@
    ],
    "grain": 0.0,
    "grain_size": 1.0,
-   "index": 81
+   "index": 80
   },
   {
    "key": "gmic-fujixtransiii-fuji-xtrans-iii-sepia",
@@ -1577,11 +1558,11 @@
    ],
    "grain": 0.0,
    "grain_size": 1.0,
-   "index": 82
+   "index": 81
   },
   {
    "key": "gmic-fujixtransiii-fuji-xtrans-iii-velvia",
-   "name": "Fujifilm Velvia",
+   "name": "Fujifilm Velvia/Vivid",
    "iso": null,
    "kind": "slide",
    "source": "gmic",
@@ -1596,12 +1577,31 @@
    ],
    "grain": 0.0,
    "grain_size": 1.0,
-   "index": 83
+   "index": 82
   },
   {
    "key": "gmic-instant-consumer-polaroid-px-100uv-cold",
    "name": "Polaroid PX-100UV+ Cold",
-   "iso": null,
+   "iso": 100,
+   "kind": "instant",
+   "source": "gmic",
+   "ev": 0.0,
+   "mono": false,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "grain": 0.015,
+   "grain_size": 0.92,
+   "index": 83
+  },
+  {
+   "key": "gmic-instant-consumer-polaroid-px-100uv-warm",
+   "name": "Polaroid PX-100UV+ Warm",
+   "iso": 100,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1618,9 +1618,9 @@
    "index": 84
   },
   {
-   "key": "gmic-instant-consumer-polaroid-px-100uv-warm",
-   "name": "Polaroid PX-100UV+ Warm",
-   "iso": null,
+   "key": "gmic-instant-consumer-polaroid-px-680",
+   "name": "Polaroid PX-680",
+   "iso": 640,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1637,9 +1637,9 @@
    "index": 85
   },
   {
-   "key": "gmic-instant-consumer-polaroid-px-680",
-   "name": "Polaroid PX-680",
-   "iso": null,
+   "key": "gmic-instant-consumer-polaroid-px-680-cold",
+   "name": "Polaroid PX-680 Cold",
+   "iso": 640,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1656,9 +1656,9 @@
    "index": 86
   },
   {
-   "key": "gmic-instant-consumer-polaroid-px-680-cold",
-   "name": "Polaroid PX-680 Cold",
-   "iso": null,
+   "key": "gmic-instant-consumer-polaroid-px-680-warm",
+   "name": "Polaroid PX-680 Warm",
+   "iso": 640,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1675,9 +1675,9 @@
    "index": 87
   },
   {
-   "key": "gmic-instant-consumer-polaroid-px-680-warm",
-   "name": "Polaroid PX-680 Warm",
-   "iso": null,
+   "key": "gmic-instant-consumer-polaroid-px-70",
+   "name": "Polaroid PX-70",
+   "iso": 125,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1694,9 +1694,9 @@
    "index": 88
   },
   {
-   "key": "gmic-instant-consumer-polaroid-px-70",
-   "name": "Polaroid PX-70",
-   "iso": null,
+   "key": "gmic-instant-consumer-polaroid-px-70-cold",
+   "name": "Polaroid PX-70 Cold",
+   "iso": 125,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1713,9 +1713,9 @@
    "index": 89
   },
   {
-   "key": "gmic-instant-consumer-polaroid-px-70-cold",
-   "name": "Polaroid PX-70 Cold",
-   "iso": null,
+   "key": "gmic-instant-consumer-polaroid-px-70-warm",
+   "name": "Polaroid PX-70 Warm",
+   "iso": 125,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1732,9 +1732,9 @@
    "index": 90
   },
   {
-   "key": "gmic-instant-consumer-polaroid-px-70-warm",
-   "name": "Polaroid PX-70 Warm",
-   "iso": null,
+   "key": "gmic-instant-consumer-polaroid-time-zero-expired",
+   "name": "Polaroid Time Zero Expired",
+   "iso": 150,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1751,9 +1751,9 @@
    "index": 91
   },
   {
-   "key": "gmic-instant-consumer-polaroid-time-zero-expired",
-   "name": "Polaroid Time Zero Expired",
-   "iso": null,
+   "key": "gmic-instant-consumer-polaroid-time-zero-expired-cold",
+   "name": "Polaroid Time Zero Expired Cold",
+   "iso": 150,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1770,9 +1770,9 @@
    "index": 92
   },
   {
-   "key": "gmic-instant-consumer-polaroid-time-zero-expired-cold",
-   "name": "Polaroid Time Zero Expired Cold",
-   "iso": null,
+   "key": "gmic-instant-pro-fuji-fp-100c",
+   "name": "Fujifilm FP-100C",
+   "iso": 100,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1789,9 +1789,9 @@
    "index": 93
   },
   {
-   "key": "gmic-instant-pro-fuji-fp-100c",
-   "name": "Fujifilm FP-100C",
-   "iso": null,
+   "key": "gmic-instant-pro-fuji-fp-100c-cool",
+   "name": "Fujifilm FP-100C Cool",
+   "iso": 100,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1808,9 +1808,9 @@
    "index": 94
   },
   {
-   "key": "gmic-instant-pro-fuji-fp-100c-cool",
-   "name": "Fujifilm FP-100C Cool",
-   "iso": null,
+   "key": "gmic-instant-pro-fuji-fp-100c-negative",
+   "name": "Fujifilm FP-100C Negative",
+   "iso": 100,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1827,13 +1827,13 @@
    "index": 95
   },
   {
-   "key": "gmic-instant-pro-fuji-fp-100c-negative",
-   "name": "Fujifilm FP-100C Negative",
-   "iso": null,
+   "key": "gmic-instant-pro-fuji-fp-3000b",
+   "name": "Fujifilm FP-3000B",
+   "iso": 3000,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
-   "mono": false,
+   "mono": true,
    "halation": 0.15,
    "hal_thr": 0.93,
    "hal_tint": [
@@ -1846,9 +1846,9 @@
    "index": 96
   },
   {
-   "key": "gmic-instant-pro-fuji-fp-3000b",
-   "name": "Fujifilm FP-3000B",
-   "iso": null,
+   "key": "gmic-instant-pro-fuji-fp-3000b-hc",
+   "name": "Fujifilm FP-3000B HC",
+   "iso": 3000,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1865,9 +1865,9 @@
    "index": 97
   },
   {
-   "key": "gmic-instant-pro-fuji-fp-3000b-hc",
-   "name": "Fujifilm FP-3000B HC",
-   "iso": null,
+   "key": "gmic-instant-pro-fuji-fp-3000b-negative",
+   "name": "Fujifilm FP-3000B Negative",
+   "iso": 3000,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1884,9 +1884,9 @@
    "index": 98
   },
   {
-   "key": "gmic-instant-pro-fuji-fp-3000b-negative",
-   "name": "Fujifilm FP-3000B Negative",
-   "iso": null,
+   "key": "gmic-instant-pro-fuji-fp-3000b-negative-early",
+   "name": "Fujifilm FP-3000B Negative Early",
+   "iso": 3000,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1903,13 +1903,13 @@
    "index": 99
   },
   {
-   "key": "gmic-instant-pro-fuji-fp-3000b-negative-early",
-   "name": "Fujifilm FP-3000B Negative Early",
-   "iso": null,
+   "key": "gmic-instant-pro-polaroid-665",
+   "name": "Polaroid 665",
+   "iso": 80,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
-   "mono": true,
+   "mono": false,
    "halation": 0.15,
    "hal_thr": 0.93,
    "hal_tint": [
@@ -1922,9 +1922,9 @@
    "index": 100
   },
   {
-   "key": "gmic-instant-pro-polaroid-665",
-   "name": "Polaroid 665",
-   "iso": null,
+   "key": "gmic-instant-pro-polaroid-665-negative",
+   "name": "Polaroid 665 Negative",
+   "iso": 80,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1941,9 +1941,9 @@
    "index": 101
   },
   {
-   "key": "gmic-instant-pro-polaroid-665-negative",
-   "name": "Polaroid 665 Negative",
-   "iso": null,
+   "key": "gmic-instant-pro-polaroid-665-negative-hc",
+   "name": "Polaroid 665 Negative HC",
+   "iso": 80,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1960,9 +1960,9 @@
    "index": 102
   },
   {
-   "key": "gmic-instant-pro-polaroid-665-negative-hc",
-   "name": "Polaroid 665 Negative HC",
-   "iso": null,
+   "key": "gmic-instant-pro-polaroid-669-cold",
+   "name": "Polaroid 669 Cold",
+   "iso": 80,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1979,9 +1979,9 @@
    "index": 103
   },
   {
-   "key": "gmic-instant-pro-polaroid-669-cold",
-   "name": "Polaroid 669 Cold",
-   "iso": null,
+   "key": "gmic-instant-pro-polaroid-690-cold",
+   "name": "Polaroid 690 Cold",
+   "iso": 100,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -1998,9 +1998,9 @@
    "index": 104
   },
   {
-   "key": "gmic-instant-pro-polaroid-690-cold",
-   "name": "Polaroid 690 Cold",
-   "iso": null,
+   "key": "gmic-instant-pro-polaroid-690-warm",
+   "name": "Polaroid 690 Warm",
+   "iso": 100,
    "kind": "instant",
    "source": "gmic",
    "ev": 0.0,
@@ -2015,25 +2015,6 @@
    "grain": 0.015,
    "grain_size": 0.92,
    "index": 105
-  },
-  {
-   "key": "gmic-instant-pro-polaroid-690-warm",
-   "name": "Polaroid 690 Warm",
-   "iso": null,
-   "kind": "instant",
-   "source": "gmic",
-   "ev": 0.0,
-   "mono": false,
-   "halation": 0.15,
-   "hal_thr": 0.93,
-   "hal_tint": [
-    1.0,
-    0.28,
-    0.06
-   ],
-   "grain": 0.015,
-   "grain_size": 0.92,
-   "index": 106
   },
   {
    "key": "gmic-negative-color-fuji-superia-hg-1600",
@@ -2052,12 +2033,12 @@
    ],
    "grain": 0.033,
    "grain_size": 1.36,
-   "index": 107
+   "index": 106
   },
   {
    "key": "gmic-negative-new-ilford-hp-5",
    "name": "Ilford HP5 Plus 400",
-   "iso": null,
+   "iso": 400,
    "kind": "bw",
    "source": "gmic",
    "ev": 0.0,
@@ -2071,11 +2052,11 @@
    ],
    "grain": 0.015,
    "grain_size": 0.92,
-   "index": 108
+   "index": 107
   },
   {
    "key": "gmic-negative-new-kodak-portra-800-hc",
-   "name": "Kodak Portra 800 HC",
+   "name": "Kodak Portra 800HC",
    "iso": 800,
    "kind": "neg",
    "source": "gmic",
@@ -2090,11 +2071,30 @@
    ],
    "grain": 0.0285,
    "grain_size": 1.25,
-   "index": 109
+   "index": 108
   },
   {
    "key": "spk-kodak_vision3_50d-kodak_2383",
-   "name": "Kodak Vision3 50D \u2192 2383 print",
+   "name": "Kodak Vision3 50D \u00b7 2383 print",
+   "iso": 50,
+   "kind": "cine",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.15,
+   "grain": 0.009,
+   "grain_size": 0.8,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 109
+  },
+  {
+   "key": "spk-kodak_vision3_50d-kodak_2393",
+   "name": "Kodak Vision3 50D \u00b7 2393 print",
    "iso": 50,
    "kind": "cine",
    "source": "spektrafilm",
@@ -2112,15 +2112,15 @@
    "index": 110
   },
   {
-   "key": "spk-kodak_vision3_50d-kodak_2393",
-   "name": "Kodak Vision3 50D \u2192 2393 print",
-   "iso": 50,
+   "key": "spk-kodak_vision3_250d-kodak_2383",
+   "name": "Kodak Vision3 250D \u00b7 2383 print",
+   "iso": 250,
    "kind": "cine",
    "source": "spektrafilm",
    "ev": 0.3,
    "halation": 0.15,
-   "grain": 0.009,
-   "grain_size": 0.8,
+   "grain": 0.016,
+   "grain_size": 1.05,
    "mono": false,
    "hal_thr": 0.95,
    "hal_tint": [
@@ -2131,8 +2131,8 @@
    "index": 111
   },
   {
-   "key": "spk-kodak_vision3_250d-kodak_2383",
-   "name": "Kodak Vision3 250D \u2192 2383 print",
+   "key": "spk-kodak_vision3_250d-kodak_2393",
+   "name": "Kodak Vision3 250D \u00b7 2393 print",
    "iso": 250,
    "kind": "cine",
    "source": "spektrafilm",
@@ -2150,15 +2150,15 @@
    "index": 112
   },
   {
-   "key": "spk-kodak_vision3_250d-kodak_2393",
-   "name": "Kodak Vision3 250D \u2192 2393 print",
-   "iso": 250,
+   "key": "spk-kodak_vision3_200t-kodak_2383",
+   "name": "Kodak Vision3 200T \u00b7 2383 print",
+   "iso": 200,
    "kind": "cine",
    "source": "spektrafilm",
    "ev": 0.3,
    "halation": 0.15,
-   "grain": 0.016,
-   "grain_size": 1.05,
+   "grain": 0.015,
+   "grain_size": 1.0,
    "mono": false,
    "hal_thr": 0.95,
    "hal_tint": [
@@ -2169,8 +2169,8 @@
    "index": 113
   },
   {
-   "key": "spk-kodak_vision3_200t-kodak_2383",
-   "name": "Kodak Vision3 200T \u2192 2383 print",
+   "key": "spk-kodak_vision3_200t-kodak_2393",
+   "name": "Kodak Vision3 200T \u00b7 2393 print",
    "iso": 200,
    "kind": "cine",
    "source": "spektrafilm",
@@ -2188,15 +2188,15 @@
    "index": 114
   },
   {
-   "key": "spk-kodak_vision3_200t-kodak_2393",
-   "name": "Kodak Vision3 200T \u2192 2393 print",
-   "iso": 200,
+   "key": "spk-kodak_vision3_500t-kodak_2383",
+   "name": "Kodak Vision3 500T \u00b7 2383 print",
+   "iso": 500,
    "kind": "cine",
    "source": "spektrafilm",
    "ev": 0.3,
    "halation": 0.15,
-   "grain": 0.015,
-   "grain_size": 1.0,
+   "grain": 0.022,
+   "grain_size": 1.25,
    "mono": false,
    "hal_thr": 0.95,
    "hal_tint": [
@@ -2207,8 +2207,8 @@
    "index": 115
   },
   {
-   "key": "spk-kodak_vision3_500t-kodak_2383",
-   "name": "Kodak Vision3 500T \u2192 2383 print",
+   "key": "spk-kodak_vision3_500t-kodak_2393",
+   "name": "Kodak Vision3 500T \u00b7 2393 print",
    "iso": 500,
    "kind": "cine",
    "source": "spektrafilm",
@@ -2224,25 +2224,6 @@
     0.06
    ],
    "index": 116
-  },
-  {
-   "key": "spk-kodak_vision3_500t-kodak_2393",
-   "name": "Kodak Vision3 500T \u2192 2393 print",
-   "iso": 500,
-   "kind": "cine",
-   "source": "spektrafilm",
-   "ev": 0.3,
-   "halation": 0.15,
-   "grain": 0.022,
-   "grain_size": 1.25,
-   "mono": false,
-   "hal_thr": 0.95,
-   "hal_tint": [
-    1.0,
-    0.28,
-    0.06
-   ],
-   "index": 117
   },
   {
    "key": "spk-kodak_ultramax_400",
@@ -2261,7 +2242,7 @@
     0.28,
     0.06
    ],
-   "index": 118
+   "index": 117
   },
   {
    "key": "spk-kodak_verita_200d",
@@ -2280,7 +2261,7 @@
     0.28,
     0.06
    ],
-   "index": 119
+   "index": 118
   },
   {
    "key": "spk-fujifilm_c200",
@@ -2299,7 +2280,7 @@
     0.28,
     0.06
    ],
-   "index": 120
+   "index": 119
   },
   {
    "key": "spk-fujifilm_xtra_400",
@@ -2318,11 +2299,11 @@
     0.28,
     0.06
    ],
-   "index": 121
+   "index": 120
   },
   {
    "key": "spk-kodak_ektachrome_100",
-   "name": "Kodak Ektachrome 100",
+   "name": "Kodak Ektachrome E100",
    "iso": 100,
    "kind": "slide",
    "source": "spektrafilm",
@@ -2337,7 +2318,7 @@
     0.28,
     0.06
    ],
-   "index": 122
+   "index": 121
   },
   {
    "key": "spk-kodak_portra_800_push1",
@@ -2356,7 +2337,7 @@
     0.28,
     0.06
    ],
-   "index": 123
+   "index": 122
   },
   {
    "key": "spk-kodak_portra_800_push2",
@@ -2375,7 +2356,7 @@
     0.28,
     0.06
    ],
-   "index": 124
+   "index": 123
   },
   {
    "key": "spk-kodak_portra_400-warm",
@@ -2394,7 +2375,7 @@
     0.28,
     0.06
    ],
-   "index": 125
+   "index": 124
   },
   {
    "key": "spk-kodak_portra_400-cool",
@@ -2413,7 +2394,7 @@
     0.28,
     0.06
    ],
-   "index": 126
+   "index": 125
   },
   {
    "key": "spk-kodak_portra_400-soft",
@@ -2432,7 +2413,7 @@
     0.28,
     0.06
    ],
-   "index": 127
+   "index": 126
   },
   {
    "key": "spk-kodak_ektar_100-warm",
@@ -2451,7 +2432,7 @@
     0.28,
     0.06
    ],
-   "index": 128
+   "index": 127
   },
   {
    "key": "spk-kodak_ektar_100-cool",
@@ -2470,7 +2451,7 @@
     0.28,
     0.06
    ],
-   "index": 129
+   "index": 128
   },
   {
    "key": "spk-kodak_ektar_100-soft",
@@ -2489,7 +2470,7 @@
     0.28,
     0.06
    ],
-   "index": 130
+   "index": 129
   },
   {
    "key": "spk-kodak_gold_200-warm",
@@ -2508,7 +2489,7 @@
     0.28,
     0.06
    ],
-   "index": 131
+   "index": 130
   },
   {
    "key": "spk-kodak_gold_200-cool",
@@ -2527,7 +2508,7 @@
     0.28,
     0.06
    ],
-   "index": 132
+   "index": 131
   },
   {
    "key": "spk-kodak_gold_200-soft",
@@ -2546,11 +2527,30 @@
     0.28,
     0.06
    ],
-   "index": 133
+   "index": 132
   },
   {
    "key": "spk-kodak_portra_400-kodak_supra_endura",
-   "name": "Kodak Portra 400 on Kodak Supra Endura",
+   "name": "Kodak Portra 400 \u00b7 Kodak Supra Endura print",
+   "iso": 400,
+   "kind": "print",
+   "source": "spektrafilm",
+   "ev": 0.3,
+   "halation": 0.3,
+   "grain": 0.014,
+   "grain_size": 0.95,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 133
+  },
+  {
+   "key": "spk-kodak_portra_400-fujifilm_crystal_archive_typeii",
+   "name": "Kodak Portra 400 \u00b7 Fujifilm Crystal Archive print",
    "iso": 400,
    "kind": "print",
    "source": "spektrafilm",
@@ -2568,27 +2568,8 @@
    "index": 134
   },
   {
-   "key": "spk-kodak_portra_400-fujifilm_crystal_archive_typeii",
-   "name": "Kodak Portra 400 on Fujifilm Crystal Archive",
-   "iso": 400,
-   "kind": "print",
-   "source": "spektrafilm",
-   "ev": 0.3,
-   "halation": 0.3,
-   "grain": 0.014,
-   "grain_size": 0.95,
-   "mono": false,
-   "hal_thr": 0.95,
-   "hal_tint": [
-    1.0,
-    0.28,
-    0.06
-   ],
-   "index": 135
-  },
-  {
    "key": "spk-kodak_ektar_100-kodak_endura_premier",
-   "name": "Kodak Ektar 100 on Kodak Endura Premier",
+   "name": "Kodak Ektar 100 \u00b7 Kodak Endura Premier print",
    "iso": 100,
    "kind": "print",
    "source": "spektrafilm",
@@ -2603,11 +2584,11 @@
     0.28,
     0.06
    ],
-   "index": 136
+   "index": 135
   },
   {
    "key": "spk-kodak_gold_200-kodak_ektacolor_edge",
-   "name": "Kodak Gold 200 on Kodak Ektacolor Edge",
+   "name": "Kodak Gold 200 \u00b7 Kodak Ektacolor Edge print",
    "iso": 200,
    "kind": "print",
    "source": "spektrafilm",
@@ -2622,7 +2603,7 @@
     0.28,
     0.06
    ],
-   "index": 137
+   "index": 136
   },
   {
    "key": "pfx-aerochrome",
@@ -2641,7 +2622,7 @@
     0.28,
     0.06
    ],
-   "index": 138
+   "index": 137
   },
   {
    "key": "pfx-cinestill800t-v2",
@@ -2660,7 +2641,7 @@
     0.28,
     0.06
    ],
-   "index": 139
+   "index": 138
   },
   {
    "key": "spl-plus-x-125",
@@ -2679,7 +2660,7 @@
     0.28,
     0.06
    ],
-   "index": 140
+   "index": 139
   },
   {
    "key": "spl-double-x-5222",
@@ -2698,7 +2679,7 @@
     0.28,
     0.06
    ],
-   "index": 141
+   "index": 140
   },
   {
    "key": "spl-tri-x-400",
@@ -2717,7 +2698,7 @@
     0.28,
     0.06
    ],
-   "index": 142
+   "index": 141
   },
   {
    "key": "spl-tmax-100",
@@ -2736,7 +2717,7 @@
     0.28,
     0.06
    ],
-   "index": 143
+   "index": 142
   },
   {
    "key": "spl-tmax-400",
@@ -2755,7 +2736,7 @@
     0.28,
     0.06
    ],
-   "index": 144
+   "index": 143
   },
   {
    "key": "spl-tmax-p3200",
@@ -2774,7 +2755,7 @@
     0.28,
     0.06
    ],
-   "index": 145
+   "index": 144
   },
   {
    "key": "ep-panatomic-x",
@@ -2793,7 +2774,7 @@
     0.28,
     0.06
    ],
-   "index": 146
+   "index": 145
   },
   {
    "key": "ep-verichrome-pan",
@@ -2812,7 +2793,7 @@
     0.28,
     0.06
    ],
-   "index": 147
+   "index": 146
   },
   {
    "key": "ep-technical-pan",
@@ -2831,7 +2812,7 @@
     0.28,
     0.06
    ],
-   "index": 148
+   "index": 147
   },
   {
    "key": "ep-recording-2475",
@@ -2850,11 +2831,11 @@
     0.28,
     0.06
    ],
-   "index": 149
+   "index": 148
   },
   {
    "key": "sfl-double-x-2302",
-   "name": "Eastman Double-X 5222 \u2192 2302 print",
+   "name": "Eastman Double-X 5222 \u00b7 2302 print",
    "iso": 250,
    "kind": "cine",
    "source": "spectral_film_lut",
@@ -2869,7 +2850,7 @@
     0.28,
     0.06
    ],
-   "index": 150
+   "index": 149
   },
   {
    "key": "sfl-kodak-2238",
@@ -2888,7 +2869,7 @@
     0.28,
     0.06
    ],
-   "index": 151
+   "index": 150
   },
   {
    "key": "spk-kodak_kodachrome_25",
@@ -2907,7 +2888,7 @@
     0.28,
     0.06
    ],
-   "index": 152
+   "index": 151
   }
  ],
  "same": {
@@ -2931,9 +2912,10 @@
   "gmic-negative-new-kodak-tmax-3200": "spl-tmax-p3200",
   "gmic-negative-new-kodak-tmax-3200-alt": "spl-tmax-p3200",
   "gmic-negative-new-kodak-tri-x-400-alt": "spl-tri-x-400",
-  "gmic-negative-old-fuji-superia-400": "superia400",
+  "gmic-negative-old-fuji-superia-400": "spk-fujifilm_xtra_400",
   "cinestill800t": "pfx-cinestill800t-v2",
   "gmic-colorslide-kodak-ektachrome-100-vs-generic": "e100vs",
-  "kodachrome25": "spk-kodak_kodachrome_25"
+  "kodachrome25": "spk-kodak_kodachrome_25",
+  "superia400": "spk-fujifilm_xtra_400"
  }
 }

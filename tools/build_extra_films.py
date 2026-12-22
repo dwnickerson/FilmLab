@@ -80,6 +80,8 @@ PREFER = {
     "cinestill800t": "pfx-cinestill800t-v2",   # a near tie: 25.3 vs 25.8 from Vision3 500T -> 2383, 26.3 vs 28.8 -> 2393
     # v1.21.3: a hand-made table (Pat David's, via M-Film): bright, orange reds and blue whites, far from Kodachrome
     "kodachrome25": "spk-kodak_kodachrome_25",   # made from Kodak's E-55: 5.3 from the 64 (the old one: 26.5)
+    # v1.21.5: Fujicolor Superia 400 was renamed Superia X-TRA 400 by Fujifilm: one film, keep the measured one
+    "superia400": "spk-fujifilm_xtra_400",
 }
 # One way of naming (the owner: "remove approximate and data sheet, we should have standard naming convention"): maker,
 # the product as the maker writes it, its speed; no note of where the look came from.
@@ -91,7 +93,27 @@ RENAME = {"gmic-negative-new-ilford-hp-5": "Ilford HP5 Plus 400", "superia400": 
           "spl-tmax-p3200": "Kodak T-MAX P3200", "ep-panatomic-x": "Kodak Panatomic-X 32",
           "ep-verichrome-pan": "Kodak Verichrome Pan 125", "ep-technical-pan": "Kodak Technical Pan 25",
           "ep-recording-2475": "Kodak Recording Film 2475", "pfx-aerochrome": "Kodak Aerochrome III",
-          "pfx-cinestill800t-v2": "CineStill 800T"}
+          "pfx-cinestill800t-v2": "CineStill 800T",
+          # v1.21.5: the makers' own spellings
+          "gmic-negative-new-kodak-portra-800-hc": "Kodak Portra 800HC",          # as Kodak wrote 160NC, 400VC
+          "elite100xpro": "Kodak Elite Chrome 100 X-Pro", "spk-kodak_ektachrome_100": "Kodak Ektachrome E100",
+          # the Fujifilm cameras' own names for their film simulations (as on the camera's menu)
+          **{"gmic-fujixtransiii-fuji-xtrans-iii-" + k: "Fujifilm " + v for k, v in {
+              "provia": "PROVIA/Standard", "velvia": "Velvia/Vivid", "astia": "ASTIA/Soft",
+              "classic-chrome": "Classic Chrome", "pro-neg-hi": "PRO Neg. Hi", "pro-neg-std": "PRO Neg. Std",
+              "acros": "ACROS", "acros-ye": "ACROS+Ye Filter", "acros-r": "ACROS+R Filter", "acros-g": "ACROS+G Filter",
+              "mono": "Monochrome", "mono-ye": "Monochrome+Ye Filter", "mono-r": "Monochrome+R Filter",
+              "mono-g": "Monochrome+G Filter", "sepia": "Sepia"}.items()}}
+# v1.21.5: speeds the looks had none for (the makers' ratings; Polaroid's data sheets, Impossible's boxes)
+ISO = {"gmic-negative-new-ilford-hp-5": 400}
+for k, v in {"fuji-fp-100c": 100, "fuji-fp-3000b": 3000, "polaroid-664": 100, "polaroid-665": 80, "polaroid-667": 3000,
+             "polaroid-669": 80, "polaroid-672": 3000, "polaroid-690": 100, "polaroid-polachrome": 40,
+             "polaroid-px-100uv": 100, "polaroid-px-680": 640, "polaroid-px-70": 125, "polaroid-time-zero": 150}.items():
+    ISO[k] = v          # by part of the key: every variant (Cool, Negative, HC…) of that film
+
+
+def iso_for(key):
+    return next((v for k, v in ISO.items() if k == key or ("-" + k) in key), None)
 KIND = {"spl-double-x-5222": "cine"}   # motion picture films under Cinema; a look is in one group only (the owner)
 CIN_BLACK = 10 ** ((95 - 685) * 0.002 / 0.6)
 
@@ -112,7 +134,7 @@ MORE = [  # profile, name, kind, iso, paper (None: the slide itself is scanned),
     ("kodak_verita_200d", "Kodak Verita 200D", "neg", 200, KODAK_PAPER, 0.015, 1.0, 0.3, 0.3),
     ("fujifilm_c200", "Fujifilm C200", "neg", 200, FUJI_PAPER, 0.017, 1.1, 0.3, 0.3),
     ("fujifilm_xtra_400", "Fujifilm Superia X-TRA 400", "neg", 400, FUJI_PAPER, 0.02, 1.15, 0.3, 0.3),
-    ("kodak_ektachrome_100", "Kodak Ektachrome 100", "slide", 100, None, 0.0105, 0.92, 0.15, 0.0),
+    ("kodak_ektachrome_100", "Kodak Ektachrome E100", "slide", 100, None, 0.0105, 0.92, 0.15, 0.0),
     # made here from the Kodachrome 64 profile and Kodak's E-55 (tools/kodachrome_25.py); grain: E-55's rms 9 vs 10 for the 64
     ("kodak_kodachrome_25", "Kodak Kodachrome 25", "slide", 25, None, 0.0075, 0.8, 0.15, 0.0),
     ("kodak_portra_800_push1", "Kodak Portra 800 pushed 1 stop", "neg", 1600, KODAK_PAPER, 0.033, 1.35, 0.3, 0.3),
@@ -141,7 +163,7 @@ SPEKTRALAB_BW = [  # profile, key, name, iso, grain, grain size (as the other B&
 
 # Spectral Film LUT: negative, print, exposure compensation (stops), green printer light
 # negative, print (None: the negative scanned, inverted at gamma 2.2), exposure, print light, key, name, iso, grain, size, kind
-SFL = [("KODAK_5222", "KODAK_2302", 3.0, -0.082, "sfl-double-x-2302", "Eastman Double-X 5222 → 2302 print", 250, 0.03, 1.2, "cine"),
+SFL = [("KODAK_5222", "KODAK_2302", 3.0, -0.082, "sfl-double-x-2302", "Eastman Double-X 5222 · 2302 print", 250, 0.03, 1.2, "cine"),
        ("KODAK_2238", None, 0.3, 0.0, "sfl-kodak-2238", "Kodak Panchromatic Separation Film 2238", 25, 0.01, 0.8, "cine")]
 
 RECIPES = [  # EmulsionPresets file (Presets/Black-White/), key, name, iso
@@ -377,7 +399,7 @@ def main():
             if not go(f"spk-{film}-{prnt}", "spektrafilm"):
                 continue
             print(name, pname, flush=True)
-            add(spektrafilm_table(film, prnt), key=f"spk-{film}-{prnt}", name=f"{name} → {pname} print", iso=iso,
+            add(spektrafilm_table(film, prnt), key=f"spk-{film}-{prnt}", name=f"{name} · {pname} print", iso=iso,
                 kind="cine", source="spektrafilm", ev=0.3, halation=hal, grain=grain, grain_size=size)
     for film, name, kind, iso, paper, grain, size, hal, ev in (MORE if want("spektrafilm") else []):
         if not go(f"spk-{film}", "spektrafilm"):
@@ -398,7 +420,7 @@ def main():
             continue
         name, iso, grain, size = films_by[film]
         print(name, paper, flush=True)
-        add(spektrafilm_table(film, paper), key=f"spk-{film}-{paper}", name=f"{name} on {PAPERS[paper]}", iso=iso,
+        add(spektrafilm_table(film, paper), key=f"spk-{film}-{paper}", name=f"{name} · {PAPERS[paper]} print", iso=iso,
             kind="print", source="spektrafilm", ev=0.3, halation=0.3, grain=grain, grain_size=size)
     if pfx:
         for file, key, name, kind, iso, grain, size, hal in PICTUREFX:
@@ -442,6 +464,11 @@ def main():
     for f in films:
         f["name"] = RENAME.get(f["key"], f["name"])
         f["kind"] = KIND.get(f["key"], f["kind"])
+        f["iso"] = f.get("iso") or iso_for(f["key"])
+        if f["source"] in ("spektrafilm", "spectral_film_lut"):   # one way of naming prints (v1.21.5): "film · paper print"
+            f["name"] = f["name"].replace(" → ", " · ")
+            if " on " in f["name"] and f["kind"] == "print":
+                f["name"] = f["name"].replace(" on ", " · ", 1) + " print"
     keys = {f["key"] for f in films}
     for k, to in list(same.items()):         # an old key whose look was dropped later: on to the one kept
         while to not in keys and to in same: to = same[to]

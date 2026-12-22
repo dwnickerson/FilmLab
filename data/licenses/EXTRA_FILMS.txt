@@ -1,7 +1,7 @@
 Films added by tools/build_extra_films.py
 
 Kodak Vision3 50D, 250D, 200T and 500T, each printed on Kodak 2383 and on Kodak 2393;
-Kodak Ultramax 400, Verita 200D, Ektachrome 100, Kodachrome 25, Portra 800 pushed 1 and 2 stops;
+Kodak Ultramax 400, Verita 200D, Ektachrome E100, Kodachrome 25, Portra 800 pushed 1 and 2 stops;
 Fujifilm C200 and Superia X-TRA 400; and the Darkroom prints
 (29 looks, source "spektrafilm" in data/films.json)
 
@@ -14,7 +14,7 @@ Fujifilm C200 and Superia X-TRA 400; and the Darkroom prints
   What was done: spektrafilm 0.3.4's own pipeline was run in its LUT mode (no grain,
   halation or blur), from linear sRGB in to sRGB out, on a 33x33x33 grid of Cineon-coded
   values, with the enlarger's filter shift or pre-flash set for the darkroom prints
-  and the film scanned directly for Ektachrome 100 and Kodachrome 25, and the result stored as 8-bit tables tiled into data/films.png. Filmlab adds
+  and the film scanned directly for Ektachrome E100 and Kodachrome 25, and the result stored as 8-bit tables tiled into data/films.png. Filmlab adds
   its own grain and glow on top.
 
   Kodachrome 25 has no spektrafilm profile; Filmlab made one (tools/kodachrome_25.py) from
@@ -51,7 +51,7 @@ T-MAX P3200 (source "spektralab")
   keys that spektrafilm 0.3.4 does not read were left out when loading. The profiles
   themselves were not changed.
 
-Eastman Double-X 5222 → 2302 print (source "spectral_film_lut")
+Eastman Double-X 5222 · 2302 print (source "spectral_film_lut")
 
   From Spectral Film LUT by Jan Lohse, https://github.com/JanLohse/spectral_film_lut,
   MIT License (SPECTRAL_FILM_LUT_LICENSE.txt in this folder), whose Kodak 5222 negative and Kodak 2302

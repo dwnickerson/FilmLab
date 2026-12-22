@@ -1,6 +1,6 @@
 # Filmlab: notes for Claude
 
-A browser photo editor (RAW, JPEG, TIFF) with 153 film looks, installable as a PWA. Everything runs on the
+A browser photo editor (RAW, JPEG, TIFF) with 152 film looks, installable as a PWA. Everything runs on the
 device; nothing is uploaded. No build step: plain ES modules served as static files.
 
 - Live: https://dwnickerson.github.io/FilmLab/ (GitHub Pages from `main`)
@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.21.4</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.21.4'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.21.5</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.21.5'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 112 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 113 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -465,6 +465,16 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   the looks file's order (each source appended in turn). `buildFilms` now sorts by name with `localeCompare(…, { numeric:
   true })`, so 25, 64, 200; "No film" stays first, IN CAMERA still goes first, Recent stays newest first; the contact
   sheet's film test follows the panel, so A to Z too. Test: `tests/app.spec.js`.
+- v1.21.5: **the film list put right** (the owner, after the A to Z fix: "what else do we have wrong?"; agreed to all six
+  points). Speeds: HP5 Plus 400 had none; the 29 instant looks had none, now the makers' ratings (`ISO` in
+  build_extra_films.py, by part of the key so every variant gets it): FP-100C 100, FP-3000B 3000, Polaroid 664 100,
+  665 80, 667 3000, 669 80, 672 3000, 690 100, Polachrome 40, PX-100 UV+ 100, PX-680 640, PX-70 125, Time-Zero 150
+  (665/669/Time-Zero/664 from Polaroid's data sheets; PX ratings from retailers, sources disagree a little). Superia 400
+  dropped for Superia X-TRA 400 (one film, renamed by Fujifilm; the spektrafilm one is measured; `same` maps it). Fujifilm
+  camera looks under the cameras' menu names (PROVIA/Standard, Velvia/Vivid, ASTIA/Soft, PRO Neg. Hi/Std, ACROS+Ye Filter,
+  Monochrome+R Filter…). Prints named one way, "film · paper print" (Cinema's "→" and Darkroom's "on" gone; `edgeName`
+  in contact.js shortens on " · … print"). Kodak's spellings: Portra 800HC, Elite Chrome 100 X-Pro, Ektachrome E100.
+  Ran `--only=none` (no table rebuilt): tables unchanged. 153 → 152 looks, share card remade. Test: `tests/app.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

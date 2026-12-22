@@ -12,12 +12,12 @@ const FILM = '#141210', HOLE = '#f3f1ea', PRINT = '#e3a04a', PAPER = '#fbfaf6';
 const MAKERS = /^(Kodak|Eastman|Fujifilm|Fujichrome|Fujicolor|Ilford|Agfa|Lomography|Rollei|Polaroid) /;
 
 // The film's name as edge print, shortened only when it doesn't fit: first without the maker
-// ("VISION3 250D → 2383 PRINT"), then without a note in brackets, then a print's "print" word.
+// ("VISION3 250D · 2383 PRINT"), then without a note in brackets, then a print's "print" word.
 export function edgeName(g, name, maxW) {
   const tries = [name];
   let n = name.replace(MAKERS, ''); tries.push(n);
   n = n.replace(/ \([^)]*\)$/, ''); tries.push(n);
-  if (n.includes('→')) tries.push(n.replace(/ print$/i, ''));
+  if (/ · .* print$/i.test(n)) tries.push(n.replace(/ print$/i, ''));
   const up = tries.map((t) => t.toUpperCase());
   return up.find((t) => g.measureText(t).width <= maxW) || up[up.length - 1];
 }
