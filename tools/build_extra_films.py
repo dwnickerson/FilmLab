@@ -78,6 +78,8 @@ PREFER = {
     # v1.21.2, found by the naming pass
     "gmic-colorslide-kodak-ektachrome-100-vs-generic": "e100vs",   # nearer spektrafilm's Ektachrome 100 (25 vs 33)
     "cinestill800t": "pfx-cinestill800t-v2",   # a near tie: 25.3 vs 25.8 from Vision3 500T -> 2383, 26.3 vs 28.8 -> 2393
+    # v1.21.3: a hand-made table (Pat David's, via M-Film): bright, orange reds and blue whites, far from Kodachrome
+    "kodachrome25": "spk-kodak_kodachrome_25",   # made from Kodak's E-55: 5.3 from the 64 (the old one: 26.5)
 }
 # One way of naming (the owner: "remove approximate and data sheet, we should have standard naming convention"): maker,
 # the product as the maker writes it, its speed; no note of where the look came from.
@@ -111,6 +113,8 @@ MORE = [  # profile, name, kind, iso, paper (None: the slide itself is scanned),
     ("fujifilm_c200", "Fujifilm C200", "neg", 200, FUJI_PAPER, 0.017, 1.1, 0.3, 0.3),
     ("fujifilm_xtra_400", "Fujifilm Superia X-TRA 400", "neg", 400, FUJI_PAPER, 0.02, 1.15, 0.3, 0.3),
     ("kodak_ektachrome_100", "Kodak Ektachrome 100", "slide", 100, None, 0.0105, 0.92, 0.15, 0.0),
+    # made here from the Kodachrome 64 profile and Kodak's E-55 (tools/kodachrome_25.py); grain: E-55's rms 9 vs 10 for the 64
+    ("kodak_kodachrome_25", "Kodak Kodachrome 25", "slide", 25, None, 0.0075, 0.8, 0.15, 0.0),
     ("kodak_portra_800_push1", "Kodak Portra 800 pushed 1 stop", "neg", 1600, KODAK_PAPER, 0.033, 1.35, 0.3, 0.3),
     ("kodak_portra_800_push2", "Kodak Portra 800 pushed 2 stops", "neg", 3200, KODAK_PAPER, 0.04, 1.45, 0.3, 0.3),
 ]
@@ -182,6 +186,23 @@ def spektrafilm_table(film, prnt, enlarger=None, scan=False, settings=None):
     out = np.clip(np.asarray(pipe.process(img)), 0, 1)
     enc = np.clip(colour.cctf_encoding(out, function="sRGB"), 0, 1)
     return (enc * 255 + 0.5).astype(np.uint8).tobytes()
+
+
+def use_own_profiles():
+    """Let spektrafilm load the profiles made here: Kodachrome 25 (tools/kodachrome_25.py)."""
+    import spektrafilm
+    from spektrafilm.profiles import io as pio
+    from spektrafilm.runtime import params_builder as pb
+    sys.path.insert(0, str(ROOT / "tools"))
+    import kodachrome_25
+    k64 = json.loads((Path(spektrafilm.__file__).parent / "data" / "profiles" / "kodak_kodachrome_64.json").read_text())
+    own = {"kodak_kodachrome_25": kodachrome_25.make(k64)[0]}
+    stock_load = pio.load_profile
+
+    def load(stock):
+        return pio.profile_from_dict(json.loads(json.dumps(own[stock]))) if stock in own else stock_load(stock)
+
+    pio.load_profile = pb.load_profile = load
 
 
 def use_spektralab(checkout):
@@ -328,7 +349,7 @@ def main():
             print("one look per film:", f["name"], "->", PREFER[f["key"]], "(dropped)")
             continue
         f["name"] = RENAME.get(f["key"], f["name"])
-        if f["source"] not in replace:
+        if f["source"] not in replace and f["key"] not in replace:
             t = old_table(f["index"])
             twin = next((g for g, u in zip(films, blocks) if u == t), None)
             if twin:                         # the same table twice (G'MIC files some under two names): keep the first
@@ -347,23 +368,34 @@ def main():
         films.append(m)
         blocks.append(table)
 
-    want = lambda src: src in replace
+    want = lambda src: src in replace or any(k.startswith("spk-") for k in replace) and src == "spektrafilm"
+    go = lambda key, src: src in replace or key in replace      # --only=KEY rebuilds just that look
+    if want("spektrafilm"):
+        use_own_profiles()
     for film, name, iso, grain, size, hal in (VISION3 if want("spektrafilm") else []):
         for prnt, pname in PRINTS:
+            if not go(f"spk-{film}-{prnt}", "spektrafilm"):
+                continue
             print(name, pname, flush=True)
             add(spektrafilm_table(film, prnt), key=f"spk-{film}-{prnt}", name=f"{name} → {pname} print", iso=iso,
                 kind="cine", source="spektrafilm", ev=0.3, halation=hal, grain=grain, grain_size=size)
     for film, name, kind, iso, paper, grain, size, hal, ev in (MORE if want("spektrafilm") else []):
+        if not go(f"spk-{film}", "spektrafilm"):
+            continue
         print(name, flush=True)
         add(spektrafilm_table(film, paper or KODAK_PAPER, scan=paper is None), key=f"spk-{film}", name=name, iso=iso,
             kind=kind, source="spektrafilm", ev=ev, halation=hal, grain=grain, grain_size=size)
     films_by = {f: (n, iso, g, sz) for f, n, iso, g, sz in DARKROOM_FILMS}
     for film, name, iso, grain, size in (DARKROOM_FILMS if want("spektrafilm") else []):
         for key, label, enl, ev in DARKROOM:
+            if not go(f"spk-{film}-{key}", "spektrafilm"):
+                continue
             print(name, label, flush=True)
             add(spektrafilm_table(film, KODAK_PAPER, enl), key=f"spk-{film}-{key}", name=f"{name} · {label}", iso=iso,
                 kind="print", source="spektrafilm", ev=ev, halation=0.3, grain=grain, grain_size=size)
     for film, paper in (PAIRINGS if want("spektrafilm") else []):
+        if not go(f"spk-{film}-{paper}", "spektrafilm"):
+            continue
         name, iso, grain, size = films_by[film]
         print(name, paper, flush=True)
         add(spektrafilm_table(film, paper), key=f"spk-{film}-{paper}", name=f"{name} on {PAPERS[paper]}", iso=iso,

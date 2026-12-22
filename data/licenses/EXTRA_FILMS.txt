@@ -1,9 +1,9 @@
 Films added by tools/build_extra_films.py
 
 Kodak Vision3 50D, 250D, 200T and 500T, each printed on Kodak 2383 and on Kodak 2393;
-Kodak Ultramax 400, Verita 200D, Ektachrome 100, Portra 800 pushed 1 and 2 stops;
+Kodak Ultramax 400, Verita 200D, Ektachrome 100, Kodachrome 25, Portra 800 pushed 1 and 2 stops;
 Fujifilm C200 and Superia X-TRA 400; and the Darkroom prints
-(28 looks, source "spektrafilm" in data/films.json)
+(29 looks, source "spektrafilm" in data/films.json)
 
   Derived from spektrafilm by Andrea Volpato, https://github.com/andreavolpato/spektrafilm,
   whose film and print profiles are licensed CC BY-SA 4.0 (SPEKTRAFILM_LICENSE.txt in this
@@ -14,8 +14,17 @@ Fujifilm C200 and Superia X-TRA 400; and the Darkroom prints
   What was done: spektrafilm 0.3.4's own pipeline was run in its LUT mode (no grain,
   halation or blur), from linear sRGB in to sRGB out, on a 33x33x33 grid of Cineon-coded
   values, with the enlarger's filter shift or pre-flash set for the darkroom prints
-  and the film scanned directly for Ektachrome 100, and the result stored as 8-bit tables tiled into data/films.png. Filmlab adds
+  and the film scanned directly for Ektachrome 100 and Kodachrome 25, and the result stored as 8-bit tables tiled into data/films.png. Filmlab adds
   its own grain and glow on top.
+
+  Kodachrome 25 has no spektrafilm profile; Filmlab made one (tools/kodachrome_25.py) from
+  spektrafilm's Kodachrome 64 profile, so it is a changed version of that profile and is
+  licensed the same (CC BY-SA 4.0). Kodak's data sheet E-55 (KODACHROME 25, 64 and 200
+  Professional Film, June 2009) draws both films' characteristic curves and spectral
+  sensitivities the same way. Those curves were read off the sheet for Filmlab, and the
+  differences between the 25 and the 64 were added to the 64 profile: to each layer's log
+  sensitivity (then set back to the same daylight speed) and to each channel's density
+  curve (the 25 placed at the 64's speed). Dyes and base are the 64's: both are K-14 films.
 
 Kodak Aerochrome III and CineStill 800T (PictureFX's CineStill 800T v2.0)
 (source "picturefx")

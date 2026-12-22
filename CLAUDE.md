@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.21.2</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.21.2'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.21.3</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.21.3'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -450,6 +450,17 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   → 2383). Groups: `dataset.kind` is one word: `fuji`, else `ir` for infrared names (Aerochrome, HIE, Rollei Infrared
   400: no longer also under Slide / B&W), else the film's kind. Eastman Double-X 5222, its 2302 print and 2238 have kind
   `cine` (`KIND`, SFL lists): Cinema only. 155 → 153 looks; tables unchanged. Tests: `tests/app.spec.js`.
+
+- v1.21.3: **Kodachrome 25 from Kodak's data sheet** (the owner asked "is our Kodachrome 25 correct?": it was Pat David's
+  hand-made table via M-Film, bright with orange reds and blue-white highlights, 26.5 from the Kodachrome 64 model; then
+  sent E-55, June 2009). spektrafilm has no K25 profile, so `tools/kodachrome_25.py` makes one from its Kodachrome 64
+  profile: E-55 draws both films' Status A curves and layer sensitivities the same way; they were traced off 300 dpi page
+  renders (gridlines and text removed, each curve followed through crossings) and stored in the file. The 25 − 64
+  differences go onto the 64 profile: each layer's log sensitivity (then back to the same D55 speed) and each channel's
+  density curve (the 25 placed at the 64's speed); dyes and base stay (both K-14). Rendered scanned like Ektachrome 100:
+  `spk-kodak_kodachrome_25`, grain 0.0075 / 0.8 (E-55 rms 9 vs 64's 10); `same` maps `kodachrome25` to it. Result: 5.3 from
+  the M-Film 64, more contrast, a touch warmer in the shoulder. `build_extra_films.py` `use_own_profiles()`, and `--only`
+  takes a look's key (`--only=spk-kodak_kodachrome_25`); every other table unchanged. Test: `tests/app.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

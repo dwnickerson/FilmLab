@@ -186,7 +186,12 @@ test('no two looks are the same table; a dropped copy\'s favorite moves to its t
     // 2238: a blue and a red of the same strength (around mid grey on the grid): the blue comes out far lighter
     const f = meta.films.find((q) => q.key === 'sfl-kodak-2238');
     const at = (r, gg, b) => { const x = (f.index % meta.cols) * G * G + b * G + r, y = Math.floor(f.index / meta.cols) * G + gg; return g.getImageData(x, y, 1, 1).data[0]; };
-    return { same, dropped: Object.keys(meta.same || {}), f: f && { name: f.name, kind: f.kind, mono: f.mono }, blue: at(10, 10, 18), red: at(18, 10, 10) };
+    // Kodachrome 25 (v1.21.3), made from Kodak's E-55: a light grey stays grey (the old table turned it blue)
+    const k = meta.films.find((q) => q.key === meta.same.kodachrome25);
+    const x = (k.index % meta.cols) * G * G + 22 * G + 22, y = Math.floor(k.index / meta.cols) * G + 22;
+    const grey = [...g.getImageData(x, y, 1, 1).data.slice(0, 3)];
+    return { same, dropped: Object.keys(meta.same || {}), f: f && { name: f.name, kind: f.kind, mono: f.mono }, blue: at(10, 10, 18), red: at(18, 10, 10),
+      k25: { key: k.key, name: k.name, kind: k.kind, iso: k.iso }, grey };
   });
   expect(got.same).toEqual([]);
   // one look per film (v1.21.1): no two names for the same film, and old keys go to the look kept
@@ -200,6 +205,8 @@ test('no two looks are the same table; a dropped copy\'s favorite moves to its t
   expect(got.dropped.length).toBeGreaterThanOrEqual(21);
   expect(got.f).toEqual({ name: 'Kodak Panchromatic Separation Film 2238', kind: 'cine', mono: true });
   expect(got.blue).toBeGreaterThan(got.red + 60);
+  expect(got.k25).toEqual({ key: 'spk-kodak_kodachrome_25', name: 'Kodak Kodachrome 25', kind: 'slide', iso: 25 });
+  expect(got.grey[2]).toBeLessThanOrEqual(got.grey[0] + 4);
   expect(errors).toEqual([]);
 });
 
