@@ -210,6 +210,17 @@ test('no two looks are the same table; a dropped copy\'s favorite moves to its t
   expect(errors).toEqual([]);
 });
 
+test('looks are in A to Z order, numbers as numbers (v1.21.4)', async ({ page }) => {
+  const errors = await fresh(page);
+  await expect(page.locator('#films .film')).toHaveCount(FILMS.length + 1);
+  const names = await page.locator('#films .film').evaluateAll((t) => t.slice(1).map((x) => x.title.replace(/ · ISO \d+$/, '')));
+  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })));
+  const k = names.filter((n) => /^Kodak Kodachrome/.test(n));
+  expect(k).toEqual(['Kodak Kodachrome 25', 'Kodak Kodachrome 64', 'Kodak Kodachrome 200']);
+  expect(names.indexOf(k[1])).toBe(names.indexOf(k[0]) + 1);
+  expect(errors).toEqual([]);
+});
+
 test('Fujifilm camera: the cameras\' film simulations only in their own group (v1.21.0)', async ({ page }) => {
   const errors = await fresh(page);
   const fuji = FILMS.filter((f) => f.key.startsWith('gmic-fujixtransiii-'));

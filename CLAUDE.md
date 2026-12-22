@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.21.3</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.21.3'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.21.4</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.21.4'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 111 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 112 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -461,6 +461,10 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   `spk-kodak_kodachrome_25`, grain 0.0075 / 0.8 (E-55 rms 9 vs 64's 10); `same` maps `kodachrome25` to it. Result: 5.3 from
   the M-Film 64, more contrast, a touch warmer in the shoulder. `build_extra_films.py` `use_own_profiles()`, and `--only`
   takes a look's key (`--only=spk-kodak_kodachrome_25`); every other table unchanged. Test: `tests/app.spec.js`.
+- v1.21.4: **looks in A to Z order** (the owner: Kodachrome 25 sat at the bottom, away from 64 and 200). The grid showed
+  the looks file's order (each source appended in turn). `buildFilms` now sorts by name with `localeCompare(…, { numeric:
+  true })`, so 25, 64, 200; "No film" stays first, IN CAMERA still goes first, Recent stays newest first; the contact
+  sheet's film test follows the panel, so A to Z too. Test: `tests/app.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

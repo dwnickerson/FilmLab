@@ -256,7 +256,9 @@ function buildFilms(films) {
   const grid = $('#films');
   grid.textContent = '';
   filmTiles.clear(); camTile = null;
-  for (const f of [{ key: '', name: 'No film', kind: 'all' }, ...films]) {
+  // A to Z by name, numbers as numbers (Kodachrome 25, 64, 200), whatever order the looks file has them in
+  const az = [...films].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' }));
+  for (const f of [{ key: '', name: 'No film', kind: 'all' }, ...az]) {
     const btn = document.createElement('button');
     btn.className = 'film'; btn.title = f.name + (f.iso ? ` · ISO ${f.iso}` : ''); btn.dataset.key = f.key;
     const c = document.createElement('canvas'); c.width = 3; c.height = 2;
