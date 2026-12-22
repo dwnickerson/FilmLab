@@ -420,6 +420,11 @@ body:has(#busy:not([hidden])) #toast { bottom: 190px; }
 #expvswap { position: absolute; transform: translate(-50%, -50%); width: 44px; height: 44px; border-radius: 50%; border: 2px solid #e8a03c;
   background: #000c; color: #e8a03c; font-size: 22px; line-height: 1; display: grid; place-items: center; padding: 0; cursor: pointer; }
 #expvswap[hidden] { display: none; }
+/* diptych framing (mockup X): the half being dragged, dashed amber, with a "drag" pill at its foot */
+#expvhalf { position: absolute; border: 2px dashed #e8a03c; pointer-events: none; box-sizing: border-box; display: flex; align-items: flex-end; justify-content: center; }
+#expvhalf[hidden] { display: none; }
+#expvhalf span { margin-bottom: 8px; background: rgba(0, 0, 0, .75); color: #e8a03c; font: 600 13px system-ui, sans-serif; padding: 4px 10px; border-radius: 14px; white-space: nowrap; }
+#expvc.dip { touch-action: none; cursor: grab; }
 #expvswap:hover { background: #000; }
 #expvswap:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 #expv figcaption { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--dim); min-height: 28px; }

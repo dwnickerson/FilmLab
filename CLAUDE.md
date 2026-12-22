@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.21.5</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.21.5'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.22.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.22.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 113 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 115 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -475,6 +475,24 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   Monochrome+R Filter…). Prints named one way, "film · paper print" (Cinema's "→" and Darkroom's "on" gone; `edgeName`
   in contact.js shortens on " · … print"). Kodak's spellings: Portra 800HC, Elite Chrome 100 X-Pro, Ektachrome E100.
   Ran `--only=none` (no table rebuilt): tables unchanged. 153 → 152 looks, share card remade. Test: `tests/app.spec.js`.
+
+## v1.22.0: framing by dragging the photo
+
+- The owner: "in crop, we should be able to drag the image behind the crop to get framing right. also in diptych". Picked
+  mockup **A** (of A: the frame fills the view and the photo slides under it, B: the same without zooming) and **X** (of X:
+  drag each photo in its half on the Export preview, Y: a Half frame button on the Crop tab).
+- Crop (`layout()` in main.js): in crop mode the view is the crop itself, fitted with a 56 px margin, the rest of the photo
+  drawn dimmed around it (`outside: 2`, as before). A drag anywhere but an edge or corner slides the photo: `cropMove`
+  moves the crop the other way. An edge or corner sets `cropHold` (the view's middle in oriented picture px and device px
+  per oriented px, from `cropDown`), so the photo holds still while the frame follows the finger; on release `cropEase`
+  takes the view back to fill in 220 ms. Cursor `grab`.
+- Diptych: `settings.half` ([x, y], −1..1 over the room on each side, null = the middle; DEFAULTS, the crop paste group,
+  PRESET_SKIP, History "Diptych framing") becomes the half's `cropX/cropY` in `halfOf` (export.js, now exported with `DIP`).
+  On `#expvc` (class `dip`, `touch-action: none`): `dipHalfAt` finds the half from DIP's shares, the drag changes `half`
+  from the half's own geometry (`Rw - cw`), redraws the preview (one at a time, the latest wins), and on release records
+  a History step for that photo (`commit` for the one on screen, else push + `persist`). `#expvhalf`: the dashed amber
+  outline with "↔ ↕ drag" while dragging (and on hover with a mouse). Help and the layout note say so.
+  Test: `tests/v122.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

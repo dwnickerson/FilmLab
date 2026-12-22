@@ -18,7 +18,7 @@ export const DEFAULTS = Object.freeze({
   temp: 0, tint: 0, vibrance: 0, saturation: 0,
   film: null, strength: 1, grain: 1, halation: 1,
   lensAuto: true, distortion: 0, vignette: 0, fringe: 0,
-  rotate: 0, flip: false, straighten: 0, aspect: 'original', cropX: 0, cropY: 0,
+  rotate: 0, flip: false, straighten: 0, aspect: 'original', cropX: 0, cropY: 0, half: null,
   nrLuma: 0, nrColor: 0, sharpen: 0, recover: false, texture: 0,
   curve: null,
   tone: null,     // split toning (older edits): [shadow hue°, shadow sat, highlight hue°, highlight sat, balance]

@@ -7,7 +7,7 @@ import { geometry, ASPECTS, BORDERS, apply, invert } from './geometry.js';
 import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, loadShot, saveShot, dumpAll, restoreAll, loadCached, saveCached, loadExportDir, saveExportDir } from './store.js';
 import { readLutFile } from './customlut.js';
 import { withShot } from './exif.js';
-import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN, IG, upscalePlan } from './export.js';
+import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN, IG, upscalePlan, halfOf, DIP } from './export.js';
 import * as session from './session.js';
 import * as ai from './ai.js';
 import { lensBlurGL, glAvailable, MAX_PX as GL_MAX_PX } from './lensblurgl.js';
@@ -403,7 +403,7 @@ document.querySelectorAll('[data-fold]').forEach((h) => {
   h.onclick = () => { const f = !h.classList.contains('folded'); store(key, f); show(f); };
 });
 let presets = keep('presets', []);
-const PRESET_SKIP = new Set(['removals', 'lensBlur', 'auto', 'masks', 'rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY']);
+const PRESET_SKIP = new Set(['removals', 'lensBlur', 'auto', 'masks', 'rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'half']);
 let presetFilter = '';
 function buildPresets() {
   const box = $('#presets');
@@ -628,11 +628,11 @@ function updateUndo() {
 const STEP_NAMES = {
   film: 'Film look', auto: 'Auto', curve: 'Tone curve', tone: 'Split toning', grade: 'Color grading', bw: 'Black & white',
   mix: 'Color mixer', masks: 'Masks', spots: 'Spots', removals: 'Remove objects', lensBlur: 'Lens blur', crop: 'Crop',
-  aspect: 'Aspect ratio', rotate: 'Rotate', flip: 'Flip', border: 'Border', negative: 'Film negative', recover: 'Recover highlights',
+  aspect: 'Aspect ratio', half: 'Diptych framing', rotate: 'Rotate', flip: 'Flip', border: 'Border', negative: 'Film negative', recover: 'Recover highlights',
   lensAuto: 'Lens profile', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern', kelvin: 'White balance',
 };
 // every setting a step changed, "name: before → after", for the History tooltip and Reset's message
-const SETTING_NAMES = { lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', film: 'Film look', bw: 'Black & white', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern' };
+const SETTING_NAMES = { lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', half: 'Diptych framing', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', film: 'Film look', bw: 'Black & white', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern' };
 function changeList(a, b) {
   const show = (k, v) => {
     if (v == null || (Array.isArray(v) && !v.length)) return 'none';
@@ -780,7 +780,7 @@ const TAB_KEYS = {
   detail: ['aiDenoise', 'nrLuma', 'nrColor', 'sharpen', 'lensBlur'],
   local: ['masks', 'spots', 'removals'],
   lens: ['lensAuto', 'distortion', 'vignette', 'fringe'],
-  crop: ['rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'vertical', 'horizontal'],
+  crop: ['rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'half', 'vertical', 'horizontal'],
 };
 function syncTabDots(s) {
   for (const [tab, keys] of Object.entries(TAB_KEYS)) {
@@ -874,18 +874,26 @@ function layout() {
   const g = geometry(s, img.width, img.height);
   const fs = (img.fullW || img.width) / img.width;
   const FW = g.outW * fs, FH = g.outH * fs;              // the whole output at full resolution
-  // crop view: the whole picture, with the crop frame on it; it stays put while the frame changes
-  let ux = [0, 1], vy = [0, 1];
-  if (cropMode()) {
-    ux = [0.5 + (-g.Wo / 2 - g.cx) * g.z / g.cw, 0.5 + (g.Wo / 2 - g.cx) * g.z / g.cw];
-    vy = [0.5 + (-g.Ho / 2 - g.cy) * g.z / g.ch, 0.5 + (g.Ho / 2 - g.cy) * g.z / g.ch];
-  }
-  const pad = (cropMode() ? 40 : 16) * dpr;
-  const fit = Math.min((W - pad) / (FW * (ux[1] - ux[0])), (H - pad) / (FH * (vy[1] - vy[0])));
+  // crop view (the owner picked mockup A): the frame fills the view, in the middle, and the photo slides
+  // under it, dimmed outside. While an edge or corner is dragged the photo holds still (cropHold: the view's
+  // middle in oriented picture px and its device px per oriented px), then it eases back to fill (cropEase).
+  const ux = [0, 1], vy = [0, 1];
+  const pad = (cropMode() ? 56 : 16) * dpr;
+  const fit = Math.min((W - pad) / FW, (H - pad) / FH);
   const zoomed = view.zoom !== 'fit' && !cropMode();
-  const scale = zoomed ? view.zoom : fit;
-  const uw = W / (FW * scale), uh = H / (FH * scale);
+  let scale = zoomed ? view.zoom : fit;
   let cx = (ux[0] + ux[1]) / 2, cy = (vy[0] + vy[1]) / 2;
+  if (cropMode() && cropHold) {
+    scale = cropHold.k * g.cw / (FW * g.z);
+    cx = 0.5 + (cropHold.X - g.Wo / 2 - g.cx) * g.z / g.cw;
+    cy = 0.5 + (cropHold.Y - g.Ho / 2 - g.cy) * g.z / g.ch;
+  } else if (cropMode() && cropEase) {
+    const t = Math.min(1, (performance.now() - cropEase.t0) / 220), e = 1 - (1 - t) ** 3;
+    const s0 = cropEase.scale, c0 = cropEase.c;
+    scale = s0 * (scale / s0) ** e; cx = c0[0] + (cx - c0[0]) * e; cy = c0[1] + (cy - c0[1]) * e;
+    if (t < 1) requestRender(); else cropEase = null;
+  }
+  const uw = W / (FW * scale), uh = H / (FH * scale);
   if (zoomed) {
     cx = uw >= 1 ? 0.5 : Math.min(1 - uw / 2, Math.max(uw / 2, view.cx));
     cy = uh >= 1 ? 0.5 : Math.min(1 - uh / 2, Math.max(uh / 2, view.cy));
@@ -1021,6 +1029,7 @@ function drawOverlays() {
   drawMaskOverlay();
 }
 
+let cropHold = null, cropEase = null;
 // Crop: st.crop is the kept part of the (oriented) picture, [x0, y0, x1, y1] in 0..1. The frame's
 // edges and corners resize it, inside moves it; a ratio (st.aspect) keeps its shape.
 const ratioOf = (name, w, h) => {      // a preset follows the crop's orientation
@@ -1059,15 +1068,17 @@ function cropHandle(x, y, tol) {       // [hx, hy]: -1/1 for the left/right (top
   return [hx, hy];
 }
 function cropCursor(x, y) {
-  const h = cropHandle(x, y, 12);
-  if (!h) return 'default';
-  const [hx, hy] = h;
-  return hx && hy ? (hx === hy ? 'nwse-resize' : 'nesw-resize') : hx ? 'ew-resize' : hy ? 'ns-resize' : 'move';
+  const [hx, hy] = cropHandle(x, y, 12) || [0, 0];
+  return hx && hy ? (hx === hy ? 'nwse-resize' : 'nesw-resize') : hx ? 'ew-resize' : hy ? 'ns-resize' : drag?.crop ? 'grabbing' : 'grab';
 }
 function cropDown(x, y, tol) {
-  const h = cropHandle(x, y, tol);
-  if (!h) return null;
+  const h = cropHandle(x, y, tol) || [0, 0];      // anywhere but an edge or corner: slide the photo
   const r = cropRect();
+  if (h[0] || h[1]) {                              // resizing: the photo holds still on screen
+    const g = shown.g;
+    cropHold = { X: g.Wo / 2 + g.cx + (shown.rect[0] + shown.rect[2] / 2 - 0.5) * g.cw / g.z,
+      Y: g.Ho / 2 + g.cy + (shown.rect[1] + shown.rect[3] / 2 - 0.5) * g.ch / g.z, k: shown.FW * shown.scale * g.z / g.cw };
+  }
   return { crop: true, x, y, h, r, ratio: ratioOf(st().aspect, r.x1 - r.x0, r.y1 - r.y0) ? (r.x1 - r.x0) / (r.y1 - r.y0) : null };
 }
 function cropMove(x, y) {
@@ -1075,9 +1086,9 @@ function cropMove(x, y) {
   const k = shown.dpr / shown.scale / shown.fs * shown.g.z;      // CSS px -> oriented preview px
   const dx = (x - drag.x) * k, dy = (y - drag.y) * k;
   let { x0, y0, x1, y1 } = r;
-  if (!hx && !hy) {                    // move
+  if (!hx && !hy) {                    // slide the photo under the frame: the crop goes the other way
     const w = x1 - x0, hgt = y1 - y0;
-    x0 = Math.min(Wo - w, Math.max(0, x0 + dx)); y0 = Math.min(Ho - hgt, Math.max(0, y0 + dy));
+    x0 = Math.min(Wo - w, Math.max(0, x0 - dx)); y0 = Math.min(Ho - hgt, Math.max(0, y0 - dy));
     x1 = x0 + w; y1 = y0 + hgt;
   } else {
     const m = Math.max(16, 0.04 * Math.min(Wo, Ho));
@@ -1208,6 +1219,7 @@ const endPointer = (e) => {
   if (drag?.level && pointers.size === 0) levelDone();
   if (drag && pointers.size === 0) {
     if (drag.crop || drag.mask || drag.spot || drag.brush || drag.turning) commit();
+    if (cropHold) { cropHold = null; cropEase = { t0: performance.now(), scale: shown.scale, c: [shown.rect[0] + shown.rect[2] / 2, shown.rect[1] + shown.rect[3] / 2] }; requestRender(); }
     if (drag.remove) removePointerUp();
     const wasMask = drag.mask || drag.brush;
     drag = null;
@@ -3013,7 +3025,7 @@ const PASTE_GROUPS = [
   ['spots', 'Removed spots', ['spots']],
   ['removals', 'Removed objects', ['removals']],
   ['lensblur', 'Lens blur', ['lensBlur']],
-  ['crop', 'Crop, rotation, perspective', ['rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'vertical', 'horizontal']],
+  ['crop', 'Crop, rotation, perspective', ['rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'half', 'vertical', 'horizontal']],
   ['border', 'Border', ['border']],
   ['vignette', 'Vignette', ['vigAmount', 'vigMid', 'vigRound', 'vigFeather']],
 ];
@@ -3443,7 +3455,7 @@ function exportUi() {
     const n = exportList.length, k = Math.ceil(n / 2);
     if (!$('#exprog').hidden) { /* exporting: the note shows the progress */ } else $('#exnote').textContent = dip && k === 1 ? '' : 'They are saved together in one .zip file.';
     $('#exlayoutnote').textContent = flat ? 'A half-frame diptych can be saved as JPEG, AVIF or WebP.'
-      : `The ${n} photos in pairs, in the order you ticked them: ${k} diptych${k === 1 ? '' : 's'}${n % 2 ? ', the last photo on its own' : ''}. Each is cut to an upright 3:4 (its own crop, or the middle of it), with FILMLAB, the frame numbers and the film under them (and each photo’s camera info along the top, with Camera info on). ⇄ on the preview swaps the two photos. The size is the width of the pair.`;
+      : `The ${n} photos in pairs, in the order you ticked them: ${k} diptych${k === 1 ? '' : 's'}${n % 2 ? ', the last photo on its own' : ''}. Each is cut to an upright 3:4 from its crop: drag a photo on the preview to choose which part. With FILMLAB, the frame numbers and the film under them (and each photo’s camera info along the top, with Camera info on). ⇄ on the preview swaps the two photos. The size is the width of the pair.`;
   }
   $('#exigrow').hidden = !ig || dip;
   $('#excaprow').hidden = flat || dip;
@@ -3631,6 +3643,7 @@ async function previewNow() {
     c.getContext('2d').putImageData(new ImageData(pic.px instanceof Uint8ClampedArray ? pic.px : new Uint8ClampedArray(pic.px.buffer, pic.px.byteOffset, pic.px.length), pic.w, pic.h), 0, 0);
     $('#expvsize').textContent = `${pic.size[0]} × ${pic.size[1]} px`;
     placeSwap(jobs[expv.k]);
+    c.classList.toggle('dip', !!jobs[expv.k]?.[1] || (exOpts().layout === 'halfframe' && jobs.length > 1));
   } catch (err) {
     if (token === expv.token) $('#expvsize').textContent = 'No preview: ' + err.message;
   } finally {
@@ -3654,6 +3667,60 @@ $('#expvswap').onclick = () => {
   [exportList[i], exportList[i + 1]] = [exportList[i + 1], exportList[i]];
   drawPreview();
 };
+// Diptych framing (the owner picked mockup X): drag a photo inside its half on the preview to choose which
+// upright 3:4 part of it shows; kept with the photo (settings.half), for later exports too.
+function dipHalfAt(x, y) {           // the half under a point of the preview (CSS px in #expvc), with its place
+  const job = exJobs()[expv.k], c = $('#expvc');
+  if (!job || !(job[1] || (exOpts().layout === 'halfframe' && exJobs().length > 1)) || !c.width) return null;
+  const s = c.offsetWidth / c.width, U = c.height / (DIP.m + DIP.band + DIP.half * 4 / 3);
+  const hw = U * DIP.half * s, hh = hw * 4 / 3, m = U * DIP.m * s, gap = U * DIP.gap * s;
+  for (const [k, item] of job.entries()) {
+    if (!item) continue;
+    const x0 = m + k * (hw + gap);
+    if (x >= x0 && x <= x0 + hw && y >= m && y <= m + hh) return { item, x0, y0: m, w: hw, h: hh };
+  }
+  return null;
+}
+function showDipHalf(at, dragging) {
+  const o = $('#expvhalf'), c = $('#expvc');
+  o.hidden = !at;
+  if (!at) return;
+  Object.assign(o.style, { left: `${c.offsetLeft + at.x0}px`, top: `${c.offsetTop + at.y0}px`, width: `${at.w}px`, height: `${at.h}px` });
+  o.classList.toggle('on', !!dragging);
+}
+let dipDrag = null;
+$('#expvc').addEventListener('pointerdown', (e) => {
+  const at = dipHalfAt(e.offsetX, e.offsetY);
+  if (!at?.item.img) return;
+  e.preventDefault();
+  $('#expvc').setPointerCapture(e.pointerId);
+  const it = at.item, g = geometry(halfOf(it).settings, it.img.width, it.img.height);
+  dipDrag = { at, it, x: e.clientX, y: e.clientY, h0: it.settings.half || [0, 0], g, busy: false, again: false };
+  showDipHalf(at, true);
+});
+$('#expvc').addEventListener('pointermove', (e) => {
+  if (!dipDrag) { const at = matchMedia('(hover: hover)').matches ? dipHalfAt(e.offsetX, e.offsetY) : null; showDipHalf(at, false); $('#expvc').style.cursor = at ? 'grab' : ''; return; }
+  const { at, it, g, h0 } = dipDrag;
+  // the photo follows the finger: its piece moves the other way, in oriented picture px, over the room on each side
+  const k = g.cw / at.w, room = [(g.Rw - g.cw) / 2, (g.Rh - g.ch) / 2];
+  const v = [0, 1].map((i) => room[i] > 0.5 ? Math.max(-1, Math.min(1, h0[i] - ([e.clientX - dipDrag.x, e.clientY - dipDrag.y][i] * k) / room[i])) : 0);
+  it.settings = { ...it.settings, half: v[0] || v[1] ? v.map((n) => Math.round(n * 1000) / 1000) : null };
+  const redraw = () => { dipDrag.busy = true; drawPreview().then(() => { if (!dipDrag) return; dipDrag.busy = false; if (dipDrag.again) { dipDrag.again = false; redraw(); } }); };
+  if (dipDrag.busy) dipDrag.again = true; else redraw();
+});
+const dipEnd = () => {
+  if (!dipDrag) return;
+  const it = dipDrag.it, changed = JSON.stringify(it.settings.half || null) !== JSON.stringify(dipDrag.h0[0] || dipDrag.h0[1] ? dipDrag.h0 : null);
+  dipDrag = null;
+  showDipHalf(null);
+  if (!changed) return;
+  if (it === cur) commit();
+  else { it.history.push({ ...it.settings }); it.future = []; persist(it); }
+  drawPreview();
+};
+$('#expvc').addEventListener('pointerup', dipEnd);
+$('#expvc').addEventListener('pointercancel', dipEnd);
+$('#expvc').addEventListener('pointerleave', () => { if (!dipDrag) showDipHalf(null); });
 $('#expvprev').onclick = () => { expv.k = Math.max(0, expv.k - 1); drawPreview(); };
 $('#expvnext').onclick = () => { expv.k++; drawPreview(); };
 dlg.addEventListener('close', () => { expv.token++; clearTimeout(expv.timer); });
