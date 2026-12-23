@@ -7,7 +7,7 @@ import { geometry, ASPECTS, BORDERS, apply, invert } from './geometry.js';
 import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, loadShot, saveShot, dumpAll, restoreAll, loadCached, saveCached, loadExportDir, saveExportDir } from './store.js';
 import { readLutFile } from './customlut.js';
 import { withShot } from './exif.js';
-import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN, IG, upscalePlan, halfOf, DIP } from './export.js';
+import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN, IG, upscalePlan, halfOf, DIP, mmText } from './export.js';
 import * as session from './session.js';
 import * as ai from './ai.js';
 import { lensBlurGL, glAvailable, MAX_PX as GL_MAX_PX } from './lensblurgl.js';
@@ -2576,7 +2576,7 @@ async function showDetails(item) {
   };
   // the line: the typed details over the file's
   const s = item.shot || {}, f = withShot({ make: '', model: body, focal: f35 || focal, aperture: ap, shutter: sh, iso }, s);
-  const line = [f.model, f.focal ? `${Math.round(f.focal)} mm` : '', f.aperture ? `f/${+f.aperture.toFixed(1)}` : '', shut(f.shutter), f.iso ? `ISO ${Math.round(f.iso)}` : ''].filter(Boolean);
+  const line = [f.model, f.focal ? mmText(f.focal).replace('mm', ' mm') : '', f.aperture ? `f/${+f.aperture.toFixed(1)}` : '', shut(f.shutter), f.iso ? `ISO ${Math.round(f.iso)}` : ''].filter(Boolean);
   $('#pinfoline').textContent = line.join(' · ') || item.file.name;
   const row = (k, v) => { const d = document.createElement('div'); d.append(Object.assign(document.createElement('dt'), { textContent: k }), Object.assign(document.createElement('dd'), { textContent: v })); return d; };
   const dl = $('#pinfo');

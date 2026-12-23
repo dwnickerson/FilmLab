@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.22.4</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.22.4'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.22.5</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.22.5'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 118 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 119 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -525,8 +525,11 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   to the piece, both in 8 px block means, mean difference; right 0.002–0.008, 0.027 with heavy noise; a piece from 176–352
   px away 0.057–0.1 on that photo) against `PIECE_OFF` 0.04: over it, run again, then on the processor (`session(name, …,
   true)`, a WASM session beside the WebGPU one, let go with it). For denoise too. Test: `tests/upscale.spec.js` (a forced
-  wrong piece gives the same picture as a clean run). Still open: the caption read "2.8MM" with no f-number (a file with
-  this camera's EXIF gives "4.6MM · F/2.8"): needs the owner's original.
+  wrong piece gives the same picture as a clean run). The owner's next 2× Velvia export of it came out right.
+- v1.22.5: **the line under the photo kept a short focal length's tenth** (the owner: "It's rounding focal length": their
+  Canon PowerShot SD800 IS, 4.6 mm, read "5 mm" there; the border already printed 4.6MM). `mmText` in export.js (whole mm
+  from 20 mm, a tenth below) is used by both `cameraLine` and `#pinfoline`. The earlier "2.8MM" caption was a typed focal
+  length (their new export reads 4.6MM · F/2.8). Test: `tests/shot.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

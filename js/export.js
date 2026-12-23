@@ -209,6 +209,8 @@ export function frameLayout(pw, ph, { width = IG.width, mode = 'fit', caption = 
 
 // The camera line from the photo's EXIF: "FUJIFILM X100 · 35MM" and "F/9 · 1/750 · ISO 200".
 // null when the photo has none (a screenshot, a picture from the web).
+// a focal length as printed: whole mm from 20 mm up, a tenth below (a compact's 4.6 mm, not 5)
+export const mmText = (mm) => `${mm >= 20 ? Math.round(mm) : +mm.toFixed(1)}mm`;
 export function cameraLine(f = {}) {
   let make = String(f.make || '').replace(/\b(corporation|corp\.?|co\.,? ?ltd\.?|company|imaging|optical|electronics)\b/gi, '').replace(/[\s,]+$/, '').trim();
   let model = String(f.model || '').trim();
@@ -217,7 +219,7 @@ export function cameraLine(f = {}) {
   // the 35 mm equivalent when the file gives it (a Fujifilm X half: 10.8 mm frames like 32 mm), else the lens's own,
   // to a tenth when it is short (v1.20.4)
   const mm = f.focal35 > 0 ? f.focal35 : f.focal > 0 ? f.focal : 0;
-  const focal = mm ? `${mm >= 20 ? Math.round(mm) : +mm.toFixed(1)}MM` : '';
+  const focal = mm ? mmText(mm).toUpperCase() : '';
   const ap = f.aperture > 0 ? `F/${+f.aperture.toFixed(1)}` : '';
   const sh = f.shutter > 0 ? (f.shutter < 0.3 ? `1/${Math.round(1 / f.shutter)}` : `${+f.shutter.toFixed(1)}S`) : '';
   const iso = f.iso > 0 ? `ISO ${Math.round(f.iso)}` : '';

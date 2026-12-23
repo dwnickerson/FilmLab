@@ -147,3 +147,21 @@ test('Roll details for the ticked photos, earlier cameras offered, Apply to tick
   await expect(page.locator('#shot-camera')).toHaveValue('Nikon FM2');
   expect(errors).toEqual([]);
 });
+
+// v1.22.5: the owner's Canon PowerShot SD800 IS (4.6 mm) read "5 mm" in the line under the photo; the border kept the tenth
+test('a short focal length keeps its tenth in the line under the photo, as on the border', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  await page.click('#pinfohead');
+  await type(page, 'camera', 'Canon PowerShot SD800 IS');
+  await type(page, 'focal', '4.6');
+  await type(page, 'aperture', '2.8');
+  await type(page, 'shutter', '1/40');
+  await type(page, 'iso', '100');
+  await expect(page.locator('#pinfoline')).toHaveText('Canon PowerShot SD800 IS · 4.6 mm · f/2.8 · 1/40 · ISO 100');
+  const line = await page.evaluate(async () => (await import('./js/export.js')).cameraLine({ model: 'Canon PowerShot SD800 IS', focal: 4.6, aperture: 2.8, shutter: 1 / 40, iso: 100 }));
+  expect(JSON.stringify(line)).toContain('4.6MM');
+  await type(page, 'focal', '35');
+  await expect(page.locator('#pinfoline')).toHaveText('Canon PowerShot SD800 IS · 35 mm · f/2.8 · 1/40 · ISO 100');
+  expect(errors).toEqual([]);
+});
