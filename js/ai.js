@@ -82,12 +82,14 @@ async function modelBytes(name, progress) {
 }
 
 const sessions = {};
-function session(name, progress) {
-  sessions[name] ??= (async () => {
+// cpu: on the processor even where there is a graphics card (a piece the card got wrong, run again)
+function session(name, progress, cpu = false) {
+  const key = cpu ? name + '|cpu' : name;
+  sessions[key] ??= (async () => {
     const [ort, bytes] = await Promise.all([runtime(), modelBytes(name, progress)]);
     progress?.('Starting the model…');
     let s;
-    if (gpu) {
+    if (gpu && !cpu) {
       s = await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu', 'wasm'] }).catch((e) => {
         console.warn(`The ${name} model could not start on the graphics card:`, e);
         why = `the model could not start on the graphics card (${String(e?.message || e).slice(0, 120)})`;
@@ -98,14 +100,16 @@ function session(name, progress) {
     s ??= await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] });
     return { ort, s };
   })();
-  sessions[name].catch(() => { delete sessions[name]; });
-  return sessions[name];
+  sessions[key].catch(() => { delete sessions[key]; });
+  return sessions[key];
 }
 // let a model go (idle.js): ONNX Runtime frees its session's memory
 function drop(name) {
-  const p = sessions[name];
-  delete sessions[name];
-  p?.then(({ s }) => s.release?.()).catch(() => {});
+  for (const key of [name, name + '|cpu']) {
+    const p = sessions[key];
+    delete sessions[key];
+    p?.then(({ s }) => s.release?.()).catch(() => {});
+  }
 }
 const kept = (name, fn) => (...a) => using(name, () => drop(name), () => fn(...a));
 
@@ -293,7 +297,28 @@ const reflect = (v, n) => { v = Math.abs(v); const p = 2 * (n - 1) || 1; v %= p;
 // q: the scale wanted (m or m / 2^k: m x m blocks of the model's output are averaged down to q x q).
 // pre(v): linear value -> model input; post(o): model output -> linear; hiKeep: [from, to] in
 // display brightness, where the model clips and the picture is kept as it was.
-async function tiled(img, { ort, s, T, OV, m = 1, q = 1, pre, post, hiKeep, progress }) {
+// Each piece the model gives back is checked against the piece it was given: shrunk to it and
+// both averaged over 8 px blocks, the mean difference (0 to 1, sRGB) is 0.002 to 0.008 for a right
+// one (0.027 with heavy noise added), and 0.057 to 0.1 for a piece from 176 or 352 px away (a
+// photo of a lens; 0.2 on text). An iPhone's graphics card (WebGPU, Safari) handed back a piece
+// from 592 px to the left: the lens ring's text in the middle of the lens. A piece over
+// PIECE_OFF is run again, then on the processor (which has never got one wrong here).
+export const PIECE_OFF = 0.04, PIECE_B = 8;
+export function pieceOff(inp, o, T, m) {
+  const B = PIECE_B, n = T / B, T2 = T * m, plane = T * T, oplane = T2 * T2;
+  let e = 0;
+  for (let c = 0; c < 3; c++) for (let by = 0; by < n; by++) for (let bx = 0; bx < n; bx++) {
+    let a = 0, b = 0;
+    for (let y = by * B; y < by * B + B; y++) for (let x = bx * B; x < bx * B + B; x++) a += inp[c * plane + y * T + x];
+    for (let y = by * B * m; y < (by + 1) * B * m; y++) for (let x = bx * B * m; x < (bx + 1) * B * m; x++) b += o[c * oplane + y * T2 + x];
+    e += Math.abs(a / (B * B) - b / (B * B * m * m));
+  }
+  return e / (3 * n * n);
+}
+let piecesRedone = 0;
+export const redonePieces = () => piecesRedone;
+
+async function tiled(img, { name, ort, s, T, OV, m = 1, q = 1, pre, post, hiKeep, progress }) {
   const { width: W, height: H, half } = img, h2f = halfToFloat();
   const gain = Math.pow(2, img.baseEV || 0);         // raw files are kept a little darker than display
   const xs = starts(W, T, OV), ys = starts(H, T, OV), total = xs.length * ys.length;
@@ -321,7 +346,18 @@ async function tiled(img, { ort, s, T, OV, m = 1, q = 1, pre, post, hiKeep, prog
           input[k] = L[half[p]]; input[plane + k] = L[half[p + 1]]; input[2 * plane + k] = L[half[p + 2]];
         }
       }
-      const o = (await s.run({ input: new ort.Tensor('float32', input, [1, 3, T, T]) })).output.data;
+      const keep = input.slice();       // the worker takes `input`
+      const run = async (sess) => (await sess.run({ input: new ort.Tensor('float32', keep.slice(), [1, 3, T, T]) })).output.data;
+      let o = (await s.run({ input: new ort.Tensor('float32', input, [1, 3, T, T]) })).output.data;
+      if (pieceOff(keep, o, T, m) > PIECE_OFF) {
+        piecesRedone++;
+        console.warn(`${name}: the piece at ${X}, ${Y} came back wrong; running it again`);
+        o = await run(s);
+        if (pieceOff(keep, o, T, m) > PIECE_OFF) {
+          console.warn(`${name}: wrong again; this piece on the processor`);
+          o = await run((await session(name, null, true)).s);
+        }
+      }
       for (let y = 0; y < th * q; y++) for (let x = 0; x < tw * q; x++) {
         const k = wx[(x / q) | 0] * wy[(y / q) | 0] + 1e-6, b = (y * OW + X * q + x) * 3;
         wb[y * OW + X * q + x] += k;
@@ -365,7 +401,7 @@ export const denoise = kept('denoise', denoiseNow);
 async function denoiseNow(img, progress) {
   const { ort, s } = await session('denoise', (t) => progress?.(0, 0, t));
   return (await tiled(img, {
-    ort, s, T: 768, OV: 64,
+    name: 'denoise', ort, s, T: 768, OV: 64,
     pre: (v) => toSrgb(Math.min(1, Math.sqrt(v))),
     post: (o) => fromSrgb(o) ** 2,
     hiKeep: [0.8, 1], progress,
@@ -381,7 +417,7 @@ export const upscale = kept('upscale', upscaleNow);
 async function upscaleNow(img, factor, progress) {
   const { ort, s } = await session('upscale', (t) => progress?.(0, 0, t));
   const big = await tiled(img, {
-    ort, s, T: 192, OV: 16, m: 4, q: factor,
+    name: 'upscale', ort, s, T: 192, OV: 16, m: 4, q: factor,
     pre: (v) => toSrgb(Math.min(1, v)),
     post: (o) => fromSrgb(o),
     hiKeep: [0.9, 1], progress,

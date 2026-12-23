@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.22.3</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.22.3'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.22.4</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.22.4'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 116 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 118 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -516,6 +516,17 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   Kodak/Fujifilm/Ilford/Agfa/Lomography/Rollei; Polaroid and CineStill kept theirs). Now the full name, up to two lines
   (`.film span` line-clamp 2, `min-height: 2.4em` so rows line up). The contact sheet / caption `edgeName` still drops the
   maker only when a name doesn't fit.
+
+- v1.22.4: **AI upscale put a piece of the photo in the wrong place** (the owner's iPhone, Safari, WebGPU: a Canon FD lens
+  shot exported twice with only the look changed; the Velvia one had the lens ring's "CANON LE" inside the lens, a dark
+  inside, the real ring text faded). Measured: that text sits exactly 592 px right of the ring's own, 0 px vertically
+  (match 0.86), so one 192 px piece came back holding another piece's result. Not reproduced here: WASM placed every piece
+  right, and software WebGPU was too slow to finish. Now `tiled` in ai.js checks every piece (`pieceOff`: the result shrunk
+  to the piece, both in 8 px block means, mean difference; right 0.002–0.008, 0.027 with heavy noise; a piece from 176–352
+  px away 0.057–0.1 on that photo) against `PIECE_OFF` 0.04: over it, run again, then on the processor (`session(name, …,
+  true)`, a WASM session beside the WebGPU one, let go with it). For denoise too. Test: `tests/upscale.spec.js` (a forced
+  wrong piece gives the same picture as a clean run). Still open: the caption read "2.8MM" with no f-number (a file with
+  this camera's EXIF gives "4.6MM · F/2.8"): needs the owner's original.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
