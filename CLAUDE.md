@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.22.1</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.22.1'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.22.2</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.22.2'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -31,7 +31,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 115 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 116 tests, 6 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -500,6 +500,10 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   and nothing clipped. Picked **C**: SFL row `("KODAK_2238", None, 2.2, 1.3, …)`; for a scanned negative the print-light
   field is now the scan's inversion gamma. `--only=spectral_film_lut`: only 2238's table changed. Their skies are still
   a little darker than C (unknown scenes; offer darker if asked). Test: `tests/app.spec.js`.
+- v1.22.2: **the film search box first** (the owner drew an arrow on an iPhone screenshot: "Move the search box above the
+  film settings"): `#filmsearch` is the first thing in `#filmhead`, above Strength…/Border/Vignette. While a search is typed
+  (`#tab-film.searching`) those three sections are hidden so the matches come up under the box (with them in between, the
+  results were far down on a phone); `scroll-margin-top` keeps the box clear of the sticky tabs. Test: `tests/v122.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

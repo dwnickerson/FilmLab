@@ -304,9 +304,14 @@ dialog .row { justify-content: flex-end; }
 @media (max-width: 400px) { .bar { gap: 3px; padding-left: 4px; padding-right: 4px; } .bar .btn { padding: 8px 6px; min-width: 34px; } }
 @media (max-width: 370px) { .bar { gap: 2px; } .bar .btn { padding: 8px 4px; min-width: 32px; } }
 /* film search, open folder */
-#filmsearch { display: block; width: 100%; box-sizing: border-box; margin: 12px 0 2px; padding: 8px 10px; font: inherit; font-size: 14px;
+#filmsearch { display: block; width: 100%; box-sizing: border-box; margin: 0 0 2px; padding: 8px 10px; font: inherit; font-size: 14px;
   color: var(--text); background: var(--well); border: 1px solid var(--line2); border-radius: 8px; }
 #filmsearch::placeholder { color: var(--dim); opacity: 1; }
+/* the search sits above the film settings (v1.22.2): while a search is typed they step aside, so the matches come up
+   right under the box; scrolled to, the box stays clear of the sticky tabs */
+#tab-film.searching #filmhead > .boxhead:not(#groupshead), #tab-film.searching #filmsliders,
+#tab-film.searching #borders, #tab-film.searching #vigsliders { display: none !important; }
+#filmsearch { scroll-margin-top: calc(var(--tabs-h, 40px) + 8px); }
 #filmsearch:focus { outline: none; border-color: var(--accent); }
 #filmkinds.searching button { opacity: .5; }
 #filmkinds.searching button.on { border-color: var(--line); }

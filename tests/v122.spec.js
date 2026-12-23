@@ -88,3 +88,16 @@ test('Diptych: drag a photo inside its half on the Export preview; it is kept wi
   expect(Math.abs(await meanOf(page, left) - l1)).toBeLessThan(1);
   expect(errors).toEqual([]);
 });
+
+test('the film search box sits above the film settings; while searching they step aside (v1.22.2)', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  const top = (sel) => page.locator(sel).evaluate((e) => e.getBoundingClientRect().top);
+  expect(await top('#filmsearch')).toBeLessThan(await top('#filmsliders'));
+  await page.fill('#filmsearch', 'tri-x');
+  await expect(page.locator('#filmsliders')).toBeHidden();
+  await expect(page.locator('#films .film:visible').first()).toBeVisible();
+  await page.fill('#filmsearch', '');
+  await expect(page.locator('#filmsliders')).toBeVisible();
+  expect(errors).toEqual([]);
+});
