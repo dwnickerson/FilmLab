@@ -2834,6 +2834,25 @@
    "index": 148
   },
   {
+   "key": "spk-kodak_kodachrome_25",
+   "name": "Kodak Kodachrome 25",
+   "iso": 25,
+   "kind": "slide",
+   "source": "spektrafilm",
+   "ev": 0.0,
+   "halation": 0.15,
+   "grain": 0.0075,
+   "grain_size": 0.8,
+   "mono": false,
+   "hal_thr": 0.95,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 149
+  },
+  {
    "key": "sfl-double-x-2302",
    "name": "Eastman Double-X 5222 \u00b7 2302 print",
    "iso": 250,
@@ -2850,7 +2869,7 @@
     0.28,
     0.06
    ],
-   "index": 149
+   "index": 150
   },
   {
    "key": "sfl-kodak-2238",
@@ -2864,25 +2883,6 @@
    "hal_thr": 0.93,
    "grain": 0.01,
    "grain_size": 0.8,
-   "hal_tint": [
-    1.0,
-    0.28,
-    0.06
-   ],
-   "index": 150
-  },
-  {
-   "key": "spk-kodak_kodachrome_25",
-   "name": "Kodak Kodachrome 25",
-   "iso": 25,
-   "kind": "slide",
-   "source": "spektrafilm",
-   "ev": 0.0,
-   "halation": 0.15,
-   "grain": 0.0075,
-   "grain_size": 0.8,
-   "mono": false,
-   "hal_thr": 0.95,
    "hal_tint": [
     1.0,
     0.28,

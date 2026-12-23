@@ -162,9 +162,11 @@ SPEKTRALAB_BW = [  # profile, key, name, iso, grain, grain size (as the other B&
 ]
 
 # Spectral Film LUT: negative, print, exposure compensation (stops), green printer light
-# negative, print (None: the negative scanned, inverted at gamma 2.2), exposure, print light, key, name, iso, grain, size, kind
+# negative, print (None: the negative scanned and inverted), exposure, print light (scanned: the scan's gamma), key, name,
+# iso, grain, size, kind. 2238 (v1.22.1, the owner picked C of four): +2.2 stops and a gamma 1.3 scan, near the owner's
+# own 2238 scans (skies keep detail, ~1% clipped). It was +0.3 at gamma 2.2: 18% grey at 21, shadows black.
 SFL = [("KODAK_5222", "KODAK_2302", 3.0, -0.082, "sfl-double-x-2302", "Eastman Double-X 5222 · 2302 print", 250, 0.03, 1.2, "cine"),
-       ("KODAK_2238", None, 0.3, 0.0, "sfl-kodak-2238", "Kodak Panchromatic Separation Film 2238", 25, 0.01, 0.8, "cine")]
+       ("KODAK_2238", None, 2.2, 1.3, "sfl-kodak-2238", "Kodak Panchromatic Separation Film 2238", 25, 0.01, 0.8, "cine")]
 
 RECIPES = [  # EmulsionPresets file (Presets/Black-White/), key, name, iso
     ("Kodak Panatomic-X 32.xmp", "ep-panatomic-x", "Kodak Panatomic-X 32", 32),
@@ -281,7 +283,7 @@ neg = FilmSpectral(S.{neg}); neg.set_color_checker()
 rgb = np.stack([r, g, b], -1).astype(np.float32)
 {f'prn = FilmSpectral(S.{prnt}); prn.set_color_checker()' if prnt else 'prn = None'}
 out = film_conversion(rgb, neg, prn, input_colorspace="sRGB", output_gamut="Rec. 709", gamma_func="sRGB",
-                      exp_comp={exp_comp}, **({dict(green_light=green_light) if prnt else dict(inversion=True, inversion_gamma=2.2)!r}))
+                      exp_comp={exp_comp}, **({dict(green_light=green_light) if prnt else dict(inversion=True, inversion_gamma=green_light)!r}))
 out = np.clip(np.asarray(out), 0, 1)
 out = np.repeat(out, 3, -1) if out.shape[-1] == 1 else out
 sys.stdout.buffer.write((out * 255 + 0.5).astype(np.uint8).tobytes())

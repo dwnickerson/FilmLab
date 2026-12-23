@@ -69,8 +69,8 @@ Kodak Panchromatic Separation Film 2238 (source "spectral_film_lut")
   characteristic curves in D-96 (4, 6, 8 min) and D-97 (2, 4, 6 min), in spectral_film_lut's
   FilmData format. The sheet's relative exposure axis was placed so that 0.1 above fog on the
   D-96 6 min curve sits at the ISO 25 speed point. Rendered by Spectral Film LUT (above) on
-  the same grid: the D-96 6 min negative scanned and inverted (inversion gamma 2.2, no print
-  film), 0.3 stops more exposure.
+  the same grid: the D-96 6 min negative scanned and inverted (inversion gamma 1.3, no print
+  film), 2.2 stops more exposure (since Filmlab 1.22.1; it was gamma 2.2 and 0.3 stops, far too dark).
 
 Kodak Panatomic-X 32, Verichrome Pan 125, Technical Pan 25 and Recording Film 2475, all
 approximate (source "emulsionpresets")

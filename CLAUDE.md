@@ -21,8 +21,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.22.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.22.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.22.1</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.22.1'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -493,6 +493,13 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   a History step for that photo (`commit` for the one on screen, else push + `persist`). `#expvhalf`: the dashed amber
   outline with "↔ ↕ drag" while dragging (and on hover with a mouse). Help and the layout note say so.
   Test: `tests/v122.spec.js`.
+- v1.22.1: **Kodak 2238 was far too dark** (the owner: "seems really dark"). The v1.21.0 build (scanned negative, +0.3
+  stops, inversion gamma 2.2) gave 18% grey 21 of 255 (other B&W looks ~117), blacks crushed, contrast very steep. The
+  owner saw four (A: grey at 118, gamma 1.6; B: 2.6 / 1.3; C: 2.2 / 1.3; D: 2.0 / 1.6) and asked which is nearest their
+  own 2238 scans (in those: ~1% clipped white, skies keep clouds, wide contrast): C, the only one with skies off white
+  and nothing clipped. Picked **C**: SFL row `("KODAK_2238", None, 2.2, 1.3, …)`; for a scanned negative the print-light
+  field is now the scan's inversion gamma. `--only=spectral_film_lut`: only 2238's table changed. Their skies are still
+  a little darker than C (unknown scenes; offer darker if asked). Test: `tests/app.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
