@@ -263,7 +263,7 @@ function buildFilms(films) {
     btn.className = 'film'; btn.title = f.name + (f.iso ? ` · ISO ${f.iso}` : ''); btn.dataset.key = f.key;
     const c = document.createElement('canvas'); c.width = 3; c.height = 2;
     btn.append(c);
-    const span = document.createElement('span'); span.textContent = f.name.replace(/^(Kodak|Fujifilm|Fujicolor|Ilford|Agfa|Lomography|Rollei) /, ''); btn.append(span);
+    const span = document.createElement('span'); span.textContent = f.name; btn.append(span);   // the maker too (the owner, v1.22.3: "who makes APX 25?")
     // one group per look (the owner: "I don't want duplicates in different categories"): Fujifilm cameras' own
     // film simulations under Fujifilm camera (mockup B), infrared films under Infrared, otherwise the film's kind
     btn.dataset.kind = FUJI_CAM.test(f.key) ? 'fuji' : /infrared|aerochrome/i.test(f.name) ? 'ir' : f.kind.split(' ').pop();

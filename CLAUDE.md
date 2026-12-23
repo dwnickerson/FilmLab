@@ -16,13 +16,16 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 4. **Show mockups before building anything visual**, and ask about choices that aren't settled. Then build
    exactly what was picked from the mockup. Don't assume a style.
 5. Publish each change (routine below) and say what changed in plain words.
+6. **Film names: the maker, then the film's usual short name and speed**, as "Kodak Gold 200" (v1.22.3). Not a data
+   sheet's long name ("Kodak 2238", not "Kodak Panchromatic Separation Film 2238"), not a sub-brand as the maker ("Kodak
+   Double-X 5222", not "Eastman"). `MAKER` in build_extra_films.py refuses a name that doesn't start with a maker.
 
 ## Publish routine
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.22.2</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.22.2'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.22.3</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.22.3'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -504,6 +507,15 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   film settings"): `#filmsearch` is the first thing in `#filmhead`, above Strength…/Border/Vignette. While a search is typed
   (`#tab-film.searching`) those three sections are hidden so the matches come up under the box (with them in between, the
   results were far down on a phone); `scroll-margin-top` keeps the box clear of the sticky tabs. Test: `tests/v122.spec.js`.
+- v1.22.3: **names: maker + short name** (the owner: "Why did we make the Kodak 2238 name so long? … each film should have the
+  manufacturer in the name. Such as Kodak Gold 200"). Kodak Panchromatic Separation Film 2238 → **Kodak 2238**; Eastman
+  Double-X 5222 (and its 2302 print) → **Kodak Double-X 5222** (Eastman is Kodak's cine brand). The other 149 already
+  started with their maker. Rule 6 above; `RENAME` and the lists in build_extra_films.py, films.json names edited the same
+  way (no table rebuilt), `MAKER` check at the end of the build. Test: `tests/app.spec.js` (maker first, film part ≤ 32).
+  Then "Like who make Apx 25? Fix them all": the **film tiles** showed the name with the maker cut off (`buildFilms` dropped
+  Kodak/Fujifilm/Ilford/Agfa/Lomography/Rollei; Polaroid and CineStill kept theirs). Now the full name, up to two lines
+  (`.film span` line-clamp 2, `min-height: 2.4em` so rows line up). The contact sheet / caption `edgeName` still drops the
+  maker only when a name doesn't fit.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

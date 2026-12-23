@@ -27,7 +27,7 @@ what it added before.
    (SpektraLab's own filter pack). Read from the checkout; the installed spektrafilm is
    not changed. Also Tri-X 400 (F-4017) and T-Max 100, 400 and P3200 (F-4016, F-4043), as
    the only looks of those films (since v1.21.1; v1.21.2 dropped the "(datasheet)" from their names).
-4. Eastman Double-X 5222 printed on Eastman Fine Grain Release Positive 2302, by Spectral
+4. Kodak Double-X 5222 printed on Eastman Fine Grain Release Positive 2302, by Spectral
    Film LUT (https://github.com/JanLohse/spectral_film_lut, MIT; both stocks digitised from
    Kodak's datasheets). SFL_PYTHON is a Python that has it installed (it needs newer
    packages than spektrafilm, so it usually lives in its own venv):
@@ -45,6 +45,7 @@ what it added before.
 """
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -85,10 +86,15 @@ PREFER = {
 }
 # One way of naming (the owner: "remove approximate and data sheet, we should have standard naming convention"): maker,
 # the product as the maker writes it, its speed; no note of where the look came from.
+# every look starts with its maker (the owner, v1.22.3), as "Kodak Gold 200"
+MAKER = re.compile(r"^(Agfa|CineStill|Fujifilm|Ilford|Kodak|Lomography|Polaroid|Rollei) ")
 RENAME = {"gmic-negative-new-ilford-hp-5": "Ilford HP5 Plus 400", "superia400": "Fujifilm Superia 400",
           "xtra800": "Fujifilm Superia X-TRA 800", "panf50": "Ilford Pan F Plus 50", "fp4": "Ilford FP4 Plus 125",
           "xp2": "Ilford XP2 Super 400",
           # the same as the names in the lists below, for looks kept from an earlier build (--only)
+          # v1.22.3 (the owner): every look is "maker, the film's usual short name": Eastman is Kodak's cine brand
+          "spl-double-x-5222": "Kodak Double-X 5222", "sfl-double-x-2302": "Kodak Double-X 5222 · 2302 print",
+          "sfl-kodak-2238": "Kodak 2238",
           "spl-tri-x-400": "Kodak Tri-X 400", "spl-tmax-100": "Kodak T-MAX 100", "spl-tmax-400": "Kodak T-MAX 400",
           "spl-tmax-p3200": "Kodak T-MAX P3200", "ep-panatomic-x": "Kodak Panatomic-X 32",
           "ep-verichrome-pan": "Kodak Verichrome Pan 125", "ep-technical-pan": "Kodak Technical Pan 25",
@@ -154,7 +160,7 @@ PAIRINGS = [("kodak_portra_400", "kodak_supra_endura"), ("kodak_portra_400", "fu
 SPEKTRALAB_PAPER = "ilford_multigrade_iv_rc"
 SPEKTRALAB_BW = [  # profile, key, name, iso, grain, grain size (as the other B&W films of that speed)
     ("kodak_plus_x_125", "spl-plus-x-125", "Kodak Plus-X 125", 125, 0.02, 1.0),
-    ("kodak_double_x_5222", "spl-double-x-5222", "Eastman Double-X 5222", 250, 0.03, 1.2),
+    ("kodak_double_x_5222", "spl-double-x-5222", "Kodak Double-X 5222", 250, 0.03, 1.2),
     ("kodak_tri_x_400", "spl-tri-x-400", "Kodak Tri-X 400", 400, 0.036, 1.3),
     ("kodak_tmax_100", "spl-tmax-100", "Kodak T-MAX 100", 100, 0.015, 0.92),
     ("kodak_tmax_400", "spl-tmax-400", "Kodak T-MAX 400", 400, 0.024, 1.14),
@@ -165,8 +171,8 @@ SPEKTRALAB_BW = [  # profile, key, name, iso, grain, grain size (as the other B&
 # negative, print (None: the negative scanned and inverted), exposure, print light (scanned: the scan's gamma), key, name,
 # iso, grain, size, kind. 2238 (v1.22.1, the owner picked C of four): +2.2 stops and a gamma 1.3 scan, near the owner's
 # own 2238 scans (skies keep detail, ~1% clipped). It was +0.3 at gamma 2.2: 18% grey at 21, shadows black.
-SFL = [("KODAK_5222", "KODAK_2302", 3.0, -0.082, "sfl-double-x-2302", "Eastman Double-X 5222 · 2302 print", 250, 0.03, 1.2, "cine"),
-       ("KODAK_2238", None, 2.2, 1.3, "sfl-kodak-2238", "Kodak Panchromatic Separation Film 2238", 25, 0.01, 0.8, "cine")]
+SFL = [("KODAK_5222", "KODAK_2302", 3.0, -0.082, "sfl-double-x-2302", "Kodak Double-X 5222 · 2302 print", 250, 0.03, 1.2, "cine"),
+       ("KODAK_2238", None, 2.2, 1.3, "sfl-kodak-2238", "Kodak 2238", 25, 0.01, 0.8, "cine")]
 
 RECIPES = [  # EmulsionPresets file (Presets/Black-White/), key, name, iso
     ("Kodak Panatomic-X 32.xmp", "ep-panatomic-x", "Kodak Panatomic-X 32", 32),
@@ -465,6 +471,7 @@ def main():
         print("(pip install pyoxipng to make films.png 11% smaller)")
     for f in films:
         f["name"] = RENAME.get(f["key"], f["name"])
+        assert MAKER.match(f["name"]), f"a look's name must start with its maker: {f['name']}"
         f["kind"] = KIND.get(f["key"], f["kind"])
         f["iso"] = f.get("iso") or iso_for(f["key"])
         if f["source"] in ("spektrafilm", "spectral_film_lut"):   # one way of naming prints (v1.21.5): "film · paper print"

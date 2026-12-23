@@ -109,7 +109,7 @@ main > #photoinfo { grid-column: 1; grid-row: 2; min-width: 0; }
 #films { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .film { min-width: 0; background: none; border: 2px solid transparent; border-radius: 6px; padding: 0; cursor: pointer; color: var(--text); text-align: left; font: inherit; }
 .film canvas, .film .ph { display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 4px; background: var(--btn); object-fit: cover; }
-.film span { display: block; font-size: 11px; line-height: 1.2; padding: 3px 2px 4px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.film span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 11px; line-height: 1.2; min-height: 2.4em; padding: 3px 2px 4px; color: var(--dim); overflow: hidden; overflow-wrap: break-word; }
 .film.on { border-color: var(--accent); }
 .film { position: relative; }
 .film .star { position: absolute; top: 3px; right: 4px; font-style: normal; font-size: 15px; line-height: 1; color: #fff; opacity: 0; text-shadow: 0 0 3px #000; cursor: pointer; padding: 2px; }

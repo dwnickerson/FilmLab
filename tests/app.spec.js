@@ -83,7 +83,7 @@ test('film search finds looks across groups, ignoring dashes and case', async ({
   await page.fill('#filmsearch', 'tmax 3200');
   expect((await visible()).every((n) => /t-max.*3200/i.test(n))).toBe(true);
   await page.fill('#filmsearch', 'double x 2302 cinema');            // group names count too
-  expect(await visible()).toEqual(['Eastman Double-X 5222 · 2302 print']);
+  expect(await visible()).toEqual(['Kodak Double-X 5222 · 2302 print']);
   await page.press('#filmsearch', 'Enter');                          // Enter picks the first match
   await expect(page.locator('#films .film.on, #films .film[aria-pressed=true]').first()).toHaveAttribute('title', /2302/);
   await page.fill('#filmsearch', 'zzzz');
@@ -203,7 +203,7 @@ test('no two looks are the same table; a dropped copy\'s favorite moves to its t
   // one group per look (v1.21.2): every tile is in exactly one group
   expect(await page.locator('#films .film').evaluateAll((t) => t.filter((x) => x.dataset.kind.includes(' ')).map((x) => x.title))).toEqual([]);
   expect(got.dropped.length).toBeGreaterThanOrEqual(21);
-  expect(got.f).toEqual({ name: 'Kodak Panchromatic Separation Film 2238', kind: 'cine', mono: true });
+  expect(got.f).toEqual({ name: 'Kodak 2238', kind: 'cine', mono: true });
   expect(got.blue).toBeGreaterThan(got.red + 60);
   // 2238 not too dark (v1.22.1; it gave 18% grey 21): a grey a little over the middle comes out near the middle, and a
   // light grey (~sRGB 195) keeps detail, below white, as in the owner's own 2238 scans
@@ -237,6 +237,12 @@ test('every film has its speed, one way of naming prints, the makers\' names (v1
   expect(FILMS.filter((f) => !f.iso && !f.key.startsWith('gmic-fujixtransiii-')).map((f) => f.name)).toEqual([]);
   const iso = (n) => FILMS.find((f) => f.name === n).iso;
   expect([iso('Ilford HP5 Plus 400'), iso('Fujifilm FP-100C'), iso('Fujifilm FP-3000B'), iso('Polaroid 665'), iso('Polaroid PX-680')]).toEqual([400, 100, 3000, 80, 640]);
+  // every look starts with its maker, by the film's usual short name (the owner, v1.22.3): Kodak 2238, not Kodak's long
+  // data-sheet name; Double-X under Kodak, not its Eastman brand
+  expect(FILMS.filter((f) => !/^(Agfa|CineStill|Fujifilm|Ilford|Kodak|Lomography|Polaroid|Rollei) /.test(f.name)).map((f) => f.name)).toEqual([]);
+  expect(FILMS.filter((f) => f.name.split(' · ')[0].length > 32).map((f) => f.name)).toEqual([]);   // the film part (prints add the paper)
+  // and the tiles show it whole, maker included ("who makes APX 25?")
+  await expect(page.locator('#films .film[title^="Agfa APX 25"] span')).toHaveText('Agfa APX 25');
   // prints: "film · paper print", never "→" or "on"
   const prints = FILMS.filter((f) => /print/.test(f.name)).map((f) => f.name);
   expect(prints.filter((n) => !/^.+ · .+ print( \(pre-flashed\))?$/.test(n))).toEqual([]);

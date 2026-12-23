@@ -2664,7 +2664,7 @@
   },
   {
    "key": "spl-double-x-5222",
-   "name": "Eastman Double-X 5222",
+   "name": "Kodak Double-X 5222",
    "iso": 250,
    "kind": "cine",
    "source": "spektralab",
@@ -2854,7 +2854,7 @@
   },
   {
    "key": "sfl-double-x-2302",
-   "name": "Eastman Double-X 5222 \u00b7 2302 print",
+   "name": "Kodak Double-X 5222 \u00b7 2302 print",
    "iso": 250,
    "kind": "cine",
    "source": "spectral_film_lut",
@@ -2873,7 +2873,7 @@
   },
   {
    "key": "sfl-kodak-2238",
-   "name": "Kodak Panchromatic Separation Film 2238",
+   "name": "Kodak 2238",
    "iso": 25,
    "kind": "cine",
    "source": "spectral_film_lut",
