@@ -116,3 +116,16 @@ test('a black-and-white filter on a colour photo makes it black and white, not t
   expect(blue[2] - blue[0]).toBeGreaterThan(60);      // colour again with no filter
   expect(errors).toEqual([]);
 });
+
+// v1.23.3: v1.23.2 added one more setting (uniform) to the main shader and photos stopped loading on the owner's iPhone;
+// phones allow only so many. Keep the main shader at most at v1.23.1's count (rows as GLSL counts them, unpacked).
+test('the main shader has no more settings than the phone took in v1.23.1', async () => {
+  const { MAIN_FRAG } = await import('../js/shaders.js');
+  const rows = { mat2: 2, mat3: 3, mat4: 4 };
+  let n = 0;
+  for (const [, type, names] of MAIN_FRAG.matchAll(/uniform\s+(\w+)\s+([^;]+);/g)) {
+    if (type.startsWith('sampler')) continue;
+    for (const nm of names.split(',')) { const a = nm.match(/\[(\d+)\]/); n += (rows[type] || 1) * (a ? +a[1] : 1); }
+  }
+  expect(n).toBeLessThanOrEqual(188);
+});

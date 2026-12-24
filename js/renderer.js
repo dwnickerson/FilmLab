@@ -536,8 +536,6 @@ export class Renderer {
     gl.uniform1f(loc.uKv, p.Kv);
     gl.uniform1f(loc.uManVig, (st.vignette || 0) * 0.8);
     gl.uniform3fv(loc.uWB, wbGains(st.temp || 0, st.tint || 0));
-    // a colour filter for black and white: the grey is its mix of red, green and blue (else the luminance)
-    gl.uniform3fv(loc.uBWMix, LENS_FILTERS[st.lensFilter] || [0.2126729, 0.7151522, 0.072175]);
     gl.uniform1f(loc.uExpo, Math.pow(2, (st.exposure || 0) + (img.baseEV || 0)));
     const neg = st.negative;
     gl.uniform1i(loc.uNegOn, neg ? 1 : 0);
@@ -724,7 +722,8 @@ export class Renderer {
       gl.uniform4f(loc.uPcVig, st.vigAmount || 0, st.vigMid ?? 0.5, st.vigRound || 0, st.vigFeather ?? 0.5);
       // a black-and-white filter makes the photo black and white (v1.23.1: on a colour photo it only tinted it), also
       // under a black-and-white film look, which then gives its tones and grain to the filtered grey
-      gl.uniform1i(loc.uBW, st.bw || LENS_FILTERS[st.lensFilter] ? 1 : 0);
+      // the grey is a colour filter's mix of red, green and blue, else the luminance
+      gl.uniform4f(loc.uBW, st.bw || LENS_FILTERS[st.lensFilter] ? 1 : 0, ...(LENS_FILTERS[st.lensFilter] || [0.2126729, 0.7151522, 0.072175]));
       gl.uniform1i(loc.uBake, bake ? 1 : 0);
       const spots = (st.spots || []).slice(0, 16);
       gl.uniform1i(loc.uSpotN, spots.length);
