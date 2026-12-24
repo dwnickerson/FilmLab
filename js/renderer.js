@@ -1,5 +1,5 @@
 // WebGL2 renderer: one picture (RGBA16F scene-linear) through the develop pipeline.
-import { VERT, LIGHT_FRAG, BLUR_FRAG, MAIN_FRAG } from './shaders.js';
+import { VERT, LIGHT_FRAG, BLUR_FRAG, MAIN_FRAG, MIST_FRAG } from './shaders.js';
 import { geometry, colMajor } from './geometry.js';
 import { NO_LENS, autoscale } from './lens.js';
 import { halfToFloat, toHalf } from './decode.js';
@@ -12,6 +12,23 @@ const PHOTO = (() => {
   const y = 1.055 * Math.pow(0.11, 1 / 2.4) - 0.055;
   return [Math.log(y / (1 - y)), 0.7155, 0.0256, 0.0104];
 })();
+
+// Diffusion filters (v1.23.0), per grade 1: the share of all light scattered widely (contrast down, blacks
+// up), the bloom of the light over the threshold, how much of it is narrow, and a lift of the blacks.
+// Set by eye on night photos; the grade (mistAmt, ⅛ … 2) scales them.
+export const MISTS = {
+  bpm: { veil: 0.06, bloom: 0.9, narrow: 0.55, lift: 0 },       // Black Pro-Mist: glow, blacks kept
+  pm: { veil: 0.32, bloom: 0.8, narrow: 0.35, lift: 0.02 },       // Pro-Mist: haze, lifted blacks
+  cb: { veil: 0, bloom: 0.9, narrow: 0.65, lift: 0 },           // CineBloom: glow only
+};
+// Colour filters for black and white: how much red, green and blue each lets through (RawTherapee's black-and-white
+// tool, rtengine/color.cc computeBWMixerConstants), scaled so a grey keeps its brightness (the meter makes up for
+// the filter factor).
+const LF = { yellow: [1, 1, 0.05], orange: [1, 0.6, 0], red: [1, 0.05, 0], green: [0.2, 1, 0.3], blue: [0, 0.05, 1] };
+export const LENS_FILTERS = Object.fromEntries(Object.entries(LF).map(([k, t]) => {
+  const y = 0.2126729 * t[0] + 0.7151522 * t[1] + 0.072175 * t[2];
+  return [k, t.map((v) => v / y)];
+}));
 
 export const DEFAULTS = Object.freeze({
   exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0,
@@ -37,6 +54,8 @@ export const DEFAULTS = Object.freeze({
                   //   range: lo, hi (0..1 brightness), hue (OKLCh degrees, -1 any), hueW (degrees) }
   clarity: 0, dehaze: 0,
   negative: null, // scanned film negative: { base: [r,g,b], lo: [3], hi: [3] } densities (see estimateNegative)
+  mist: null, mistAmt: 0.5,   // diffusion filter on the lens: 'bpm' Black Pro-Mist, 'pm' Pro-Mist, 'cb' CineBloom; its grade (⅛ … 2)
+  lensFilter: null,           // colour filter for black and white: 'yellow', 'orange', 'red', 'green', 'blue'
   leak: 0, dust: 0, fxSeed: 1, dustSeed: null,   // light leak, dust and scratches; fxSeed picks the leak (and the dust while dustSeed is null)
   auto: null,     // while Auto is on: { before, applied } so switching it off can undo it
 });
@@ -151,6 +170,7 @@ export class Renderer {
     this.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     this.progs = {
       light: this.program(LIGHT_FRAG),
+      mist: this.program(MIST_FRAG),
       blur: this.program(BLUR_FRAG),
       main: this.program(MAIN_FRAG),
     };
@@ -514,7 +534,8 @@ export class Renderer {
     gl.uniform3fv(loc.uVigK, p.vigK);
     gl.uniform1f(loc.uKv, p.Kv);
     gl.uniform1f(loc.uManVig, (st.vignette || 0) * 0.8);
-    gl.uniform3fv(loc.uWB, wbGains(st.temp || 0, st.tint || 0));
+    const lf = LENS_FILTERS[st.lensFilter];      // a colour filter for black and white: on the light, so in the white balance's gains
+    gl.uniform3fv(loc.uWB, wbGains(st.temp || 0, st.tint || 0).map((v, i) => v * (lf ? lf[i] : 1)));
     gl.uniform1f(loc.uExpo, Math.pow(2, (st.exposure || 0) + (img.baseEV || 0)));
     const neg = st.negative;
     gl.uniform1i(loc.uNegOn, neg ? 1 : 0);
@@ -541,7 +562,7 @@ export class Renderer {
     this.full = null; this.atmKey = null;
     const flat = { ...st, crop: null, aspect: 'original', rotate: 0, flip: false, straighten: 0, vertical: 0, horizontal: 0, cropX: 0, cropY: 0,
       lensAuto: false, distortion: 0, vignette: 0, fringe: 0, masks: [], spots: [], clarity: 0, dehaze: 0, leak: 0, dust: 0,
-      border: null, nrLuma: 0, nrColor: 0, sharpen: 0, grain: 0, halation: 0, vigAmount: 0, negative: null };
+      border: null, nrLuma: 0, nrColor: 0, sharpen: 0, grain: 0, halation: 0, vigAmount: 0, negative: null, mist: null };
     let px;
     try { px = this.render(flat, null, { w: W, h: H, read: true, float: true, bake: true }); }
     finally {
@@ -593,6 +614,24 @@ export class Renderer {
     blur(L, tone, LIGHT_LONG * 0.03);
     blur(L, glow, LIGHT_LONG / 180);
     if (st.clarity) blur(L, mid, LIGHT_LONG * 0.012);
+    const mist = MISTS[st.mist];
+    let mS, mW, mSc;
+    if (mist) {
+      const raw = this.target('mistRaw', lw, lh);
+      mS = this.target('mistS', lw, lh); mW = this.target('mistW', lw, lh); mSc = this.target('mistSc', lw, lh);
+      const gather = (mode) => this.draw(this.progs.mist, raw.fb, lw, lh, (loc) => {
+        this.common(loc, st, lens);
+        this.shrinkSmooth(this.src, false);
+        gl.uniform1f(loc.uSrcLod, 0);
+        gl.uniform2f(loc.uTexel, 1 / lw, 1 / lh);
+        gl.uniform1i(loc.uMode, mode);
+      });
+      gather(0);
+      blur(raw, mS, LIGHT_LONG * 0.008);
+      blur(raw, mW, LIGHT_LONG * 0.04);
+      gather(1);
+      blur(raw, mSc, LIGHT_LONG * 0.05);
+    }
 
     // 3. the picture
     const outW = virt ? virt[0] : w ?? this.canvas.width, outH = virt ? virt[1] : h ?? this.canvas.height;
@@ -632,6 +671,12 @@ export class Renderer {
       this.bindTex(3, this.lut, loc.uLut);
       this.bindTex(4, this.noise, loc.uNoise);
       this.bindTex(5, mid.tex, loc.uMid);
+      gl.uniform1i(loc.uMistOn, mist ? 1 : 0);
+      if (mist) {
+        const k = st.mistAmt ?? 0.5;
+        gl.uniform4f(loc.uMist, Math.min(mist.veil * k, 0.6), mist.bloom * k, mist.narrow, mist.lift * k);
+        this.bindTex(7, mS.tex, loc.uMistS); this.bindTex(8, mW.tex, loc.uMistW); this.bindTex(9, mSc.tex, loc.uMistSc);
+      }
       gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.brush); gl.uniform1i(loc.uBrush, 6);
       gl.uniform1f(loc.uClarity, st.clarity || 0);
       gl.uniform1f(loc.uDehaze, st.dehaze || 0);

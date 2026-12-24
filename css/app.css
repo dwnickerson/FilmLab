@@ -396,7 +396,7 @@ body:has(#reopenbar:not([hidden])) { grid-template-rows: auto auto 1fr auto; }
 @media (max-width: 440px) {
   #panel > .tabs { overflow-x: auto; flex-shrink: 0; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 12px; }
   #panel > .tabs::-webkit-scrollbar { display: none; }
-  #panel > .tabs button { flex: 1 0 auto; padding: 8px 11px; scroll-snap-align: start; }
+  #panel > .tabs button { flex: 1 0 auto; padding: 8px 6px; font-size: 14px; scroll-snap-align: start; }   /* eight tabs fit (v1.23.0) */
   #panel > .tabs.more-r { mask-image: linear-gradient(90deg, #000 85%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); }
   #panel > .tabs.more-l { mask-image: linear-gradient(90deg, transparent, #000 15%); -webkit-mask-image: linear-gradient(90deg, transparent, #000 15%); }
   #panel > .tabs.more-l.more-r { mask-image: linear-gradient(90deg, transparent, #000 15% 85%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 15% 85%, transparent); }
@@ -522,3 +522,10 @@ body.grid .thumb .done { bottom: 24px; right: 5px; width: 20px; height: 20px; li
 /* v1.20.1: the tabs stay at the top of the panel on computers too (as on phones); once there, they reach its edges */
 #panel > .tabs { position: sticky; top: -12px; z-index: 3; }
 #panel > .tabs.stuck { margin: 0 -12px; border-radius: 0; padding: 3px 12px; box-shadow: 0 1px 0 var(--line); }
+
+/* Filters tab (v1.23.0) */
+.filterhead { margin: 10px 0 6px; font-weight: 600; }
+#tab-filters .chips button { font-size: 13px; padding: 4px 11px; }
+.filterlabel { margin: 8px 0 4px; }
+#tab-filters .sliders { margin-top: 6px; }
+#tab-filters .slider.off { opacity: .45; }

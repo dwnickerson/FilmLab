@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.22.5</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.22.5'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.23.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.23.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 119 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 122 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -530,6 +530,26 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   Canon PowerShot SD800 IS, 4.6 mm, read "5 mm" there; the border already printed 4.6MM). `mmText` in export.js (whole mm
   from 20 mm, a tenth below) is used by both `cameraLine` and `#pinfoline`. The earlier "2.8MM" caption was a typed focal
   length (their new export reads 4.6MM · F/2.8). Test: `tests/shot.spec.js`.
+
+## v1.23.0: lens filters (Filters tab)
+
+- The owner asked "What about filters, like the pro mist?", then picked a small set plus black-and-white filters in their own
+  tab, and from the mockup sheet **C** (of A: Tiffen's grades as buttons, B: a slider, C: both) and **Y** (of X: the tab row
+  scrolls, Y: tab names smaller so all eight fit). `#tab-filters` after Lens: **Diffusion** chips `#mistkinds` (None, Black
+  Pro-Mist `bpm`, Pro-Mist `pm`, CineBloom `cb`), **Strength** `#mistgrades` (⅛ ¼ ½ 1 2; a grade with None picks Black
+  Pro-Mist), **Fine tune** slider (`mistAmt`, 0–2, group `filters`, History "Diffusion strength"), **Black and white**
+  `#lensfilters` (Yellow, Orange, Red, Green, Blue), Reset filters at the bottom. Settings `mist`, `mistAmt` (0.5),
+  `lensFilter`; paste group `filters`, tab dot, help entry. Phones ≤ 440 px: tab buttons `padding: 8px 6px; font-size: 14px`.
+- Diffusion (renderer.js `MISTS`, shaders.js `MIST_FRAG`, after darktable's bloom): two small maps like the light map (192
+  long, so the glow scales with the picture): the light over 0.5 (×2) blurred narrow (0.8% of the long side) and wide (4%),
+  and all the light blurred wide (5%); in the main shader before dehaze `c = c·(1−veil) + veil·scatter + bloom·mix(wide,
+  narrow) + lift`. Per grade 1: bpm veil 0.06 / bloom 0.9 / narrow 0.55; pm 0.32 / 0.8 / 0.35 / lift 0.02; cb 0 / 0.9 / 0.65.
+  **Set by eye** on the owner's night street photo (Tiffen's test shots couldn't be reached from here); a small light gets a
+  small halo (on a 400 px picture with a 10 px light: 8 → 41 just outside, back to 8 by ~45 px). Not in .cube exports.
+- Black-and-white filters: RawTherapee's transmissions (`computeBWMixerConstants`: yellow 1/1/0.05, orange 1/0.6/0, red
+  1/0.05/0, green 0.2/1/0.3, blue 0/0.05/1), divided by their luminance so a grey keeps its brightness, multiplied into the
+  white-balance gains `uWB` (so every map and the film look see it). On colour photos they tint, as a real filter would.
+  Test: `tests/v123.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

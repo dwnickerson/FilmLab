@@ -140,6 +140,26 @@ void main() {
   oColor = vec4((lg + 12.0) / 16.0, sqrt(min(gl, 4.0) / 4.0), clamp(dark, 0.0, 1.0), 1.0);
 }`;
 
+// Diffusion filters (v1.23.0): the scene as the lens sees it, in a small map like the light map.
+// uMode 0: the light above a threshold (it blooms), 1: all the light (a little of it scatters).
+// The bloom is darktable's (iop/bloom.c): gather the light over a threshold, blur it, add it back.
+export const MIST_FRAG = `#version 300 es
+${COMMON}
+uniform vec2 uTexel;
+uniform int uMode;
+in vec2 vUv;
+out vec4 oColor;
+void main() {
+  vec3 acc = vec3(0.0);
+  const int N = 6;
+  for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) {
+    vec2 o = (vec2(float(i), float(j)) + 0.5) / float(N) - 0.5;
+    vec3 sc = min(sceneAt(vUv + o * uTexel), vec3(4.0));
+    acc += uMode == 0 ? max(sc - 0.5, 0.0) * 2.0 : sc;
+  }
+  oColor = vec4(sqrt(min(acc / float(N * N), vec3(4.0)) / 4.0), 1.0);
+}`;
+
 export const BLUR_FRAG = `#version 300 es
 precision highp float;
 uniform sampler2D uTex;
@@ -169,6 +189,9 @@ uniform sampler2D uNoise;
 uniform sampler2D uMid;    // light map, medium blur (r: log lum) for clarity
 uniform mediump sampler2DArray uBrush;   // painted / detected masks, one layer per filter (r add, g erase)
 uniform float uClarity, uDehaze;
+uniform int uMistOn;
+uniform vec4 uMist;        // scattered share, bloom strength, share of the bloom that is narrow, lift of the blacks
+uniform sampler2D uMistS, uMistW, uMistSc;   // bloom narrow / wide, all the light widely blurred (MIST_FRAG, encoded)
 uniform float uLeak, uDust, uSeed, uDustSeed;   // light leak, dust and scratches; each has its own pattern seed
 float fxSeedNow;                                 // the seed hash4 uses: the leak's, then the dust's
 uniform float uShadows, uHighlights, uContrast, uWhites, uBlacks, uSat, uVib;
@@ -609,6 +632,12 @@ void main() {
     c = detail(c, g, gain);
   }
   if (uSpotN > 0) c = spots(c, corrAt(vUv));
+  if (uMistOn == 1) {               // a diffusion filter on the lens
+    vec2 mu = vec2(vUv.x, 1.0 - vUv.y);
+    vec3 hs = texture(uMistS, mu).rgb, hw = texture(uMistW, mu).rgb, sw = texture(uMistSc, mu).rgb;
+    hs = 4.0 * hs * hs; hw = 4.0 * hw * hw; sw = 4.0 * sw * sw;
+    c = c * (1.0 - uMist.x) + uMist.x * sw + uMist.y * mix(hw, hs, uMist.z) + uMist.w;
+  }
   if (uDehaze != 0.0) {
     vec3 A = uAtm * uWB * uExpo;
     if (uDehaze > 0.0) {
