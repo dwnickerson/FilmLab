@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.23.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.23.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.23.1</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.23.1'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 122 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 123 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -548,8 +548,12 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   small halo (on a 400 px picture with a 10 px light: 8 → 41 just outside, back to 8 by ~45 px). Not in .cube exports.
 - Black-and-white filters: RawTherapee's transmissions (`computeBWMixerConstants`: yellow 1/1/0.05, orange 1/0.6/0, red
   1/0.05/0, green 0.2/1/0.3, blue 0/0.05/1), divided by their luminance so a grey keeps its brightness, multiplied into the
-  white-balance gains `uWB` (so every map and the film look see it). On colour photos they tint, as a real filter would.
+  white-balance gains `uWB` (so every map and the film look see it).
   Test: `tests/v123.spec.js`.
+- v1.23.1: **a black-and-white filter makes the photo black and white** (the owner picked Yellow on a colour photo with no look:
+  "this shit is wrong!", a yellow-green photo; v1.23.0 only tinted colour photos, as on colour film). Now `uBW` is on when a
+  lens filter is set and the film look isn't a black-and-white one (`film.mono`; all 36 B&W looks have it); a B&W look takes
+  the filtered colours through its own table. Note and help say so. Test: `tests/v123.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

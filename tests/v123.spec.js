@@ -97,3 +97,21 @@ test('black-and-white filters: red darkens blue and lightens red; a grey keeps i
   for (const v of [red, blue, green]) expect(Math.abs(v[2] - none[2])).toBeLessThan(4);   // the grey stays
   expect(errors).toEqual([]);
 });
+
+// v1.23.1: the owner picked Yellow on a colour photo with no look and got a yellow-green photo
+test('a black-and-white filter on a colour photo makes it black and white, not tinted', async ({ page }) => {
+  const errors = await fresh(page);
+  await openMade(page, "g.fillStyle = '#777'; g.fillRect(0, 0, 400, 300); g.fillStyle = '#3060d0'; g.fillRect(40, 60, 120, 180); g.fillStyle = '#40a040'; g.fillRect(240, 60, 120, 180);");
+  await page.click('[data-tab="filters"]');
+  const at = [[0.25, 0.5], [0.75, 0.5], [0.5, 0.1]];
+  for (const f of ['yellow', 'red', 'green']) {
+    await page.click(`#lensfilters [data-lf="${f}"]`);
+    await page.waitForTimeout(600);
+    for (const c of await colours(page, at)) expect(Math.max(...c) - Math.min(...c)).toBeLessThan(4);   // grey
+  }
+  await page.click('#lensfilters [data-lf=""]');
+  await page.waitForTimeout(600);
+  const [blue] = await colours(page, at);
+  expect(blue[2] - blue[0]).toBeGreaterThan(60);      // colour again with no filter
+  expect(errors).toEqual([]);
+});

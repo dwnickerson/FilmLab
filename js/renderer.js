@@ -720,7 +720,9 @@ export class Renderer {
         gl.uniform2f(loc.uGradeBB, gr.blend ?? 0.5, gr.balance || 0);
       }
       gl.uniform4f(loc.uPcVig, st.vigAmount || 0, st.vigMid ?? 0.5, st.vigRound || 0, st.vigFeather ?? 0.5);
-      gl.uniform1i(loc.uBW, st.bw ? 1 : 0);
+      // a black-and-white filter makes the photo black and white (v1.23.1: on a colour photo it only tinted it);
+      // a black-and-white film look takes the filtered colours itself, through its own response
+      gl.uniform1i(loc.uBW, st.bw || (LENS_FILTERS[st.lensFilter] && !film?.mono) ? 1 : 0);
       gl.uniform1i(loc.uBake, bake ? 1 : 0);
       const spots = (st.spots || []).slice(0, 16);
       gl.uniform1i(loc.uSpotN, spots.length);
