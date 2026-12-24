@@ -26,8 +26,12 @@ export const MISTS = {
 // the filter factor).
 const LF = { yellow: [1, 1, 0.05], orange: [1, 0.6, 0], red: [1, 0.05, 0], green: [0.2, 1, 0.3], blue: [0, 0.05, 1] };
 export const LENS_FILTERS = Object.fromEntries(Object.entries(LF).map(([k, t]) => {
-  const y = 0.2126729 * t[0] + 0.7151522 * t[1] + 0.072175 * t[2];
-  return [k, t.map((v) => v / y)];
+  // v1.23.5: as in RawTherapee, the filter weights an even mix of red, green and blue (weighting the luminance, 7% blue,
+  // made them barely show). The grey is taken as the luminance, so each channel is scaled by its share over its
+  // luminance weight: the luminance of the scaled colour is then the filter's even mix. Shader untouched: changing it
+  // in v1.23.2-3 stopped photos loading on the owner's iPhone.
+  const L = [0.2126729, 0.7151522, 0.072175], sum = t[0] + t[1] + t[2];
+  return [k, t.map((v, i) => v / sum / L[i])];
 }));
 
 export const DEFAULTS = Object.freeze({

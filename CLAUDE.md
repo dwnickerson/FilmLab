@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.23.4</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.23.4'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.23.5</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.23.5'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -569,7 +569,12 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 - v1.23.4: **v1.23.3 didn't fix it** (the owner: "Nope same shit"; no "needs WebGL2" alert either, so the shader probably
   wasn't failing to link and the uniform-limit guess was likely wrong). Put back v1.23.1's renderer.js, shaders.js and
   tests exactly (weak B&W filters again) until the real cause is found on WebKit. The v1.23.2 filter change (even mix) is
-  still wanted; redo it only once tested on WebKit.
+  still wanted.
+- v1.23.5: v1.23.4 brought photos back on the owner's iPhone ("Photos are back!"), but "Filters still suck". The even mix
+  again, **in JavaScript only, shader untouched**: `LENS_FILTERS` = (transmission / its sum) / the luminance weight per
+  channel, still multiplied into `uWB`, so the luminance the B&W step takes equals the filter's even mix (same numbers as
+  v1.23.2: blue patch 126 → 83 with Red). Why v1.23.2-3 broke iOS is still unknown (WebKitGTK here loaded both fine);
+  **any change to shaders.js needs the owner to try it on the iPhone before more work goes on top**.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
