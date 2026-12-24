@@ -22,12 +22,13 @@ export const MISTS = {
   cb: { veil: 0, bloom: 0.9, narrow: 0.65, lift: 0 },           // CineBloom: glow only
 };
 // Colour filters for black and white: how much red, green and blue each lets through (RawTherapee's black-and-white
-// tool, rtengine/color.cc computeBWMixerConstants), scaled so a grey keeps its brightness (the meter makes up for
-// the filter factor).
+// tool, rtengine/color.cc computeBWMixerConstants). As there, they weight an even ("Panchromatic") mix of red, green
+// and blue, normalised to sum 1 so a grey keeps its brightness (the meter makes up for the filter factor). v1.23.2:
+// weighting the screen's luminance (7% blue) instead made the filters barely show.
 const LF = { yellow: [1, 1, 0.05], orange: [1, 0.6, 0], red: [1, 0.05, 0], green: [0.2, 1, 0.3], blue: [0, 0.05, 1] };
 export const LENS_FILTERS = Object.fromEntries(Object.entries(LF).map(([k, t]) => {
-  const y = 0.2126729 * t[0] + 0.7151522 * t[1] + 0.072175 * t[2];
-  return [k, t.map((v) => v / y)];
+  const sum = t[0] + t[1] + t[2];
+  return [k, t.map((v) => v / sum)];
 }));
 
 export const DEFAULTS = Object.freeze({
@@ -534,8 +535,9 @@ export class Renderer {
     gl.uniform3fv(loc.uVigK, p.vigK);
     gl.uniform1f(loc.uKv, p.Kv);
     gl.uniform1f(loc.uManVig, (st.vignette || 0) * 0.8);
-    const lf = LENS_FILTERS[st.lensFilter];      // a colour filter for black and white: on the light, so in the white balance's gains
-    gl.uniform3fv(loc.uWB, wbGains(st.temp || 0, st.tint || 0).map((v, i) => v * (lf ? lf[i] : 1)));
+    gl.uniform3fv(loc.uWB, wbGains(st.temp || 0, st.tint || 0));
+    // a colour filter for black and white: the grey is its mix of red, green and blue (else the luminance)
+    gl.uniform3fv(loc.uBWMix, LENS_FILTERS[st.lensFilter] || [0.2126729, 0.7151522, 0.072175]);
     gl.uniform1f(loc.uExpo, Math.pow(2, (st.exposure || 0) + (img.baseEV || 0)));
     const neg = st.negative;
     gl.uniform1i(loc.uNegOn, neg ? 1 : 0);
@@ -720,9 +722,9 @@ export class Renderer {
         gl.uniform2f(loc.uGradeBB, gr.blend ?? 0.5, gr.balance || 0);
       }
       gl.uniform4f(loc.uPcVig, st.vigAmount || 0, st.vigMid ?? 0.5, st.vigRound || 0, st.vigFeather ?? 0.5);
-      // a black-and-white filter makes the photo black and white (v1.23.1: on a colour photo it only tinted it);
-      // a black-and-white film look takes the filtered colours itself, through its own response
-      gl.uniform1i(loc.uBW, st.bw || (LENS_FILTERS[st.lensFilter] && !film?.mono) ? 1 : 0);
+      // a black-and-white filter makes the photo black and white (v1.23.1: on a colour photo it only tinted it), also
+      // under a black-and-white film look, which then gives its tones and grain to the filtered grey
+      gl.uniform1i(loc.uBW, st.bw || LENS_FILTERS[st.lensFilter] ? 1 : 0);
       gl.uniform1i(loc.uBake, bake ? 1 : 0);
       const spots = (st.spots || []).slice(0, 16);
       gl.uniform1i(loc.uSpotN, spots.length);

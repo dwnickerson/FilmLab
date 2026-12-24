@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.23.1</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.23.1'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.23.2</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.23.2'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -554,6 +554,12 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   "this shit is wrong!", a yellow-green photo; v1.23.0 only tinted colour photos, as on colour film). Now `uBW` is on when a
   lens filter is set and the film look isn't a black-and-white one (`film.mono`; all 36 B&W looks have it); a B&W look takes
   the filtered colours through its own table. Note and help say so. Test: `tests/v123.spec.js`.
+- v1.23.2: **the black-and-white filters were far too weak** (the owner, on the tan uniform with a pale yellow tag: "still
+  don't seem right"). v1.23.0 weighted the filter by the screen's luminance (blue 7%, red 21%), so Yellow barely moved
+  anything (tan 157 → 160). RawTherapee weights an even mix ("Panchromatic" 33/33/33): now `uBWMix` = transmission / its
+  sum, used at the B&W step (`c = vec3(dot(c, uBWMix))`, the luminance when no filter) instead of in `uWB`. Patches (B&W
+  tick → Yellow / Red): tan 157 → 166 / 179, pale yellow 214 → 222 / 231, blue 126 → 110 / 83. A filter now always makes the
+  grey, also under a B&W film look (which gives it its tones and grain). Test: Yellow darkens blue by more than 10.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

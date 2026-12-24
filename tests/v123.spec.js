@@ -89,12 +89,13 @@ test('black-and-white filters: red darkens blue and lightens red; a grey keeps i
   await page.click('[data-tab="filters"]');
   const at = [[0.25, 0.5], [0.75, 0.5], [0.5, 0.1]];        // blue, red, grey
   const look = async (f) => { await page.click(`#lensfilters [data-lf="${f}"]`); await page.waitForTimeout(600); return (await colours(page, at)).map(lum); };
-  const none = await look(''), red = await look('red'), blue = await look('blue'), green = await look('green');
+  const none = await look(''), red = await look('red'), blue = await look('blue'), green = await look('green'), yellow = await look('yellow');
+  expect(yellow[0]).toBeLessThan(none[0] - 10);   // v1.23.2: even Yellow shows (weighting the luminance, it barely did)
   expect(red[0]).toBeLessThan(none[0] - 25);       // blue sky goes dark
   expect(red[1]).toBeGreaterThan(none[1] + 25);    // red goes light
   expect(blue[0]).toBeGreaterThan(none[0] + 20);
   expect(blue[1]).toBeLessThan(none[1] - 25);
-  for (const v of [red, blue, green]) expect(Math.abs(v[2] - none[2])).toBeLessThan(4);   // the grey stays
+  for (const v of [red, blue, green, yellow]) expect(Math.abs(v[2] - none[2])).toBeLessThan(4);   // the grey stays
   expect(errors).toEqual([]);
 });
 
