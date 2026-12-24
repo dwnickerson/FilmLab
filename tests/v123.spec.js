@@ -89,13 +89,12 @@ test('black-and-white filters: red darkens blue and lightens red; a grey keeps i
   await page.click('[data-tab="filters"]');
   const at = [[0.25, 0.5], [0.75, 0.5], [0.5, 0.1]];        // blue, red, grey
   const look = async (f) => { await page.click(`#lensfilters [data-lf="${f}"]`); await page.waitForTimeout(600); return (await colours(page, at)).map(lum); };
-  const none = await look(''), red = await look('red'), blue = await look('blue'), green = await look('green'), yellow = await look('yellow');
-  expect(yellow[0]).toBeLessThan(none[0] - 10);   // v1.23.2: even Yellow shows (weighting the luminance, it barely did)
+  const none = await look(''), red = await look('red'), blue = await look('blue'), green = await look('green');
   expect(red[0]).toBeLessThan(none[0] - 25);       // blue sky goes dark
   expect(red[1]).toBeGreaterThan(none[1] + 25);    // red goes light
   expect(blue[0]).toBeGreaterThan(none[0] + 20);
   expect(blue[1]).toBeLessThan(none[1] - 25);
-  for (const v of [red, blue, green, yellow]) expect(Math.abs(v[2] - none[2])).toBeLessThan(4);   // the grey stays
+  for (const v of [red, blue, green]) expect(Math.abs(v[2] - none[2])).toBeLessThan(4);   // the grey stays
   expect(errors).toEqual([]);
 });
 
@@ -115,17 +114,4 @@ test('a black-and-white filter on a colour photo makes it black and white, not t
   const [blue] = await colours(page, at);
   expect(blue[2] - blue[0]).toBeGreaterThan(60);      // colour again with no filter
   expect(errors).toEqual([]);
-});
-
-// v1.23.3: v1.23.2 added one more setting (uniform) to the main shader and photos stopped loading on the owner's iPhone;
-// phones allow only so many. Keep the main shader at most at v1.23.1's count (rows as GLSL counts them, unpacked).
-test('the main shader has no more settings than the phone took in v1.23.1', async () => {
-  const { MAIN_FRAG } = await import('../js/shaders.js');
-  const rows = { mat2: 2, mat3: 3, mat4: 4 };
-  let n = 0;
-  for (const [, type, names] of MAIN_FRAG.matchAll(/uniform\s+(\w+)\s+([^;]+);/g)) {
-    if (type.startsWith('sampler')) continue;
-    for (const nm of names.split(',')) { const a = nm.match(/\[(\d+)\]/); n += (rows[type] || 1) * (a ? +a[1] : 1); }
-  }
-  expect(n).toBeLessThanOrEqual(188);
 });

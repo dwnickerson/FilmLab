@@ -219,8 +219,7 @@ uniform int uGradeOn;      // colour grading: shadows, midtones, highlights, glo
 uniform vec3 uGrade[4];
 uniform vec2 uGradeBB;     // blending (0..1), balance (-1..1)
 uniform vec4 uPcVig;       // vignette after crop: amount, midpoint, roundness, feather
-uniform vec4 uBW;          // x: black and white (the colour mixer's luminance is then the B&W mix); yzw: its weights,
-                           // the luminance or a colour filter's (one uniform: phones allow only so many, v1.23.3)
+uniform int uBW;           // black and white (the colour mixer's luminance is then the B&W mix)
 uniform int uBake;         // LUT export: each pixel by its own colour only (no neighbourhood)
 uniform vec3 uBorderCol;
 uniform int uSpotN;        // spot removal: centre + radius, and where it copies from (corrected coords)
@@ -683,7 +682,7 @@ void main() {
   c = max(vec3(Y) + (c - Y) * max(1.0 + uSat + loc.w, 0.0) * (1.0 + uVib * (1.0 - satNow)), 0.0);
 
   if (uMixOn == 1) c = mixer(c);
-  if (uBW.x > 0.5) c = vec3(dot(c, uBW.yzw));
+  if (uBW == 1) c = vec3(luma(c));
   if (uPcVig.x != 0.0) {
     vec2 q = uBorderOn == 1 ? (vUv - uBorderRect.xy) / uBorderRect.zw : vUv;
     float asp = (uOutSize.x * (uBorderOn == 1 ? uBorderRect.z : 1.0)) / (uOutSize.y * (uBorderOn == 1 ? uBorderRect.w : 1.0));
