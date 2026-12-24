@@ -21,18 +21,6 @@ export const MISTS = {
   pm: { veil: 0.32, bloom: 0.8, narrow: 0.35, lift: 0.02 },       // Pro-Mist: haze, lifted blacks
   cb: { veil: 0, bloom: 0.9, narrow: 0.65, lift: 0 },           // CineBloom: glow only
 };
-// Colour filters for black and white: how much red, green and blue each lets through (RawTherapee's black-and-white
-// tool, rtengine/color.cc computeBWMixerConstants), scaled so a grey keeps its brightness (the meter makes up for
-// the filter factor).
-const LF = { yellow: [1, 1, 0.05], orange: [1, 0.6, 0], red: [1, 0.05, 0], green: [0.2, 1, 0.3], blue: [0, 0.05, 1] };
-export const LENS_FILTERS = Object.fromEntries(Object.entries(LF).map(([k, t]) => {
-  // v1.23.5: as in RawTherapee, the filter weights an even mix of red, green and blue (weighting the luminance, 7% blue,
-  // made them barely show). The grey is taken as the luminance, so each channel is scaled by its share over its
-  // luminance weight: the luminance of the scaled colour is then the filter's even mix. Shader untouched: changing it
-  // in v1.23.2-3 stopped photos loading on the owner's iPhone.
-  const L = [0.2126729, 0.7151522, 0.072175], sum = t[0] + t[1] + t[2];
-  return [k, t.map((v, i) => v / sum / L[i])];
-}));
 
 export const DEFAULTS = Object.freeze({
   exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0,
@@ -59,7 +47,6 @@ export const DEFAULTS = Object.freeze({
   clarity: 0, dehaze: 0,
   negative: null, // scanned film negative: { base: [r,g,b], lo: [3], hi: [3] } densities (see estimateNegative)
   mist: null, mistAmt: 0.5,   // diffusion filter on the lens: 'bpm' Black Pro-Mist, 'pm' Pro-Mist, 'cb' CineBloom; its grade (⅛ … 2)
-  lensFilter: null,           // colour filter for black and white: 'yellow', 'orange', 'red', 'green', 'blue'
   leak: 0, dust: 0, fxSeed: 1, dustSeed: null,   // light leak, dust and scratches; fxSeed picks the leak (and the dust while dustSeed is null)
   auto: null,     // while Auto is on: { before, applied } so switching it off can undo it
 });
@@ -538,8 +525,7 @@ export class Renderer {
     gl.uniform3fv(loc.uVigK, p.vigK);
     gl.uniform1f(loc.uKv, p.Kv);
     gl.uniform1f(loc.uManVig, (st.vignette || 0) * 0.8);
-    const lf = LENS_FILTERS[st.lensFilter];      // a colour filter for black and white: on the light, so in the white balance's gains
-    gl.uniform3fv(loc.uWB, wbGains(st.temp || 0, st.tint || 0).map((v, i) => v * (lf ? lf[i] : 1)));
+    gl.uniform3fv(loc.uWB, wbGains(st.temp || 0, st.tint || 0));
     gl.uniform1f(loc.uExpo, Math.pow(2, (st.exposure || 0) + (img.baseEV || 0)));
     const neg = st.negative;
     gl.uniform1i(loc.uNegOn, neg ? 1 : 0);
@@ -724,9 +710,7 @@ export class Renderer {
         gl.uniform2f(loc.uGradeBB, gr.blend ?? 0.5, gr.balance || 0);
       }
       gl.uniform4f(loc.uPcVig, st.vigAmount || 0, st.vigMid ?? 0.5, st.vigRound || 0, st.vigFeather ?? 0.5);
-      // a black-and-white filter makes the photo black and white (v1.23.1: on a colour photo it only tinted it);
-      // a black-and-white film look takes the filtered colours itself, through its own response
-      gl.uniform1i(loc.uBW, st.bw || (LENS_FILTERS[st.lensFilter] && !film?.mono) ? 1 : 0);
+      gl.uniform1i(loc.uBW, st.bw ? 1 : 0);
       gl.uniform1i(loc.uBake, bake ? 1 : 0);
       const spots = (st.spots || []).slice(0, 16);
       gl.uniform1i(loc.uSpotN, spots.length);

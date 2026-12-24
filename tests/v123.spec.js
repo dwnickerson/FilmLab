@@ -1,7 +1,7 @@
 // v1.23.0: a Filters tab (the owner picked mockup C: Tiffen's grades as buttons and a Fine tune slider; Y: the tab
 // names a little smaller so all eight tabs fit on a phone). Diffusion: Black Pro-Mist, Pro-Mist, CineBloom (darktable's
 // bloom method: the light over a threshold blurred and added back, plus a share of all light scattered); black and
-// white: RawTherapee's colour filters.
+// white: RawTherapee's colour filters (removed in v1.23.6).
 const { test, expect } = require('@playwright/test');
 const { fresh } = require('./helpers');
 
@@ -48,13 +48,11 @@ test('the Filters tab: eight tabs fit on a phone; grades and Fine tune; History 
   await page.evaluate(() => { const s = document.querySelector('#s-mistAmt'); s.value = '0.4'; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); });
   await expect(page.locator('#mistgrades button.on')).toHaveCount(0);  // in between the grades
   await page.click('#mistkinds [data-mist="cb"]');
-  await page.click('#lensfilters [data-lf="red"]');
   await expect(page.locator('[data-tab="filters"]')).toHaveClass(/edited/);
   await page.click('[data-drawer="histlist"]');
   const names = await page.locator('#histlist').innerText();
   expect(names).toMatch(/Diffusion strength 0\.25/);
   expect(names).toMatch(/Diffusion filter/);
-  expect(names).toMatch(/Black & white filter/);
   expect(errors).toEqual([]);
 });
 
@@ -80,39 +78,15 @@ test('diffusion: Black Pro-Mist glows round a light and keeps far blacks; Pro-Mi
   expect(errors).toEqual([]);
 });
 
-test('black-and-white filters: red darkens blue and lightens red; a grey keeps its brightness', async ({ page }) => {
+// v1.23.6: the black-and-white colour filters are gone (the owner: on a photo already black and white they can't do
+// anything, and to make a colour photo black and white there are the film looks).
+test('no black-and-white filters: none in the tab, a colour photo stays colour', async ({ page }) => {
   const errors = await fresh(page);
-  await openMade(page, "g.fillStyle = '#777'; g.fillRect(0, 0, 400, 300); g.fillStyle = '#3060d0'; g.fillRect(40, 60, 120, 180); g.fillStyle = '#c03020'; g.fillRect(240, 60, 120, 180);");
-  await page.click('[data-tab="color"]');
-  await page.check('#bw');
-  await page.waitForTimeout(500);
+  await openMade(page, "g.fillStyle = '#3060d0'; g.fillRect(0, 0, 400, 300);");
   await page.click('[data-tab="filters"]');
-  const at = [[0.25, 0.5], [0.75, 0.5], [0.5, 0.1]];        // blue, red, grey
-  const look = async (f) => { await page.click(`#lensfilters [data-lf="${f}"]`); await page.waitForTimeout(600); return (await colours(page, at)).map(lum); };
-  const none = await look(''), red = await look('red'), blue = await look('blue'), green = await look('green'), yellow = await look('yellow');
-  expect(yellow[0]).toBeLessThan(none[0] - 10);   // v1.23.5: even Yellow shows (weighting the luminance, it barely did)
-  expect(red[0]).toBeLessThan(none[0] - 25);       // blue sky goes dark
-  expect(red[1]).toBeGreaterThan(none[1] + 25);    // red goes light
-  expect(blue[0]).toBeGreaterThan(none[0] + 20);
-  expect(blue[1]).toBeLessThan(none[1] - 25);
-  for (const v of [red, blue, green, yellow]) expect(Math.abs(v[2] - none[2])).toBeLessThan(4);   // the grey stays
-  expect(errors).toEqual([]);
-});
-
-// v1.23.1: the owner picked Yellow on a colour photo with no look and got a yellow-green photo
-test('a black-and-white filter on a colour photo makes it black and white, not tinted', async ({ page }) => {
-  const errors = await fresh(page);
-  await openMade(page, "g.fillStyle = '#777'; g.fillRect(0, 0, 400, 300); g.fillStyle = '#3060d0'; g.fillRect(40, 60, 120, 180); g.fillStyle = '#40a040'; g.fillRect(240, 60, 120, 180);");
-  await page.click('[data-tab="filters"]');
-  const at = [[0.25, 0.5], [0.75, 0.5], [0.5, 0.1]];
-  for (const f of ['yellow', 'red', 'green']) {
-    await page.click(`#lensfilters [data-lf="${f}"]`);
-    await page.waitForTimeout(600);
-    for (const c of await colours(page, at)) expect(Math.max(...c) - Math.min(...c)).toBeLessThan(4);   // grey
-  }
-  await page.click('#lensfilters [data-lf=""]');
-  await page.waitForTimeout(600);
-  const [blue] = await colours(page, at);
-  expect(blue[2] - blue[0]).toBeGreaterThan(60);      // colour again with no filter
+  await expect(page.locator('#lensfilters')).toHaveCount(0);
+  await expect(page.locator('#tab-filters')).not.toContainText('Black and white');
+  const [blue] = await colours(page, [[0.5, 0.5]]);
+  expect(blue[2] - blue[0]).toBeGreaterThan(60);     // still colour
   expect(errors).toEqual([]);
 });

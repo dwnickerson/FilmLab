@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.23.5</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.23.5'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.23.6</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.23.6'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 123 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 122 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -575,6 +575,11 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   channel, still multiplied into `uWB`, so the luminance the B&W step takes equals the filter's even mix (same numbers as
   v1.23.2: blue patch 126 → 83 with Red). Why v1.23.2-3 broke iOS is still unknown (WebKitGTK here loaded both fine);
   **any change to shaders.js needs the owner to try it on the iPhone before more work goes on top**.
+- v1.23.6: **black-and-white colour filters removed** (the owner: "Then remove them"). Their photo DSCF0030 was saved black
+  and white by the camera (R = G = B), so no filter could change it ("Filters had zero effect"); to make a colour photo
+  black and white there are the film looks. `lensFilter`, `LENS_FILTERS`, `#lensfilters`, its History / paste / README
+  entries gone; `uWB` and `uBW` back to their pre-v1.23.0 lines. Shaders untouched. An old edit's `lensFilter` is ignored.
+  The Filters tab keeps the diffusion filters. **Don't add colour filters back** unless the owner asks.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

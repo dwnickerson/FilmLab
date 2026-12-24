@@ -210,19 +210,17 @@ for (const group of Object.keys(SLIDERS)) {
   document.querySelector(`.sliders[data-group="${group}"]`).append(b);
   groupResets[group] = { b, keys };
 }
-groupResets.filters.keys.push('mist', 'lensFilter');
+groupResets.filters.keys.push('mist');
 $('#tab-filters').append(groupResets.filters.b);   // at the bottom, under both kinds of filter
 
 // Filters tab (v1.23.0): the diffusion filter and its grade, the black-and-white colour filter
 document.querySelectorAll('#mistkinds button').forEach((b) => b.addEventListener('click', () => cur && set({ mist: b.dataset.mist || null })));
 document.querySelectorAll('#mistgrades button').forEach((b) => b.addEventListener('click', () => cur && set({ mistAmt: +b.dataset.grade, mist: st().mist || 'bpm' })));
-document.querySelectorAll('#lensfilters button').forEach((b) => b.addEventListener('click', () => cur && set({ lensFilter: b.dataset.lf || null })));
 function syncFilters(s) {
   for (const b of document.querySelectorAll('#mistkinds button')) b.classList.toggle('on', (s.mist || '') === b.dataset.mist);
   const amt = s.mistAmt ?? DEFAULTS.mistAmt;
   for (const b of document.querySelectorAll('#mistgrades button')) b.classList.toggle('on', !!s.mist && Math.abs(amt - +b.dataset.grade) < 0.004);
   sliderEls.mistAmt.el.classList.toggle('off', !s.mist);
-  for (const b of document.querySelectorAll('#lensfilters button')) b.classList.toggle('on', (s.lensFilter || '') === b.dataset.lf);
 }
 
 const KINDS = [['all', 'All'], ['fav', '★ Favorites'], ['recent', '🕘 Recent'], ['neg', 'Color negative'], ['slide', 'Slide'], ['bw', 'Black & white'], ['instant', 'Instant'], ['xpro', 'Cross-process'], ['cine', 'Cinema'], ['print', 'Darkroom'], ['ir', 'Infrared'], ['fuji', 'Fujifilm camera'], ['mine', 'Mine']];
@@ -646,10 +644,10 @@ const STEP_NAMES = {
   film: 'Film look', auto: 'Auto', curve: 'Tone curve', tone: 'Split toning', grade: 'Color grading', bw: 'Black & white',
   mix: 'Color mixer', masks: 'Masks', spots: 'Spots', removals: 'Remove objects', lensBlur: 'Lens blur', crop: 'Crop',
   aspect: 'Aspect ratio', half: 'Diptych framing', rotate: 'Rotate', flip: 'Flip', border: 'Border', negative: 'Film negative', recover: 'Recover highlights',
-  mist: 'Diffusion filter', lensFilter: 'Black & white filter', lensAuto: 'Lens profile', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern', kelvin: 'White balance',
+  mist: 'Diffusion filter', lensAuto: 'Lens profile', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern', kelvin: 'White balance',
 };
 // every setting a step changed, "name: before → after", for the History tooltip and Reset's message
-const SETTING_NAMES = { mist: 'Diffusion filter', mistAmt: 'Diffusion strength', lensFilter: 'Black & white filter', lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', half: 'Diptych framing', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', film: 'Film look', bw: 'Black & white', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern' };
+const SETTING_NAMES = { mist: 'Diffusion filter', mistAmt: 'Diffusion strength', lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', half: 'Diptych framing', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', film: 'Film look', bw: 'Black & white', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern' };
 function changeList(a, b) {
   const show = (k, v) => {
     if (v == null || (Array.isArray(v) && !v.length)) return 'none';
@@ -797,7 +795,7 @@ const TAB_KEYS = {
   detail: ['aiDenoise', 'nrLuma', 'nrColor', 'sharpen', 'lensBlur'],
   local: ['masks', 'spots', 'removals'],
   lens: ['lensAuto', 'distortion', 'vignette', 'fringe'],
-  filters: ['mist', 'mistAmt', 'lensFilter'],
+  filters: ['mist', 'mistAmt'],
   crop: ['rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'half', 'vertical', 'horizontal'],
 };
 function syncTabDots(s) {
@@ -3040,7 +3038,7 @@ const PASTE_GROUPS = [
   ['negative', 'Film negative', ['negative']],
   ['detail', 'Detail (AI denoise, noise reduction, sharpening)', ['aiDenoise', 'nrLuma', 'nrColor', 'sharpen']],
   ['lens', 'Lens corrections', ['lensAuto', 'distortion', 'vignette', 'fringe']],
-  ['filters', 'Lens filters (diffusion, black & white)', ['mist', 'mistAmt', 'lensFilter']],
+  ['filters', 'Diffusion filter', ['mist', 'mistAmt']],
   ['areas', 'Masks (Local tab)', ['masks']],
   ['spots', 'Removed spots', ['spots']],
   ['removals', 'Removed objects', ['removals']],
