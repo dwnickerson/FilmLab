@@ -330,8 +330,8 @@ test('camera info line: names tidied, settings written the usual way, nothing fo
   expect(r[2]).toEqual({ camera: 'NIKON Z 6', settings: 'F/5.6 · 1/125' });
   expect(r[3]).toEqual({ camera: 'SONY ILCE-7M3', settings: 'ISO 100' });
   expect(r[4]).toBeNull();
-  expect(r[5]).toEqual({ camera: 'FUJIFILM X-HF1 · 32MM', settings: 'F/2.8' });
-  expect(r[6]).toEqual({ camera: 'FUJIFILM X-HF1 · 10.8MM', settings: '' });
+  expect(r[5]).toEqual({ camera: 'FUJIFILM X HALF · 32MM', settings: 'F/2.8' });   // v1.24.2: the name on the body
+  expect(r[6]).toEqual({ camera: 'FUJIFILM X HALF · 10.8MM', settings: '' });
 });
 
 test('camera info on with a photo that has no camera data: a plain border, no error', async ({ page }) => {

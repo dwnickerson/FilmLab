@@ -7,7 +7,7 @@ import { geometry, ASPECTS, BORDERS, apply, invert } from './geometry.js';
 import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, loadShot, saveShot, dumpAll, restoreAll, loadCached, saveCached, loadExportDir, saveExportDir } from './store.js';
 import { readLutFile } from './customlut.js';
 import { withShot, focal35Estimate } from './exif.js';
-import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN, IG, upscalePlan, halfOf, DIP, mmText } from './export.js';
+import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN, IG, upscalePlan, halfOf, DIP, mmText, modelName } from './export.js';
 import * as session from './session.js';
 import * as ai from './ai.js';
 import { lensBlurGL, glAvailable, MAX_PX as GL_MAX_PX } from './lensblurgl.js';
@@ -2476,7 +2476,7 @@ function tidyMake(make) {
   return make === make.toUpperCase() && make.length > 3 ? make[0] + make.slice(1).toLowerCase() : make;   // SONY → Sony
 }
 function bodyName(make, model) {
-  make = tidyMake(make); model = String(model || '').trim();
+  make = tidyMake(make); model = modelName(model);
   if (!model) return make;
   if (!make || /^apple$/i.test(make) || model.toLowerCase().startsWith(make.split(/\s/)[0].toLowerCase())) return model;
   return `${make} ${model}`;

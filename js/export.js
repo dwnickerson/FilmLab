@@ -211,9 +211,14 @@ export function frameLayout(pw, ph, { width = IG.width, mode = 'fit', caption = 
 // null when the photo has none (a screenshot, a picture from the web).
 // a focal length as printed: whole mm from 20 mm up, a tenth below (a compact's 4.6 mm, not 5)
 export const mmText = (mm) => `${mm >= 20 ? Math.round(mm) : +mm.toFixed(1)}mm`;
+// Cameras whose files carry a code instead of the name on the body (v1.24.2: the owner's "FUJIFILM X-HF1" is the X half).
+// Only what's shown and printed; the exported file's Model tag stays the camera's own.
+const BODY_NAMES = { 'x-hf1': 'X half' };
+export const modelName = (model) => BODY_NAMES[String(model || '').trim().toLowerCase()] || String(model || '').trim();
+
 export function cameraLine(f = {}) {
   let make = String(f.make || '').replace(/\b(corporation|corp\.?|co\.,? ?ltd\.?|company|imaging|optical|electronics)\b/gi, '').replace(/[\s,]+$/, '').trim();
-  let model = String(f.model || '').trim();
+  let model = modelName(f.model);
   if (make && model.toLowerCase().startsWith(make.split(/\s/)[0].toLowerCase())) make = '';   // "Canon" + "Canon EOS R5"
   const body = [make, model].filter(Boolean).join(' ');
   // the 35 mm equivalent when the file gives it (a Fujifilm X half: 10.8 mm frames like 32 mm), else the lens's own,

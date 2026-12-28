@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.24.1</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.24.1'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.24.2</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.24.2'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -601,6 +601,11 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   equiv."; `#pinfoline` too. Only shown: never written into the export's FocalLengthIn35mmFormat. A typed focal is used as
   typed. Lensfun is only loaded for the line under the photo when there is a focal length (loading it for every photo
   delayed the History save in `v18.spec.js`). Tests: `tests/shot.spec.js` (fixture `compact.jpg`: SD800 tags made with Pillow).
+- v1.24.2: **the X half by its name** (the owner: "can we make the fujifilm x half say FujiFilm X half?"; its files say
+  Model "X-HF1"). `BODY_NAMES` / `modelName` in export.js, used by `cameraLine` (border: `FUJIFILM X HALF · 32MM`, capitals
+  like all edge printing) and `bodyName` in main.js (details and the line under the photo: "FUJIFILM X half"). The exported
+  file's Model tag stays X-HF1. `v18.spec.js`'s History-after-reload test can fail when run beside others (the half-second
+  save); it passes alone and in the full suite.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
