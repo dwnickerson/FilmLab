@@ -2,9 +2,33 @@
 // for RAWs, the file's own EXIF for JPEG/TIFF) and write a small EXIF block.
 // Orientation is always 1: the export is already turned the right way.
 import { inspectTiff } from './tiff.js';
+import { cropFactor } from './lens.js';
 
-// fields: { make, model, lens, focal, focal35, aperture, shutter (s), iso, time ('YYYY:MM:DD HH:MM:SS') }
+// fields: { make, model, lens, focal, focal35, focal35est, aperture, shutter (s), iso, time ('YYYY:MM:DD HH:MM:SS') }
+
+// The 35 mm equivalent when the file doesn't record it (many compacts, e.g. a Canon PowerShot SD800 IS: 4.6 mm, no
+// FocalLengthIn35mmFormat), from the sensor's size as ExifTool works it out (CalcScaleFactor35efl in Exif.pm): the
+// image's pixels over FocalPlaneX/YResolution give the sensor in mm; the scale factor is a full frame's diagonal over
+// its diagonal. Only shown (border, details line), never written into the exported file's FocalLengthIn35mmFormat.
+const PER_UNIT = { 1: 25.4, 2: 25.4, 3: 10, 4: 1, 5: 0.001 };   // FocalPlaneResolutionUnit → mm (1 "none": inches, as ExifTool)
+export function focal35Estimate({ focal, xres, yres, unit, width, height }) {
+  const k = PER_UNIT[+unit || 2];
+  if (!(focal > 0 && xres > 0 && yres > 0 && width > 0 && height > 0 && k)) return 0;
+  const diag = Math.hypot((width / xres) * k, (height / yres) * k);
+  if (!(diag > 1 && diag < 100)) return 0;       // nonsense tags
+  return focal * Math.hypot(36, 24) / diag;
+}
 export async function exifFields(file, img) {
+  const f = await fileFields(file, img);
+  // no 35 mm equivalent recorded (a Fujifilm X100's RAF, many compacts): the camera's crop factor from Lensfun,
+  // else the sensor size worked out from the focal plane tags (focal35est, set above for JPEG/TIFF)
+  if (f && !(f.focal35 > 0) && f.focal > 0) {
+    const crop = await cropFactor(f.make, f.model);
+    if (crop) f.focal35est = f.focal * crop;
+  }
+  return f;
+}
+async function fileFields(file, img) {
   const m = img.meta || {};
   if (img.raw) {
     return {
@@ -29,6 +53,7 @@ export async function exifFields(file, img) {
   if (!t) return { make: m.make, model: m.model };
   return {
     make: t[271], model: t[272], lens: t[42036], focal: t[37386], focal35: t[41989],
+    focal35est: t[41989] ? 0 : focal35Estimate({ focal: +t[37386], xres: +t[41486], yres: +t[41487], unit: t[41488], width: +t[40962], height: +t[40963] }),
     aperture: t[33437], shutter: t[33434], iso: Array.isArray(t[34855]) ? t[34855][0] : t[34855],
     time: t[36867] || t[306],
   };
@@ -71,7 +96,7 @@ export function withShot(f = {}, s = null) {
   const str = (v) => String(v ?? '').trim();
   if (str(s.camera)) { o.make = ''; o.model = str(s.camera); }
   if (str(s.lens)) o.lens = str(s.lens);
-  if (shotNum(s.focal)) { o.focal = shotNum(s.focal); o.focal35 = undefined; }
+  if (shotNum(s.focal)) { o.focal = shotNum(s.focal); o.focal35 = undefined; o.focal35est = undefined; }
   if (shotNum(s.aperture)) o.aperture = shotNum(s.aperture);
   if (shotShutter(s.shutter)) o.shutter = shotShutter(s.shutter);
   if (shotNum(s.iso)) o.iso = Math.round(shotNum(s.iso));

@@ -1,12 +1,12 @@
 import { Renderer, DEFAULTS, BANDS, curveSamples, estimateNegative, GRADE_ZONES, gradeOf, wbGains, negInv } from './renderer.js';
 import { decode, decodeRaw, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
-import { lensProfile, NO_LENS } from './lens.js';
+import { lensProfile, NO_LENS, cropFactor } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
 import { kelvinOf, setKelvin, slidersFor } from './kelvin.js';
 import { geometry, ASPECTS, BORDERS, apply, invert } from './geometry.js';
 import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, loadShot, saveShot, dumpAll, restoreAll, loadCached, saveCached, loadExportDir, saveExportDir } from './store.js';
 import { readLutFile } from './customlut.js';
-import { withShot } from './exif.js';
+import { withShot, focal35Estimate } from './exif.js';
 import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN, IG, upscalePlan, halfOf, DIP, mmText } from './export.js';
 import * as session from './session.js';
 import * as ai from './ai.js';
@@ -2576,7 +2576,11 @@ async function showDetails(item) {
   const t = await readDetails(item);
   if (item !== cur) return;
   const m = item.img?.meta || {};
-  const focal = num(t.FocalLength) || m.focal, f35 = num(t.FocalLengthIn35mmFormat) || m.focal35;
+  const focal = num(t.FocalLength) || m.focal;
+  // no 35 mm equivalent in the file: Lensfun's crop factor for the camera, else the sensor size (v1.24.1); Lensfun only
+  // loaded when there is a focal length to convert
+  const f35 = num(t.FocalLengthIn35mmFormat) || m.focal35 || (focal > 0 && Math.round(focal * await cropFactor(t.Make || m.make, t.Model || m.model)))
+    || Math.round(focal35Estimate({ focal, xres: num(t.FocalPlaneXResolution), yres: num(t.FocalPlaneYResolution), unit: t.FocalPlaneResolutionUnit, width: num(t.ExifImageWidth), height: num(t.ExifImageHeight) }));
   const ap = num(t.FNumber) || m.aperture, sh = num(t.ExposureTime) || m.shutter, iso = num(t.ISO) || m.iso;
   const body = bodyName(t.Make || m.make, t.Model || m.model);
   const shut = (v) => (v ? (v >= 0.3 ? `${+v.toFixed(1)} s` : `1/${Math.round(1 / v)}`) : '');

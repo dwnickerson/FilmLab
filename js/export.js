@@ -218,7 +218,8 @@ export function cameraLine(f = {}) {
   const body = [make, model].filter(Boolean).join(' ');
   // the 35 mm equivalent when the file gives it (a Fujifilm X half: 10.8 mm frames like 32 mm), else the lens's own,
   // to a tenth when it is short (v1.20.4)
-  const mm = f.focal35 > 0 ? f.focal35 : f.focal > 0 ? f.focal : 0;
+  // (v1.24.1: or worked out from the sensor size when the file doesn't say, rounded to whole mm as the tag would be)
+  const mm = f.focal35 > 0 ? f.focal35 : f.focal35est > 0 ? Math.round(f.focal35est) : f.focal > 0 ? f.focal : 0;
   const focal = mm ? mmText(mm).toUpperCase() : '';
   const ap = f.aperture > 0 ? `F/${+f.aperture.toFixed(1)}` : '';
   const sh = f.shutter > 0 ? (f.shutter < 0.3 ? `1/${Math.round(1 / f.shutter)}` : `${+f.shutter.toFixed(1)}S`) : '';

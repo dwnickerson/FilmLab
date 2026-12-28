@@ -153,6 +153,7 @@ Very little here is new; the work is in putting existing open pieces together:
 | AI runtime | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1, from jsDelivr on first use | MIT |
 | Film negative inversion | After darktable's [negadoctor](https://github.com/darktable-org/darktable/blob/master/src/iop/negadoctor.c) (density from the film base, per-layer range) | (method) |
 | Diffusion filters (Filters tab: Black Pro-Mist, Pro-Mist, CineBloom) | After darktable's [bloom](https://github.com/darktable-org/darktable/blob/master/src/iop/bloom.c) (the light over a threshold, blurred and added back), plus a share of all the light scattered widely; strengths set by eye, in Tiffen's grades | (method) |
+| 35 mm equivalent focal length when the file doesn't record it (from the sensor size in the focal plane tags) | [ExifTool](https://exiftool.org)'s `CalcScaleFactor35efl` by Phil Harvey (`lib/Image/ExifTool/Exif.pm`), the method ported in `js/exif.js`; the camera's crop factor from Lensfun first | (method) |
 | Fujifilm film simulation (which maker-note tags hold it, and their values) | [ExifTool](https://exiftool.org)'s FujiFilm tag table by Phil Harvey (`lib/Image/ExifTool/FujiFilm.pm`), read by Filmlab's own small reader in `js/tiff.js` | (facts about the file format) |
 | Dehaze | Dark channel prior, He, Sun and Tang (CVPR 2009) | (method) |
 | Theme fonts (`fonts/`) | IBM Plex Sans and Mono, Archivo, Barlow, Sofia Sans, from [Fontsource](https://fontsource.org) | SIL Open Font License 1.1 |

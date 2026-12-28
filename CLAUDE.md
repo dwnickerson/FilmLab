@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.24.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.24.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.24.1</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.24.1'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 125 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 127 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -591,6 +591,16 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   4 × 2 (the eight tabs didn't fit one row at 340 px). Everything else of the ≤ 820 px touch styling stays (bar buttons,
   sticky tabs, `--tabs-h` measured live). Photo area on the iPad 480 × 987, iPad mini (744) 404 × 940; phones (≤ 440)
   unchanged; landscape iPads (> 820) already had the computer layout. Test: `tests/v124.spec.js`.
+
+- v1.24.1: **the 35 mm equivalent for cameras that don't record it** (the owner: the border printed 4.6MM for their Canon
+  PowerShot SD800 IS and 23MM for the Fujifilm X100, while the X half printed its equivalent; "People always want to know the
+  full frame equivalent"). Those files have no FocalLengthIn35mmFormat. Now `exifFields` (exif.js) sets `focal35est`: the
+  camera's crop factor from Lensfun (`cropFactor` in lens.js; also tries with/without "FinePix", X100 1.523 → 35 mm), else
+  ExifTool's `CalcScaleFactor35efl` from the focal plane tags (`focal35Estimate`: sensor = pixels / FocalPlaneX/YResolution
+  × unit, scale = 43.27 / its diagonal; SD800 4.6 → 28 mm). `cameraLine` prints it rounded; the details read "4.6 mm · 28 mm
+  equiv."; `#pinfoline` too. Only shown: never written into the export's FocalLengthIn35mmFormat. A typed focal is used as
+  typed. Lensfun is only loaded for the line under the photo when there is a focal length (loading it for every photo
+  delayed the History save in `v18.spec.js`). Tests: `tests/shot.spec.js` (fixture `compact.jpg`: SD800 tags made with Pillow).
 
 ## Ideas to work on next (none started; mock up and ask first)
 

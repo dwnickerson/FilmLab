@@ -165,3 +165,36 @@ test('a short focal length keeps its tenth in the line under the photo, as on th
   await expect(page.locator('#pinfoline')).toHaveText('Canon PowerShot SD800 IS · 35 mm · f/2.8 · 1/40 · ISO 100');
   expect(errors).toEqual([]);
 });
+
+// v1.24.1: "I thought we fixed it to where the focal length was printed in the full frame equivalent": the owner's SD800
+// IS files have no FocalLengthIn35mmFormat, so the border printed 4.6MM. Now worked out from the sensor size, as ExifTool
+// does (fixture: the SD800's 1/2.5" sensor, 5.76 × 4.29 mm, in its focal plane tags; 4.6 mm → 27.7 → 28 mm).
+test('a compact that records no 35 mm equivalent gets one from its sensor size', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page, 'compact.jpg');
+  await expect(page.locator('#pinfoline')).toContainText('· 28 mm · f/2.8');
+  const got = await page.evaluate(async () => {
+    const { exifFields } = await import('./js/exif.js'), { cameraLine } = await import('./js/export.js');
+    const file = new File([await (await fetch('tests/fixtures/compact.jpg')).blob()], 'compact.jpg', { type: 'image/jpeg' });
+    const f = await exifFields(file, {});
+    return { est: f.focal35est, tag: f.focal35, line: JSON.stringify(cameraLine(f)) };
+  });
+  expect(got.est).toBeCloseTo(27.7, 1);
+  expect(got.tag).toBeFalsy();                 // not written into the export's EXIF as if the camera had said it
+  expect(got.line).toContain('28MM');
+  expect(errors).toEqual([]);
+});
+
+// v1.24.1: "It does it for the Fuji x half but not the Fuji x100": the X100 records no 35 mm equivalent, so 23MM was
+// printed. Lensfun's crop factor for the camera (1.523) gives 35 mm.
+test('a camera Lensfun knows gets its 35 mm equivalent from the crop factor', async ({ page }) => {
+  await page.goto('index.html');
+  const got = await page.evaluate(async () => {
+    const { cropFactor } = await import('./js/lens.js'), { cameraLine } = await import('./js/export.js');
+    const crop = await cropFactor('FUJIFILM', 'X100');
+    return { crop, line: JSON.stringify(cameraLine({ make: 'FUJIFILM', model: 'X100', focal: 23, focal35est: 23 * crop, aperture: 8, shutter: 1 / 60, iso: 200 })), none: await cropFactor('Nobody', 'Camera 9') };
+  });
+  expect(got.crop).toBeCloseTo(1.523, 3);
+  expect(got.line).toContain('35MM');
+  expect(got.none).toBe(0);
+});

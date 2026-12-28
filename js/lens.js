@@ -108,6 +108,18 @@ function vignetting(list, focal, aperture) {
   return null;
 }
 
+// The camera's crop factor from Lensfun (a Fujifilm X100: 1.523), for the 35 mm equivalent when a file doesn't record
+// it (v1.24.1); 0 when Lensfun doesn't list the camera.
+export async function cropFactor(make, model) {
+  if (!model) return 0;
+  try {
+    const db = await loadDb();
+    // Fujifilm's older bodies are "FinePix X100" in Lensfun but "X100" in some files (LibRaw's name), and the other way
+    const alt = /^finepix\s+/i.test(model) ? model.replace(/^finepix\s+/i, '') : `FinePix ${model}`;
+    return (findCamera(db, make || '', model) || findCamera(db, make || '', alt))?.crop || 0;
+  } catch { return 0; }
+}
+
 export const NO_LENS = { name: null, distModel: 0, distK: [0, 0, 0], tcaModel: 0, tcaR: [1, 0, 0], tcaB: [1, 0, 0], vigK: [0, 0, 0], Kd: 1, Kv: 1 };
 
 // meta: { make, model, lens, lensMake, focal, aperture, focal35 }
