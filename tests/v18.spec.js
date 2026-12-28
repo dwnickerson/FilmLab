@@ -323,15 +323,19 @@ test('camera info line: names tidied, settings written the usual way, nothing fo
       cameraLine({}),
       cameraLine({ make: 'FUJIFILM', model: 'X-HF1', focal: 10.8, focal35: 32, aperture: 2.8 }),   // the X half: 32 mm equivalent
       cameraLine({ make: 'FUJIFILM', model: 'X-HF1', focal: 10.8 }),
+      cameraLine({ make: 'SONY', model: 'ILCE-7M2', focal: 70, aperture: 8 }),   // v1.24.3: the name on the body
+      cameraLine({ make: 'Canon', model: 'Canon PowerShot SD800 IS', focal: 4.6 }),
     ];
   });
   expect(r[0]).toEqual({ camera: 'FUJIFILM X100 · 23MM', settings: 'F/9 · 1/750 · ISO 200' });
   expect(r[1]).toEqual({ camera: 'CANON EOS R5 · 35MM', settings: 'F/2.8 · 2S · ISO 6400' });
   expect(r[2]).toEqual({ camera: 'NIKON Z 6', settings: 'F/5.6 · 1/125' });
-  expect(r[3]).toEqual({ camera: 'SONY ILCE-7M3', settings: 'ISO 100' });
+  expect(r[3]).toEqual({ camera: 'SONY A7 III', settings: 'ISO 100' });   // ILCE-7M3, by its name since v1.24.3
   expect(r[4]).toBeNull();
   expect(r[5]).toEqual({ camera: 'FUJIFILM X HALF · 32MM', settings: 'F/2.8' });   // v1.24.2: the name on the body
   expect(r[6]).toEqual({ camera: 'FUJIFILM X HALF · 10.8MM', settings: '' });
+  expect(r[7]).toEqual({ camera: 'SONY A7 II · 70MM', settings: 'F/8' });
+  expect(r[8].camera).toBe('CANON POWERSHOT SD800 IS · 4.6MM');   // a name already: unchanged
 });
 
 test('camera info on with a photo that has no camera data: a plain border, no error', async ({ page }) => {

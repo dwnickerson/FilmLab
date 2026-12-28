@@ -3,6 +3,7 @@
 // One photo downloads as a .jpg, several as one .zip. Originals are only ever read.
 import { decodeRaw, decode, isRaw } from './decode.js';
 import { upscale as aiUpscale, upscaleTiles } from './ai.js';
+import { CAMERA_NAMES } from './cameranames.js';
 const UP_MAX = 36e6;          // AI upscale: at most this many pixels out
 // AI upscale of a sw × sh picture to `up`×: the factor it runs at (f, 1 when it doesn't) and why not:
 // 'size' (the export isn't bigger than the picture) or 'mp' (even 2× would be past UP_MAX or the GPU's limit);
@@ -211,14 +212,19 @@ export function frameLayout(pw, ph, { width = IG.width, mode = 'fit', caption = 
 // null when the photo has none (a screenshot, a picture from the web).
 // a focal length as printed: whole mm from 20 mm up, a tenth below (a compact's 4.6 mm, not 5)
 export const mmText = (mm) => `${mm >= 20 ? Math.round(mm) : +mm.toFixed(1)}mm`;
-// Cameras whose files carry a code instead of the name on the body (v1.24.2: the owner's "FUJIFILM X-HF1" is the X half).
-// Only what's shown and printed; the exported file's Model tag stays the camera's own.
-const BODY_NAMES = { 'x-hf1': 'X half' };
-export const modelName = (model) => BODY_NAMES[String(model || '').trim().toLowerCase()] || String(model || '').trim();
+// Cameras whose files carry a code instead of the name on the body: "FUJIFILM X-HF1" is the X half (v1.24.2), "SONY
+// ILCE-7M2" the A7 II (v1.24.3; the names from Lensfun, js/cameranames.js). Only what's shown and printed; the exported
+// file's Model tag stays the camera's own, which other apps look cameras up by.
+export function modelName(model, make = '') {
+  const m = String(model || '').trim(), mk = String(make || '').trim().toLowerCase().split(/[\s,]+/)[0];
+  if (!mk) return m;
+  const code = m.toLowerCase().startsWith(mk + ' ') ? m.slice(mk.length + 1) : m;
+  return CAMERA_NAMES[`${mk}|${code.toLowerCase()}`] || m;
+}
 
 export function cameraLine(f = {}) {
   let make = String(f.make || '').replace(/\b(corporation|corp\.?|co\.,? ?ltd\.?|company|imaging|optical|electronics)\b/gi, '').replace(/[\s,]+$/, '').trim();
-  let model = modelName(f.model);
+  let model = modelName(f.model, f.make);
   if (make && model.toLowerCase().startsWith(make.split(/\s/)[0].toLowerCase())) make = '';   // "Canon" + "Canon EOS R5"
   const body = [make, model].filter(Boolean).join(' ');
   // the 35 mm equivalent when the file gives it (a Fujifilm X half: 10.8 mm frames like 32 mm), else the lens's own,

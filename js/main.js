@@ -2476,7 +2476,7 @@ function tidyMake(make) {
   return make === make.toUpperCase() && make.length > 3 ? make[0] + make.slice(1).toLowerCase() : make;   // SONY → Sony
 }
 function bodyName(make, model) {
-  make = tidyMake(make); model = modelName(model);
+  model = modelName(model, make); make = tidyMake(make);
   if (!model) return make;
   if (!make || /^apple$/i.test(make) || model.toLowerCase().startsWith(make.split(/\s/)[0].toLowerCase())) return model;
   return `${make} ${model}`;

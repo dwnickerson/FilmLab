@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.24.2</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.24.2'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.24.3</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.24.3'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -606,6 +606,14 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   like all edge printing) and `bodyName` in main.js (details and the line under the photo: "FUJIFILM X half"). The exported
   file's Model tag stays X-HF1. `v18.spec.js`'s History-after-reload test can fail when run beside others (the half-second
   save); it passes alone and in the full suite.
+- v1.24.3: **cameras by the name on the body** (the owner: "Be awesome if the said SONY A7 II", "It's annoying that the exif
+  data doesn't call it the same name as what on camera"). Lensfun's `<model lang="en">` gives the marketed name for 186 codes
+  (ExifTool's Sony table has only codes): `tools/build_cameranames.py LENSFUN_REPO` → `js/cameranames.js` (`"maker|code"`,
+  maker's first word, lower case; Sony "Alpha 7 II" written "A7 II"; names that only drop a word of the code, two-name codes,
+  Hasselblad's drone bodies left out; `EXTRA` adds the X half). `modelName(model, make)` in export.js, used by `cameraLine`
+  and `bodyName`: border `SONY A7 II · 70MM`, details "SONY A7 II". Still only shown and printed: the exported file's Model
+  stays ILCE-7M2 (Lightroom and other apps find the camera's profiles by it). Built from Lensfun 87f8212 (27 Dec 2026).
+  Test: `tests/v18.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
