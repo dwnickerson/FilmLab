@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.25.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.25.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.25.1</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.25.1'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -636,6 +636,11 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   (`SHOT_ROWS`, stored with the other typed details, no suggestions list, placeholder "Untitled").
 - In the file: XMP `dc:title` (any export with a title) and `dc:creator`, EXIF Artist (315) on a fine-art print. Fonts:
   `fonts/cormorant-garamond-500(-italic).woff2` (Google Fonts latin subset, OFL, in sw.js FILES). Test: `tests/v125.spec.js`.
+- v1.25.1: **no Film tab border on a fine-art print** (the owner's Otis print had Wide white on: two white borders, the
+  margin doubled; asked "Yes, skip the film border on fine art prints"). `artItem` in export.js: the photo with `noBorder`
+  (as the crop view) in `developOne` and `exportSize` when `frame.mode === 'art'`. Test: `tests/v125.spec.js` (Wide white on;
+  fails on the old code). Also asked: Lightroom's Color noise reduction: Filmlab's is the Detail tab's, 0 by default, Auto
+  sets 20–50 for RAWs by ISO; Lightroom starts RAWs at 25. Offered the same; the owner: "We are good I was just checking".
 
 ## Ideas to work on next (none started; mock up and ask first)
 

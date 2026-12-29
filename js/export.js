@@ -453,7 +453,12 @@ function dipSize(R, halves, maxLong) {
 
 // preview: the same layout from the picture already open (item.img, with its AI fixes), at the
 // size asked, and the pixels back instead of a file: for the preview in the Export dialog
+// A fine-art print is its own white paper: the Film tab's border is left out (v1.25.1, the owner: a Wide white border
+// doubled the margin). The same photo with noBorder, as the crop view draws it.
+const artItem = (item, frame) => frame?.mode === 'art' && item.settings?.border
+  ? Object.assign(Object.create(item), { settings: { ...item.settings, noBorder: true } }) : item;
 async function developOne(R, item, opts) {
+  if (!opts.halfFrame && !opts.pixels) item = artItem(item, opts.frame);
   let { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, blur = null, up = 1, say = null, tags = null, frame = null, film = '', halfFrame = null, pixels = false, preview = false } = opts;   // (frame is filled in below)
   if (halfFrame && format !== 'tiff16' && format !== 'hdr') {
     // halfFrame: { pair: the second photo or null (the last of an odd number), bg, n, films, camera }
@@ -621,6 +626,7 @@ export async function previewExport(R, jobs, k, opts, long = 1000) {
 }
 // the width and height the exported file will have
 function exportSize(R, [item, pair], { maxLong, frame = null, format = 'jpeg', up = 1 }, dip) {
+  if (!dip) item = artItem(item, frame);
   const flat = format === 'tiff16' || format === 'hdr';
   if (dip && !flat) { const { W, H } = dipSize(R, [item, pair].filter(Boolean).map(halfOf), maxLong); return [W, H]; }
   const limit = R.maxTex;
