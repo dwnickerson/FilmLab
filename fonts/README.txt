@@ -5,3 +5,4 @@ IBM Plex Sans, IBM Plex Mono  - Contact sheet
 Archivo                       - Viewing booth
 Barlow, Barlow Condensed      - Safelight
 Sofia Sans, Sofia Sans Condensed - Orange mask
+Cormorant Garamond (500, 500 italic) - fine-art print captions in exports (from Google Fonts, latin subset)

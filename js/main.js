@@ -2508,7 +2508,7 @@ $('#pinfohead').onclick = () => { store('pinfo', !keep('pinfo', false)); setPinf
 // exported file, this line). Kept per file (a virtual copy shares its original's), not in History.
 const shotKey = (i) => i.baseKey || i.key;
 const SHOT_ROWS = [
-  ['camera', 'Camera'], ['lens', 'Lens'], ['focal', 'Focal length', 'decimal'], ['aperture', 'Aperture', 'decimal'],
+  ['title', 'Title'], ['camera', 'Camera'], ['lens', 'Lens'], ['focal', 'Focal length', 'decimal'], ['aperture', 'Aperture', 'decimal'],
   ['shutter', 'Shutter'], ['iso', 'ISO / film speed', 'numeric'], ['film', 'Film'], ['time', 'Taken'],
 ];
 const SUGGEST = { camera: 'Your cameras', lens: 'Your lenses', film: 'Your films' };
@@ -2592,7 +2592,7 @@ async function showDetails(item) {
   const whenText = when instanceof Date && !isNaN(when) ? when.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   // what the file says, shown in grey in each box
   const file = {
-    camera: body || 'not in the file', lens: lens || 'not in the file', focal: focal ? `${+focal.toFixed(1)} mm${f35 && Math.abs(f35 - focal) > 0.5 ? ` · ${Math.round(f35)} mm equiv.` : ''}` : '—',
+    title: 'Untitled', camera: body || 'not in the file', lens: lens || 'not in the file', focal: focal ? `${+focal.toFixed(1)} mm${f35 && Math.abs(f35 - focal) > 0.5 ? ` · ${Math.round(f35)} mm equiv.` : ''}` : '—',
     aperture: ap ? `f/${+ap.toFixed(1)}` : '—', shutter: shut(sh) || '—', iso: iso ? String(Math.round(iso)) : '—', film: '—', time: whenText || '—',
   };
   // the line: the typed details over the file's
@@ -2609,11 +2609,11 @@ async function showDetails(item) {
     const d = document.createElement('div'), dd = document.createElement('dd'), id = 'shot-' + k;
     const input = Object.assign(document.createElement('input'), { id, value: s[k] || '', placeholder: file[k], autocomplete: 'off', spellcheck: false });
     if (mode) input.inputMode = mode;
-    input.setAttribute('autocapitalize', k === 'camera' || k === 'lens' || k === 'film' ? 'words' : 'off');
+    input.setAttribute('autocapitalize', k === 'camera' || k === 'lens' || k === 'film' || k === 'title' ? 'words' : 'off');
     input.classList.toggle('typed', !!s[k]);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
     input.addEventListener('change', () => setShot([item], { [k]: input.value }));
-    suggestFor(input, k, (v) => setShot([item], { [k]: v }));
+    if (k !== 'title') suggestFor(input, k, (v) => setShot([item], { [k]: v }));   // each photo's own title
     dd.append(input);
     const dt = document.createElement('dt');
     dt.append(Object.assign(document.createElement('label'), { htmlFor: id, textContent: label }));
@@ -3421,7 +3421,7 @@ const EXFMT_NOTE = {
   avif: 'About half the size of a JPEG of the same quality. Opens in current browsers, Windows 11, macOS, iOS and Android; not in some older programs. Slower to save: about a second per megapixel.',
   webp: 'About a third smaller than a JPEG of the same quality. Opens in browsers and most current programs.',
 };
-for (const [id, k] of [['#exup', 'exup'], ['#exsize', 'exsize'], ['#exig', 'exig'], ['#exigbg', 'exigbg'], ['#excap', 'excap'], ['#excam', 'excam'], ['#excustom', 'excustom'], ['#exformat', 'exformat'], ['#exsharp', 'exsharp'], ['#exname', 'exname'], ['#exq', 'exq'], ['#exwm', 'exwm'], ['#exwmpos', 'exwmpos'], ['#exwmsize', 'exwmsize'], ['#exwmop', 'exwmop'], ['#exlayout', 'exlayout']]) {
+for (const [id, k] of [['#exup', 'exup'], ['#exsize', 'exsize'], ['#exig', 'exig'], ['#exigbg', 'exigbg'], ['#excap', 'excap'], ['#excam', 'excam'], ['#excustom', 'excustom'], ['#exformat', 'exformat'], ['#exsharp', 'exsharp'], ['#exname', 'exname'], ['#exq', 'exq'], ['#exwm', 'exwm'], ['#exwmpos', 'exwmpos'], ['#exwmsize', 'exwmsize'], ['#exwmop', 'exwmop'], ['#exlayout', 'exlayout'], ['#exartist', 'exartist']]) {
   const v = keep(k, null);
   if (v != null) $(id).value = v;
   $(id).addEventListener('change', () => { store(k, $(id).value); exportUi(); });
@@ -3483,7 +3483,11 @@ function exportUi() {
   $('#excaprow').hidden = flat || dip;
   $('#excamrow').hidden = flat;          // on a diptych: each photo's along the top edge
   $('#excamlabel').textContent = dip ? 'Camera info above each photo' : 'Camera info under the photo';
-  $('#exigbgrow').hidden = flat || !(dip || ig || $('#excap').value === 'on' || $('#excam').value === 'on');
+  // a fine-art print (v1.25.0): white paper, title and name under the photo; not on an Instagram frame
+  const art = !flat && !dip && !ig && $('#excap').value === 'art';
+  $('#exartistrow').hidden = $('#exartnote').hidden = !art;
+  $('#excamrow').hidden = flat || art;
+  $('#exigbgrow').hidden = flat || art || !(dip || ig || $('#excap').value === 'on' || $('#excam').value === 'on');
   $('#exqrow').hidden = fmt === 'tiff16';
   if ($('#exprog').hidden) previewSoon();
   $('#exfmtnote').hidden = !EXFMT_NOTE[fmt];
@@ -3627,17 +3631,18 @@ $('#exportsel').onclick = () => openExport(ticked());
 // the options that change what the pictures look like (shared by the export and its preview)
 function exOpts() {
   const ig = $('#exsize').value === 'ig', dip = exportList.length > 1 && $('#exlayout').value === 'halfframe';
-  const cap = $('#excap').value === 'on', cam = $('#excam').value === 'on';
+  const cap = $('#excap').value === 'on', cam = $('#excam').value === 'on', art = !ig && $('#excap').value === 'art';
   return {
     maxLong: ig ? (dip ? IG.max : Infinity) : ($('#exsize').value === 'custom' ? parseInt($('#excustom').value, 10) : parseInt($('#exsize').value, 10)) || Infinity,
     layout: exportList.length > 1 ? $('#exlayout').value : 'single',
     bg: $('#exigbg').value,
     frame: ig ? { width: 'own', mode: $('#exig').value, bg: $('#exigbg').value, caption: cap, camera: cam }
+      : art ? { mode: 'art', bg: 'white', name: $('#exartist').value.trim() }
       : cap || cam ? { mode: 'caption', bg: $('#exigbg').value, caption: cap, camera: cam } : null,
     format: $('#exformat').value,
     sharpen: parseInt($('#exsharp').value, 10) || 0,
     up: parseInt($('#exup').value, 10) || 1,
-    watermark: $('#exwm').value.trim() ? { text: $('#exwm').value.trim(), pos: $('#exwmpos').value, size: parseFloat($('#exwmsize').value), opacity: parseFloat($('#exwmop').value) } : null,
+    watermark: !art && $('#exwm').value.trim() ? { text: $('#exwm').value.trim(), pos: $('#exwmpos').value, size: parseFloat($('#exwmsize').value), opacity: parseFloat($('#exwmop').value) } : null,
   };
 }
 

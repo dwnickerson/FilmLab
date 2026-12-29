@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.24.4</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.24.4'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.25.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.25.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 128 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 129 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -620,6 +620,22 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   dark → amber), for plain JPEG/AVIF/WebP and TIFF exports. The thin Black border leaves bottom-placed text on the photo, so
   it stays white there. Test: `tests/v110.spec.js` (Wide white and Instant; fails on the old code). Also asked: a nicer font,
   and a fine-art caption (title + name): mockups A–D sent (Cormorant Garamond, EB Garamond + Allura signature, Jost).
+
+## v1.25.0: fine-art prints
+
+- The owner: "Find a nice font for the watermark too. Or add us a section so we can name the photo and then add our name like
+  a fine art print"; mockups A–D (gallery label, centred, signed, modern), picked **B**: white paper, even margin, the title
+  centred in Cormorant Garamond italic, under it the name and the year in spaced capitals, `#333`. The watermark font question
+  was left open (not changed).
+- Export Caption menu `#excap` value `art` ("Fine art print: title, your name · year"), `#exartist` (kept in localStorage
+  `exartist`), `#exartnote`. Not on Instagram frames, diptychs, TIFF or HDR; Camera info and Frame color rows hidden; no
+  watermark on it (`exOpts`). `frameLayout` mode `art`: margin 0.0632 and band 0.117 of the photo's long side (the mockup's
+  52 / 96 px for 822), size = the export's long side. `drawArt` in export.js: title 0.0316, name 0.0146 of the long side,
+  spaced by hand (0.28 em; canvas `letterSpacing` isn't in every Safari), shrunk to fit; title at 42% of the band, name at
+  69%. Year from the photo's date (typed Taken wins); none without one. Title: a new **Title** box first in the photo details
+  (`SHOT_ROWS`, stored with the other typed details, no suggestions list, placeholder "Untitled").
+- In the file: XMP `dc:title` (any export with a title) and `dc:creator`, EXIF Artist (315) on a fine-art print. Fonts:
+  `fonts/cormorant-garamond-500(-italic).woff2` (Google Fonts latin subset, OFL, in sw.js FILES). Test: `tests/v125.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

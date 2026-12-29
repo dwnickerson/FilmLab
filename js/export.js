@@ -193,6 +193,14 @@ const sized = (pw, ph, frame) => (frame?.width === 'own' ? { ...frame, width: ow
 export function frameLayout(pw, ph, { width = IG.width, mode = 'fit', caption = false, camera = false, long = 0 } = {}) {
   const a = pw / ph;
   // a caption: a band under the photo, with a margin round it, for any export size
+  // a fine-art print (v1.25.0, the owner picked mockup B): white paper with an even margin round the photo and room
+  // under it for the title and the name; shares of the photo's long side, from the mockup (52 and 96 px for 822)
+  if (mode === 'art') {
+    const M = 0.0632, B = 0.117, P = Math.max(pw, ph);
+    const s = long / Math.max(pw + 2 * M * P, ph + (M + B) * P);
+    const w = Math.round(pw * s), h = Math.round(ph * s), m = Math.round(M * P * s), band = Math.round(B * P * s);
+    return { FW: w + 2 * m, FH: h + m + band, w, h, x: m, y: m, u: Math.max(w, h), band };
+  }
   if (mode === 'caption') {
     const m = Math.round(long * 0.03), band = Math.round(long * 0.075);
     const s = Math.min((long - 2 * m) / pw, (long - m - band) / ph);
@@ -255,6 +263,48 @@ export function cameraLine(f = {}) {
 //   camera only:           FUJIFILM X100 · 35MM ........................ F/9 · 1/750 · ISO 200
 //   half-frame diptych:    FILMLAB .......... HALF FRAME · 3 / 3A .......... FILM (one film, or none)
 //   on two films:          FILMLAB .... FILM 1 .... HALF FRAME · 3 / 3A .... FILM 2 (each under its photo)
+// The fine-art caption under the photo (v1.25.0, mockup B): the title centred in Cormorant Garamond italic, and under it
+// the name and the year in spaced capitals, dark grey on white. Sizes are shares of the photo's long side (26 and 12 px
+// for 822 in the mockup); a line too long for the paper is made smaller.
+async function drawArt(px, L, { title = '', name = '', year = '' }) {
+  const by = [name.toUpperCase(), year].filter(Boolean).join(' · ');
+  if (!title && !by) return;
+  const tf = (n) => `italic 500 ${n}px "Cormorant Garamond", Georgia, serif`, nf = (n) => `500 ${n}px "Cormorant Garamond", Georgia, serif`;
+  let ts = Math.max(10, Math.round(L.u * 0.0316)), ns = Math.max(8, Math.round(L.u * 0.0146));
+  try { await Promise.all([document.fonts?.load(tf(ts), title || 'A'), document.fonts?.load(nf(ns), by || 'A')]); } catch { /* the fallback font will do */ }
+  const c = new OffscreenCanvas(L.FW, L.band), g = c.getContext('2d');
+  g.fillStyle = '#333333'; g.textBaseline = 'middle';
+  const room = L.FW - 2 * L.x;
+  // spaced capitals drawn a letter at a time (canvas letterSpacing isn't in every Safari)
+  const spaced = (text, size, y) => {
+    g.font = nf(size);
+    const sp = size * 0.28, ws = [...text].map((ch) => g.measureText(ch).width);
+    const width = ws.reduce((a, b) => a + b, 0) + sp * (ws.length - 1);
+    let x = (L.FW - width) / 2;
+    [...text].forEach((ch, i) => { g.fillText(ch, x, y); x += ws[i] + sp; });
+    return width;
+  };
+  if (title) {
+    g.font = tf(ts);
+    const tw = g.measureText(title).width;
+    if (tw > room) { ts = Math.floor(ts * room / tw); g.font = tf(ts); }
+    g.textAlign = 'center'; g.fillText(title, L.FW / 2, L.band * (by ? 0.42 : 0.5)); g.textAlign = 'left';
+  }
+  if (by) {
+    g.font = nf(ns);
+    const w0 = [...by].reduce((a, ch) => a + g.measureText(ch).width, 0) + ns * 0.28 * (by.length - 1);
+    if (w0 > room) ns = Math.floor(ns * room / w0);
+    spaced(by, ns, L.band * (title ? 0.69 : 0.5));
+  }
+  const d = g.getImageData(0, 0, L.FW, L.band).data, y0 = L.FH - L.band;
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3] / 255;
+    if (!a) continue;
+    const k = (y0 * L.FW) * 4 + i;
+    for (let ch = 0; ch < 3; ch++) px[k + ch] = Math.round(px[k + ch] * (1 - a) + d[i + ch] * a);
+  }
+}
+
 async function drawCaption(px, L, film, black, { caption = true, cam = null, mid = null, films = null, halves = null } = {}) {
   const both = caption && cam;
   const size = (k) => Math.max(9, Math.round(L.u * k)), font = (n) => `500 ${n}px "IBM Plex Mono", ui-monospace, monospace`;
@@ -471,7 +521,7 @@ async function developOne(R, item, opts) {
   {
     // how many source pixels go into one output pixel (across the picture as cropped)
     const [pw, ph] = outputSize(item.settings, img.width, img.height);
-    if (frame?.mode === 'caption') frame = { ...frame, long: Number.isFinite(maxLong) && maxLong > 0 ? maxLong : Math.max(pw, ph) };
+    if (frame?.mode === 'caption' || frame?.mode === 'art') frame = { ...frame, long: Number.isFinite(maxLong) && maxLong > 0 ? maxLong : Math.max(pw, ph) };
     frame = sized(pw, ph, frame);
     const want = frame && format !== 'tiff16' && format !== 'hdr' ? frameLayout(pw, ph, frame).w : outputSize(item.settings, img.width, img.height, maxLong)[0];
     const k = pw / want;
@@ -493,6 +543,12 @@ async function developOne(R, item, opts) {
     for (let i = 0; i < px.length; i += 4) { px[i] = px[i + 1] = px[i + 2] = bg; px[i + 3] = 255; }
     for (let y = 0; y < L.h; y++) px.set(pic.subarray(y * L.w * 4, (y + 1) * L.w * 4), ((L.y + y) * L.FW + L.x) * 4);
     [w, h] = [L.FW, L.FH];
+    if (frame.mode === 'art') {
+      const year = String((await meta()).time || '').slice(0, 4);
+      await drawArt(px, L, { title: String(item.shot?.title || '').trim(), name: String(frame.name || '').trim(), year: /^\d{4}$/.test(year) ? year : '' });
+      if (wm) watermark(px, w, h, 4, 255, wm, { bg: 'white', x: L.x, y: L.y, w: L.w, h: L.h });
+      return preview ? { px, w, h } : encode8(px, w, h);
+    }
     let cam = frame.camera ? cameraLine(await meta()) : null;
     const caption = frame.caption !== false && (frame.caption || frame.mode === 'caption');
     // a film typed in (a film camera): in the film's place with the caption on, else after the ISO
@@ -506,7 +562,7 @@ async function developOne(R, item, opts) {
     const px = R.render(item.settings, item.lens, { w, h, read: true, float: true });
     sharpenOut(px, w, h, 3, amount, 65535);
     if (wm) watermark(px, w, h, 3, 65535, wm, filmBorderOn(item.settings, img.width, img.height, w, h));
-    return tiffFile(px, w, h, await meta(), xmpPacket(tags || {}));
+    return tiffFile(px, w, h, await meta(), xmpPacket(xmpTags()));
   }
   const px = R.render(item.settings, item.lens, { w, h, read: true });
   sharpenOut(px, w, h, 4, amount, 255);
@@ -514,10 +570,12 @@ async function developOne(R, item, opts) {
   if (wm) watermark(px, w, h, 4, 255, wm, filmBorderOn(item.settings, img.width, img.height, w, h));
   if (preview) return { px, w, h };
   return encode8(px, w, h);
+  // the title typed for the photo and, on a fine-art print, the name: in the file's XMP too (dc:title, dc:creator)
+  function xmpTags() { return { ...(tags || {}), title: String(item.shot?.title || '').trim(), creator: frame?.mode === 'art' ? String(frame.name || '').trim() : '' }; }
   async function meta() {
     let f = {};
     try { f = await exifFields(item.file, item.img); } catch { /* none */ }
-    return { ...withShot(f, item.shot), caption: tags?.caption, comment: tags?.comment };
+    return { ...withShot(f, item.shot), caption: tags?.caption, comment: tags?.comment, artist: frame?.mode === 'art' ? String(frame.name || '').trim() : '' };
   }
   async function encode8(px, w, h) {
   // the camera details, the film and the edits go into every format: EXIF and XMP
@@ -525,13 +583,13 @@ async function developOne(R, item, opts) {
     const pic = format === 'avif' ? await encodeWasm(px, w, h, quality, 'avif')
       : (await encodeJpeg(px, w, h, quality, 'image/webp')) || await encodeWasm(px, w, h, quality, 'webp');
     try {
-      const ex = exifTiff(await meta(), w, h), x = xmpPacket(tags || {});
+      const ex = exifTiff(await meta(), w, h), x = xmpPacket(xmpTags());
       return format === 'avif' ? await avifWithMeta(pic, ex, x) : await webpWithMeta(pic, ex, x, w, h);
     } catch { return pic; }      /* camera details are nice to have, not worth failing for */
   }
   let jpeg = await encodeJpeg(px, w, h, quality, 'image/jpeg', true);
   // (the HDR JPEG's XMP is the gain map's: a JPEG holds one XMP packet, so keywords stay out of it)
-  try { jpeg = await withExif(jpeg, exifSegment(await meta(), w, h), format === 'hdr' ? null : xmpSegment(tags)); }
+  try { jpeg = await withExif(jpeg, exifSegment(await meta(), w, h), format === 'hdr' ? null : xmpSegment(xmpTags())); }
   catch { /* camera details are nice to have, not worth failing for */ }
   if (format === 'hdr') return (await hdrJpeg(R, item, jpeg, w, h, quality)) || jpeg;
   return jpeg;
@@ -574,7 +632,7 @@ function exportSize(R, [item, pair], { maxLong, frame = null, format = 'jpeg', u
   }
   if (frame && !flat) {
     const [pw, ph] = outputSize(item.settings, sw, sh);
-    const fr = frame.mode === 'caption' ? { ...frame, long: Number.isFinite(maxLong) && maxLong > 0 ? maxLong : Math.max(pw, ph) } : sized(pw, ph, frame);
+    const fr = frame.mode === 'caption' || frame.mode === 'art' ? { ...frame, long: Number.isFinite(maxLong) && maxLong > 0 ? maxLong : Math.max(pw, ph) } : sized(pw, ph, frame);
     const L = frameLayout(pw, ph, fr);
     return [L.FW, L.FH];
   }

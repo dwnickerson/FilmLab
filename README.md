@@ -158,6 +158,7 @@ Very little here is new; the work is in putting existing open pieces together:
 | Fujifilm film simulation (which maker-note tags hold it, and their values) | [ExifTool](https://exiftool.org)'s FujiFilm tag table by Phil Harvey (`lib/Image/ExifTool/FujiFilm.pm`), read by Filmlab's own small reader in `js/tiff.js` | (facts about the file format) |
 | Dehaze | Dark channel prior, He, Sun and Tang (CVPR 2009) | (method) |
 | Theme fonts (`fonts/`) | IBM Plex Sans and Mono, Archivo, Barlow, Sofia Sans, from [Fontsource](https://fontsource.org) | SIL Open Font License 1.1 |
+| Fine-art print caption font | [Cormorant Garamond](https://github.com/CatharsisFonts/Cormorant) by Christian Thalmann, from Google Fonts (`fonts/cormorant-garamond-*`) | SIL Open Font License 1.1 |
 | Library and photo details, keywords in files | [exifr](https://github.com/MikeKovarik/exifr) 7.1.3 (`vendor/exifr`; one fix for HEIC, see its README) | MIT |
 | AVIF and WebP export | [jSquash](https://github.com/jamsinclair/jSquash) `@jsquash/avif` 2.1.1 (libavif) and `@jsquash/webp` 1.5.0 (libwebp), the single-threaded encoders (`vendor/jsquash`, see its README). WebP uses the browser's own encoder where it has one | Apache-2.0 |
 | HDR JPEG (gain map container) | [gainmap-js](https://github.com/MONOGRID/gainmap-js) 3.7.5 by MONOGRID, its JPEG/MPF/XMP assembler (`vendor/gainmap-js`); the gain map itself is rendered by Filmlab's shader | MIT |

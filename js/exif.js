@@ -117,6 +117,7 @@ function exifEntries(f, w, h) {
   add(ifd0, 283, 5, 72);                      // resolution 72 dpi, in inches,
   add(ifd0, 296, 3, 2);
   add(ifd0, 305, 2, 'Filmlab');
+  add(ifd0, 315, 2, str(f.artist));          // Artist: the name on a fine-art print (v1.25.0)
   add(ifd0, 306, 2, f.time);
   add(ifd0, 531, 3, 1);                       // YCbCr centred
   add(exif, 36864, 7, Uint8Array.of(48, 50, 51, 50));   // EXIF version 2.32
@@ -245,8 +246,8 @@ export function tiffFile(px, w, h, f = {}, xmp = null) {
 // Photos and the file managers read. null when there are none.
 const xmlEsc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 // The film look and the edit go in as filmlab:Film and filmlab:Edits, with xmp:CreatorTool.
-export function xmpPacket({ keywords = [], caption = '', film = '', stock = '', edits = [] } = {}) {
-  if (!keywords.length && !caption && !film && !stock && !edits.length) return null;
+export function xmpPacket({ keywords = [], caption = '', film = '', stock = '', edits = [], title = '', creator = '' } = {}) {
+  if (!keywords.length && !caption && !film && !stock && !edits.length && !title && !creator) return null;
   return `<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">`
     + `<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:filmlab="https://dwnickerson.github.io/FilmLab/ns/1.0/">`
     + `<xmp:CreatorTool>Filmlab</xmp:CreatorTool>`
@@ -254,6 +255,8 @@ export function xmpPacket({ keywords = [], caption = '', film = '', stock = '', 
     + (stock ? `<filmlab:FilmStock>${xmlEsc(stock)}</filmlab:FilmStock>` : '')
     + (edits.length ? `<filmlab:Edits><rdf:Seq>${edits.map((e) => `<rdf:li>${xmlEsc(e)}</rdf:li>`).join('')}</rdf:Seq></filmlab:Edits>` : '')
     + (keywords.length ? `<dc:subject><rdf:Bag>${keywords.map((k) => `<rdf:li>${xmlEsc(k)}</rdf:li>`).join('')}</rdf:Bag></dc:subject>` : '')
+    + (title ? `<dc:title><rdf:Alt><rdf:li xml:lang="x-default">${xmlEsc(title)}</rdf:li></rdf:Alt></dc:title>` : '')
+    + (creator ? `<dc:creator><rdf:Seq><rdf:li>${xmlEsc(creator)}</rdf:li></rdf:Seq></dc:creator>` : '')
     + (caption ? `<dc:description><rdf:Alt><rdf:li xml:lang="x-default">${xmlEsc(caption)}</rdf:li></rdf:Alt></dc:description>` : '')
     + `</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
 }

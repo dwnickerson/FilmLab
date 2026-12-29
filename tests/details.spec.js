@@ -45,7 +45,7 @@ test('a photo without camera details shows its file name', async ({ page }) => {
   await openPhoto(page);
   await expect(page.locator('#pinfoline')).toHaveText('sample.jpg');
   await page.click('#pinfohead');
-  await expect(page.locator('#pinfo > div:has(dt)')).toHaveCount(10);   // File, Size and the eight boxes to type in
+  await expect(page.locator('#pinfo > div:has(dt)')).toHaveCount(11);   // File, Size and the nine boxes to type in (Title since v1.25.0)
   await expect(page.locator('#shot-camera')).toHaveAttribute('placeholder', 'not in the file');
   await expect(page.locator('#pinfo a')).toHaveCount(0);
   expect(errors).toEqual([]);
