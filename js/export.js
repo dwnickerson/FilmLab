@@ -17,7 +17,7 @@ export function upscalePlan(sw, sh, up, maxLong, limit) {
   if (!(f > 1)) return { f: 1, why: 'mp', mp: sw * sh / 1e6, out: sw * sh * up * up / 1e6, max: UP_MAX / 1e6 };
   return { f, why: f < up ? 'less' : '', max: UP_MAX / 1e6 };
 }
-import { outputSize } from './geometry.js';
+import { outputSize, geometry } from './geometry.js';
 import { edgeName } from './contact.js';
 import { halfToFloat, toHalf } from './half.js';
 import { exifFields, withShot, exifSegment, exifTiff, xmpSegment, xmpPacket, withExif, tiffFile, webpWithMeta, avifWithMeta } from './exif.js';
@@ -137,6 +137,15 @@ function sharpenOut(px, w, h, stride, amount, max) {
 // (stride 4 RGBA8 or 3 RGB16). Size is a fraction of the picture's long side.
 // on: { bg: 'black' | 'white', x, y, w, h } the photo's place when the picture has a border: a watermark that
 // sits wholly on the border is printed in the caption's colours, amber on black, dark grey on white
+// The photo's place inside a border from the Film tab (Thin white, Instant…), drawn as part of the picture, for the
+// watermark (v1.24.4: the owner's name came out white on a Wide white border, hardly seen): null without one.
+function filmBorderOn(st, W, H, w, h) {
+  const g = geometry(st, W, H);
+  if (!g.border) return null;
+  const [x, y, rw, rh] = g.border.rect, [r, gr, b] = g.border.col;
+  return { bg: 0.2126 * r + 0.7152 * gr + 0.0722 * b > 0.5 ? 'white' : 'black', x: x * w, y: y * h, w: rw * w, h: rh * h };
+}
+
 function watermark(px, w, h, stride, max, { text, pos = 'br', size = 0.04, opacity = 0.75 }, on = null) {
   const fs = Math.max(8, Math.round(Math.max(w, h) * size * 0.6));
   const probe = new OffscreenCanvas(1, 1).getContext('2d');
@@ -496,13 +505,13 @@ async function developOne(R, item, opts) {
   if (format === 'tiff16' && !preview) {
     const px = R.render(item.settings, item.lens, { w, h, read: true, float: true });
     sharpenOut(px, w, h, 3, amount, 65535);
-    if (wm) watermark(px, w, h, 3, 65535, wm);
+    if (wm) watermark(px, w, h, 3, 65535, wm, filmBorderOn(item.settings, img.width, img.height, w, h));
     return tiffFile(px, w, h, await meta(), xmpPacket(tags || {}));
   }
   const px = R.render(item.settings, item.lens, { w, h, read: true });
   sharpenOut(px, w, h, 4, amount, 255);
   if (pixels) return { px, w, h };          // one half of a diptych: put together by the caller
-  if (wm) watermark(px, w, h, 4, 255, wm);
+  if (wm) watermark(px, w, h, 4, 255, wm, filmBorderOn(item.settings, img.width, img.height, w, h));
   if (preview) return { px, w, h };
   return encode8(px, w, h);
   async function meta() {

@@ -2,7 +2,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
-const { fresh } = require('./helpers');
+const { fresh, openPhoto } = require('./helpers');
 
 // width, height and a few pixels of a JPEG, decoded by the browser
 const look = (page, buf) => page.evaluate(async (b64) => {
@@ -225,5 +225,39 @@ test('diptych pairs follow the order the photos were ticked', async ({ page }) =
   await thumbs.nth(0).check(); await thumbs.nth(1).check();
   await page.click('#export');
   await expect.poll(async () => { const [l, r] = await ink(); return l > 50 && r === 0; }, { timeout: 30_000 }).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+// v1.24.4: "New issue!": the owner's name as a watermark came out white on a Wide white border from the Film tab (drawn as
+// part of the picture, so the watermark took it for photo). Now dark grey there (the thin Black border leaves it on the photo).
+test('a watermark on a Film tab border is printed in the caption colour too', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page);
+  for (const [border, want] of [['wide', 'dark'], ['instant', 'dark']]) {
+    await page.evaluate((k) => document.querySelector(`#borders button[data-border="${k}"]`).click(), border);
+    await page.click('#export');
+    await page.selectOption('#exformat', 'jpeg');
+    await page.selectOption('#exsize', '2048');
+    await page.selectOption('#excap', 'off');
+    await page.selectOption('#excam', 'off');
+    await page.fill('#exwm', 'WATERMARK TEST NAME');
+    await page.selectOption('#exwmpos', 'bc');
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), page.click('#exgo')]);
+    const c = await page.evaluate(async (b64) => {
+      const b = await createImageBitmap(await (await fetch('data:image/jpeg;base64,' + b64)).blob());
+      const cv = new OffscreenCanvas(b.width, b.height), g = cv.getContext('2d'); g.drawImage(b, 0, 0);
+      // the bottom middle of the border, under the photo
+      const d = g.getImageData(Math.round(b.width * 0.3), Math.round(b.height * 0.955), Math.round(b.width * 0.4), Math.round(b.height * 0.04)).data;
+      let amber = 0, dark = 0, white = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const [r, gg, bl] = [d[i], d[i + 1], d[i + 2]];
+        if (r > 180 && gg > 120 && gg < 190 && bl < 110) amber++;
+        if (r < 90 && Math.abs(r - gg) < 12 && Math.abs(gg - bl) < 12) dark++;
+        if (r > 250 && gg > 250 && bl > 250) white++;
+      }
+      return { amber, dark, white };
+    }, fs.readFileSync(await dl.path()).toString('base64'));
+    expect(c.dark).toBeGreaterThan(80);        // was white text, shadowed, on white: none
+  }
   expect(errors).toEqual([]);
 });
