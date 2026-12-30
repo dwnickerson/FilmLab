@@ -1,6 +1,6 @@
 # Filmlab: notes for Claude
 
-A browser photo editor (RAW, JPEG, TIFF) with 152 film looks, installable as a PWA. Everything runs on the
+A browser photo editor (RAW, JPEG, TIFF) with 153 film looks, installable as a PWA. Everything runs on the
 device; nothing is uploaded. No build step: plain ES modules served as static files.
 
 - Live: https://dwnickerson.github.io/FilmLab/ (GitHub Pages from `main`)

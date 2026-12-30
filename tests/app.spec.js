@@ -219,9 +219,10 @@ test('looks are in A to Z order, numbers as numbers (v1.21.4)', async ({ page })
   await expect(page.locator('#films .film')).toHaveCount(FILMS.length + 1);
   const names = await page.locator('#films .film').evaluateAll((t) => t.slice(1).map((x) => x.title.replace(/ · ISO \d+$/, '')));
   expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })));
-  const k = names.filter((n) => /^Kodak Kodachrome/.test(n));
+  const k = names.filter((n) => /^Kodak Kodachrome \d+$/.test(n));   // the films, not their prints (v1.26.0: dye transfer)
   expect(k).toEqual(['Kodak Kodachrome 25', 'Kodak Kodachrome 64', 'Kodak Kodachrome 200']);
   expect(names.indexOf(k[1])).toBe(names.indexOf(k[0]) + 1);
+  expect(names[names.indexOf(k[1]) + 1]).toBe('Kodak Kodachrome 64 · dye transfer print');   // a print right after its film
   expect(errors).toEqual([]);
 });
 

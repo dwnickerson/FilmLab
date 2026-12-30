@@ -2889,6 +2889,25 @@
     0.06
    ],
    "index": 151
+  },
+  {
+   "key": "sfl-kodachrome-64-dye-transfer",
+   "name": "Kodak Kodachrome 64 \u00b7 dye transfer print",
+   "iso": 64,
+   "kind": "print",
+   "source": "spectral_film_lut",
+   "ev": 0.0,
+   "halation": 0.15,
+   "hal_thr": 0.93,
+   "grain": 0.0083,
+   "grain_size": 0.84,
+   "mono": false,
+   "hal_tint": [
+    1.0,
+    0.28,
+    0.06
+   ],
+   "index": 152
   }
  ],
  "same": {
