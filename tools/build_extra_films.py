@@ -35,6 +35,9 @@ what it added before.
      pip install --no-deps -e spectral_film_lut
    The negative gets 3 stops more exposure and the print light is set so 18% grey prints
    where the other films put it (spectral_film_lut's own default prints it near black).
+   Also a dye transfer print from a Kodachrome 64 slide (v1.26.0, the owner picked mockup B: colour pushed): the
+   process modelled step by step by tools/dye_transfer.py (separations, masking, matrices) with spectral_film_lut's
+   measured Kodachrome 64 and dye transfer dyes; run in SFL_PYTHON. Rebuild it alone with --only=sfl-kodachrome-64-dye-transfer.
 5. Approximate looks from Lightroom presets in EmulsionPresets
    (https://github.com/peva3/EmulsionPresets, MIT): hand-set slider recipes, not measured
    film. Each .xmp's black-and-white mix and Contrast/Highlights/Shadows/Whites/Blacks are
@@ -173,6 +176,10 @@ SPEKTRALAB_BW = [  # profile, key, name, iso, grain, grain size (as the other B&
 # own 2238 scans (skies keep detail, ~1% clipped). It was +0.3 at gamma 2.2: 18% grey at 21, shadows black.
 SFL = [("KODAK_5222", "KODAK_2302", 3.0, -0.082, "sfl-double-x-2302", "Kodak Double-X 5222 · 2302 print", 250, 0.03, 1.2, "cine"),
        ("KODAK_2238", None, 2.2, 1.3, "sfl-kodak-2238", "Kodak 2238", 25, 0.01, 0.8, "cine")]
+# Dye transfer prints (tools/dye_transfer.py): slide, contrast, masking, deepest dye amount, key, name, iso, grain, size.
+# Mockup B (v1.26.0): contrast 1.0, masking 0.35; grain as Filmlab's Kodachrome 64 (the slide's, printed at contact size)
+DYE_TRANSFER = [("KODACHROME_64", 1.0, 0.35, 2.4, "sfl-kodachrome-64-dye-transfer", "Kodak Kodachrome 64 · dye transfer print",
+                 64, 0.0083, 0.84)]
 
 RECIPES = [  # EmulsionPresets file (Presets/Black-White/), key, name, iso
     ("Kodak Panatomic-X 32.xmp", "ep-panatomic-x", "Kodak Panatomic-X 32", 32),
@@ -448,6 +455,16 @@ def main():
             print(name, flush=True)
             add(sfl_table(sfl, neg, prnt, ec, gl), key=key, name=name, iso=iso, kind=kind,
                 source="spectral_film_lut", ev=0.0, mono=True, halation=0.15, hal_thr=0.93, grain=grain, grain_size=size)
+    sflpy = Path(args[2]) if len(args) > 2 and args[2] != "-" else None
+    for slide, contrast, mask, dmax, key, name, iso, grain, size in (DYE_TRANSFER if sflpy else []):
+        if not go(key, "spectral_film_lut"):
+            continue
+        print(name, flush=True)
+        table = subprocess.run([str(sflpy), str(ROOT / "tools" / "dye_transfer.py"), slide, str(contrast), str(mask), str(dmax)],
+                               check=True, capture_output=True).stdout
+        assert len(table) == GRID ** 3 * 3, name
+        add(table, key=key, name=name, iso=iso, kind="print", source="spectral_film_lut", ev=0.0, halation=0.15,
+            hal_thr=0.93, grain=grain, grain_size=size)
     if emu:
         for file, key, name, iso in RECIPES:
             print(name, flush=True)

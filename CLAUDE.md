@@ -1,6 +1,6 @@
 # Filmlab: notes for Claude
 
-A browser photo editor (RAW, JPEG, TIFF) with 152 film looks, installable as a PWA. Everything runs on the
+A browser photo editor (RAW, JPEG, TIFF) with 153 film looks, installable as a PWA. Everything runs on the
 device; nothing is uploaded. No build step: plain ES modules served as static files.
 
 - Live: https://dwnickerson.github.io/FilmLab/ (GitHub Pages from `main`)
@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.25.1</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.25.1'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.26.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.26.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 129 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 130 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -641,6 +641,28 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   (as the crop view) in `developOne` and `exportSize` when `frame.mode === 'art'`. Test: `tests/v125.spec.js` (Wide white on;
   fails on the old code). Also asked: Lightroom's Color noise reduction: Filmlab's is the Detail tab's, 0 by default, Auto
   sets 20–50 for RAWs by ISO; Lightroom starts RAWs at 25. Offered the same; the owner: "We are good I was just checking".
+
+## v1.26.0: Kodachrome 64 as a dye transfer print
+
+- The owner asked for a dye transfer look "like William Eggleston" (his prints: dye transfers from Kodachrome slides).
+  spectral_film_lut 0.20.1 has measured dye transfer dyes but marks them "very experimental", doesn't export them and
+  can't load them (absolute densities), and has no way to print a slide by dye transfer; nothing else open does it, so
+  `tools/dye_transfer.py` models the process: the slide (its KODACHROME_64, own input step) → three separations (a
+  3200 K lamp through Wratten 29 / 61 / 47B shapes, approximated, on Kodak 2238's sensitivity from `kodak_2238.py`),
+  each balanced on the slide's grey → masking (each separation's difference from the others × 1.35) → matrices
+  (contrast 1.0, soft toe/shoulder, dye ≤ 2.4) → KODAK_DYE_TRANSFER_KODACHROME dyes on the paper base under D65.
+  **Grey balance** (the owner said "Publish it with greys balanced" after seeing both): each separation goes through its
+  own curve so every scene grey prints neutral (unbalanced, light greys went cyan by 18 levels, shadows reddish).
+- Mockups on Kodak's public test photos (kodim03/05/15/23; the owner: the plant photo is "a horrible reference"): A
+  straight, B masking 0.35, C masking 0.7 + contrast 1.1; picked **B**. `sfl-kodachrome-64-dye-transfer` "Kodak
+  Kodachrome 64 · dye transfer print", kind `print` (Darkroom), ISO 64, grain as Filmlab's Kodachrome 64. Built with
+  `--only=sfl-kodachrome-64-dye-transfer` (`DYE_TRANSFER` in build_extra_films.py): every other table unchanged.
+  Filter shapes, contrast and masking set by eye, not matched to real prints. 152 → 153 looks, share card remade.
+  Test: `tests/v126.spec.js`.
+- Also looked at and turned down by the owner ("they all look the same as the rest"): Kodak 5247 (TI0835), Fujifilm
+  Natura 1600, Pro 160S, Eterna 500 / Vivid from spectral_film_lut; and Cormorant Garamond on Instagram captions
+  ("Nevermind"). Don't offer them again unless the owner asks. Mockup scripts: spectral_film_lut's own prints are much
+  harder than the spektrafilm looks; exposure for 18% grey → 117 found by bisection on exp_comp with linear input.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

@@ -72,6 +72,21 @@ Kodak 2238 (source "spectral_film_lut")
   the same grid: the D-96 6 min negative scanned and inverted (inversion gamma 1.3, no print
   film), 2.2 stops more exposure (since Filmlab 1.22.1; it was gamma 2.2 and 0.3 stops, far too dark).
 
+Kodak Kodachrome 64 · dye transfer print (source "spectral_film_lut")
+
+  A dye transfer print from a Kodachrome 64 slide, modelled step by step for Filmlab
+  (tools/dye_transfer.py, Filmlab 1.26.0) with Spectral Film LUT's (above) measured Kodachrome 64
+  and its Kodak Dye Transfer for Kodachrome dyes (KODAK_DYE_TRANSFER_KODACHROME, which its author
+  marks "very experimental" and doesn't export; version 0.20.1 can't read its absolute spectral
+  densities, so Filmlab fills them in with the library's own gaussian_extrapolation). Steps: the
+  slide's layer densities from the library's own input step; three separations, the slide seen
+  by a 3200 K lamp through red, green and blue tricolour filters (Wratten 29, 61, 47B: shapes
+  approximated, not measured) on Kodak 2238's sensitivity (above), each balanced on the slide's
+  mid grey; masking 0.35 (each separation's difference from the others pushed by that share);
+  matrices of contrast 1.0 into dye amounts (soft toe and shoulder, at most 2.4); the dyes on
+  the paper's base seen under D65, the slide's grey printed as an 18% grey. Filter shapes,
+  contrast and masking were set by eye, not matched to measured prints.
+
 Kodak Panatomic-X 32, Verichrome Pan 125, Technical Pan 25 and Recording Film 2475, all
 approximate (source "emulsionpresets")
 
