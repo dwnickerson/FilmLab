@@ -560,12 +560,16 @@ function ownFx(before, after) {
   if (!(before.leak || before.dust) && (after.leak || after.dust) && (after.fxSeed ?? 1) === 1) after.fxSeed = newSeed();
   return after;
 }
+// how a RAW is decoded depends on two settings: highlight recovery and (a ProRAW with one) Apple's tone map.
+// The tone map is only asked for when the file has one (img.meta.toneMap), so a photo without it never decodes again.
+const decodeOpts = (s) => ({ recover: !!s.recover, toneMap: !!s.appleTone });
+const sameDecode = (img, s) => !!img.recover === !!s.recover && !!img.toneMap === (!!s.appleTone && !!img.meta?.toneMap);
 function set(patch, record = true) {
   if (!cur) return;
   if ('kelvin' in patch) patch = kelvinPatch(patch);
   cur.settings = ownFx(cur.settings, { ...cur.settings, ...patch });
   dropStaleJob();
-  if ('recover' in patch && cur.img?.raw && !!cur.img.recover !== !!cur.settings.recover) redecode(cur);
+  if (('recover' in patch || 'appleTone' in patch) && cur.img?.raw && !sameDecode(cur.img, cur.settings)) redecode(cur);
   else if (needsFix(cur)) refix(cur);
   syncUi();
   requestRender();
@@ -643,11 +647,11 @@ function updateUndo() {
 const STEP_NAMES = {
   film: 'Film look', auto: 'Auto', curve: 'Tone curve', tone: 'Split toning', grade: 'Color grading', bw: 'Black & white',
   mix: 'Color mixer', masks: 'Masks', spots: 'Spots', removals: 'Remove objects', lensBlur: 'Lens blur', crop: 'Crop',
-  aspect: 'Aspect ratio', half: 'Diptych framing', rotate: 'Rotate', flip: 'Flip', border: 'Border', negative: 'Film negative', recover: 'Recover highlights',
+  aspect: 'Aspect ratio', half: 'Diptych framing', rotate: 'Rotate', flip: 'Flip', border: 'Border', negative: 'Film negative', recover: 'Recover highlights', appleTone: "Apple's tone map",
   mist: 'Diffusion filter', lensAuto: 'Lens profile', lensPick: 'Lens profile', lensFocal: 'Lens focal length', lensAperture: 'Lens aperture', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern', kelvin: 'White balance',
 };
 // every setting a step changed, "name: before → after", for the History tooltip and Reset's message
-const SETTING_NAMES = { lensPick: 'Lens profile', lensFocal: 'Lens focal length', lensAperture: 'Lens aperture', mist: 'Diffusion filter', mistAmt: 'Diffusion strength', lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', half: 'Diptych framing', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', film: 'Film look', bw: 'Black & white', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern' };
+const SETTING_NAMES = { lensPick: 'Lens profile', lensFocal: 'Lens focal length', lensAperture: 'Lens aperture', mist: 'Diffusion filter', mistAmt: 'Diffusion strength', lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', half: 'Diptych framing', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', appleTone: "Apple's tone map", film: 'Film look', bw: 'Black & white', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern' };
 function changeList(a, b) {
   const show = (k, v) => {
     if (v == null || (Array.isArray(v) && !v.length)) return 'none';
@@ -785,7 +789,7 @@ function redo() {
 }
 function after() {
   dropStaleJob();
-  if (cur.img?.raw && !!cur.img.recover !== !!cur.settings.recover) redecode(cur);
+  if (cur.img?.raw && !sameDecode(cur.img, cur.settings)) redecode(cur);
   else if (needsFix(cur)) refix(cur);
   syncUi(); requestRender(); persist(cur); queueFilmThumbs(); updateUndo();
 }
@@ -793,7 +797,7 @@ function after() {
 // a dot on each tab that holds an edit, so a crop or straighten made earlier is not a surprise
 const TAB_KEYS = {
   film: ['film', 'strength', 'grain', 'halation', 'leak', 'dust', 'border', 'vigAmount', 'vigMid', 'vigRound', 'vigFeather'],
-  light: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'texture', 'clarity', 'dehaze', 'curve', 'recover'],
+  light: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'texture', 'clarity', 'dehaze', 'curve', 'recover', 'appleTone'],
   color: ['temp', 'tint', 'vibrance', 'saturation', 'bw', 'mix', 'tone', 'grade', 'negative'],
   detail: ['aiDenoise', 'nrLuma', 'nrColor', 'sharpen', 'lensBlur'],
   local: ['masks', 'spots', 'removals'],
@@ -854,6 +858,8 @@ function syncUi() {
   $('#lensAuto').checked = s.lensAuto;
   $('#recover').checked = !!s.recover;
   $('#recoverrow').hidden = !cur.img?.raw;
+  $('#appletone').checked = !!s.appleTone;
+  $('#appletonerow').hidden = !cur.img?.meta?.toneMap;
   syncMasks();
   drawCurve();
   syncMix();
@@ -981,7 +987,7 @@ async function ensureFull(item) {
   item.fullLoading = true;
   updateZoomUi();
   try {
-    const img = await decode(item.file, { full: true, maxLong: R.maxTex, recover: !!item.settings.recover });
+    const img = await decode(item.file, { full: true, maxLong: R.maxTex, ...decodeOpts(item.settings) });
     if (item !== cur) return;
     img.baseEV = item.img.baseEV;
     await withFixes(item, img, (done, total, text) => {
@@ -1264,28 +1270,28 @@ function hoverCursor(e) {
   canvas.style.cursor = picking || ((spotMode || removeMode) && activeTab() === 'local') ? 'crosshair' : cropMode() ? cropCursor(x, y) : activeTab() === 'local' && maskHit(x, y) ? 'move' : shown.zoomed ? 'grab' : 'zoom-in';
 }
 
-// highlight recovery changes how the RAW is decoded: decode the preview again
+// highlight recovery and Apple's tone map change how the RAW is decoded: decode the preview again
 // Only the latest request counts (Auto, undo or the box clicked quickly in a row), and the other
-// decode is kept, so turning recovery back off (or on again) is instant.
+// decode is kept, so turning it back off (or on again) is instant.
 async function redecode(item) {
-  const want = !!item.settings.recover, tok = item.decodeTok = (item.decodeTok || 0) + 1;
+  const s = item.settings, want = !!s.recover, tok = item.decodeTok = (item.decodeTok || 0) + 1;
   const old = item.img;
-  if (!!old.recover === want) { busy(null); return; }     // a click undone before the decode came back
-  if (item.alt && !!item.alt.recover === want) {
+  if (sameDecode(old, s)) { busy(null); return; }     // a click undone before the decode came back
+  if (item.alt && sameDecode(item.alt, s)) {
     const img = item.alt;
     item.alt = old; item.img = img; item.full = null;
     if (needsFix(item)) refix(item);
     if (item === cur) { restoreCur(); queueFilmThumbs(); refreshStripThumb(item); syncAutoNote(item.settings); }
     return;
   }
-  busy(want ? 'Rebuilding blown highlights…' : 'Decoding…');
+  busy(want && !old.recover ? 'Rebuilding blown highlights…' : s.appleTone && !old.toneMap ? "Applying Apple's tone map…" : 'Decoding…');
   try {
-    const img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex), recover: want });
+    const img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex), ...decodeOpts(s) });
     if (item.decodeTok !== tok) return;
-    img.baseEV = old.baseEV;
+    if (!!img.toneMap === !!old.toneMap) img.baseEV = old.baseEV;   // Apple's look has its own exposure
     const fixed = await withFixes(item, img, previewProgress(item));
     if (item.decodeTok !== tok) return;
-    if (!!old.recover !== want) item.alt = old;
+    if (!sameDecode(old, item.settings)) item.alt = old;
     item.img = fixed; item.full = null;
     if (item === cur) { restoreCur(); queueFilmThumbs(); refreshStripThumb(item); syncAutoNote(item.settings); }
   } catch (e) { toast(e.message); } finally { if (item.decodeTok === tok) busy(null); }
@@ -2028,7 +2034,7 @@ async function lensFor(item, img = item.img) {
 
 async function ensurePreview(item) {
   if (item.img) { await lensFor(item); return item.img; }
-  const twin = items.find((i) => i !== item && i.file === item.file && i.img && !!i.img.recover === !!item.settings.recover);
+  const twin = items.find((i) => i !== item && i.file === item.file && i.img && sameDecode(i.img, item.settings));
   if (twin) {
     // a virtual copy: the same decode, its own AI fixes
     const t = twin.img;
@@ -2037,7 +2043,7 @@ async function ensurePreview(item) {
     await lensFor(item);
     return slowFixes(item.settings) ? item.img : withFixes(item, item.img, previewProgress(item));
   }
-  const img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex), recover: !!item.settings.recover });
+  const img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex), ...decodeOpts(item.settings) });
   item.lens = null; item.lensKey = null;
   await lensFor(item, img);
   // Lens blur and AI denoise can take a while (and download a model): the photo shows first,
@@ -2090,7 +2096,7 @@ async function select(item) {
 // ------------------------------------------------------------------ AI fixes (ai.js): denoise and removed objects
 // They change the decoded picture itself (img.half; the decode stays in img.base), for the
 // preview, the full size and the export alike.
-const fixSig = (s) => `${s.aiDenoise || 0}|${!!s.recover}|${(s.removals || []).map((q) => q.r.join(',') + q.png.length).join(';')}|${s.lensBlur?.amount ? JSON.stringify(s.lensBlur) : ''}`;
+const fixSig = (s) => `${s.aiDenoise || 0}|${!!s.recover}${s.appleTone ? '|apple' : ''}|${(s.removals || []).map((q) => q.r.join(',') + q.png.length).join(';')}|${s.lensBlur?.amount ? JSON.stringify(s.lensBlur) : ''}`;
 const slowFixes = (s) => s.lensBlur?.amount > 0 || s.aiDenoise > 0;
 const needsFix = (item) => item?.img && item.img.fixSig !== fixSig(item.settings);
 let fixTok = 0;
@@ -2104,7 +2110,7 @@ async function withFixes(item, img, progress, { blur = true } = {}) {
   const amt = s.aiDenoise || 0;
   if (amt > 0) {
     if (!img.den) {
-      img.denP ??= ai.denoised(`${item.key}|${!!s.recover}`, { ...img, half: img.base }, progress).finally(() => { img.denP = null; });
+      img.denP ??= ai.denoised(`${item.key}|${!!s.recover}${s.appleTone ? '|apple' : ''}`, { ...img, half: img.base }, progress).finally(() => { img.denP = null; });
       img.den = await img.denP;
     }
     if (amt >= 1) half = img.den;
@@ -2153,7 +2159,7 @@ function blurOffThread(half, W, H, depth, lb, transfer = false) {
 // depth maps for Lens blur, one per photo (and highlight recovery), from whichever picture comes first
 const depths = new Map();
 function depthFor(item, img, progress) {
-  const k = `${item.key}|${!!item.settings.recover}`;
+  const k = `${item.key}|${!!item.settings.recover}${item.settings.appleTone ? '|apple' : ''}`;
   if (!depths.has(k)) {
     // kept in the browser too, so a photo opened again next time skips the model
     const p = loadCached('depth', k).then((c) => {
@@ -2844,6 +2850,7 @@ $('#auto').onclick = () => {
 $('#autowb').onclick = () => { if (cur) set(autoWhiteBalance(cur.img, st().negative)); };
 $('#lensAuto').onchange = (e) => set({ lensAuto: e.target.checked });
 $('#recover').onchange = (e) => set({ recover: e.target.checked });
+$('#appletone').onchange = (e) => set({ appleTone: e.target.checked });
 // a found crop (st.crop, oriented 0..1) follows the picture when it is turned or flipped
 const turnCrop = (c, right) => (c ? (right ? [1 - c[3], c[0], 1 - c[1], c[2]] : [c[1], 1 - c[2], c[3], 1 - c[0]]) : null);
 $('#rotl').onclick = () => set({ rotate: ((st().rotate || 0) + 3) % 4, cropX: 0, cropY: 0, crop: turnCrop(st().crop, false) });
@@ -3113,7 +3120,7 @@ $('#redo').onclick = redo;
 // Copy takes everything; Paste asks which parts (remembered)
 const PASTE_GROUPS = [
   ['film', 'Film look, leak and dust', ['film', 'strength', 'grain', 'halation', 'leak', 'dust']],
-  ['light', 'Light (incl. texture, clarity, dehaze, tone curve)', ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'texture', 'clarity', 'dehaze', 'curve', 'recover']],
+  ['light', 'Light (incl. texture, clarity, dehaze, tone curve)', ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'texture', 'clarity', 'dehaze', 'curve', 'recover', 'appleTone']],
   ['color', 'Color (white balance, black & white, mixer, grading)', ['temp', 'tint', 'vibrance', 'saturation', 'bw', 'mix', 'tone', 'grade']],
   ['negative', 'Film negative', ['negative']],
   ['detail', 'Detail (AI denoise, noise reduction, sharpening)', ['aiDenoise', 'nrLuma', 'nrColor', 'sharpen']],

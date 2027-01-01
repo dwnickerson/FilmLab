@@ -15,7 +15,7 @@ export function inspectTiff(buf) {
   if (![42, 0x4f52, 0x5352, 0x55].includes(u16(2))) return null;   // TIFF, ORF, RW2 (CR3/RAF: see exposureBias)
   const ifds = [], seen = new Set();
   let exifAt;
-  const size = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8, 13: 4, 16: 8 };
+  const size = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8, 11: 4, 13: 4, 16: 8 };
   const str = (o, n) => { let s = ''; for (let i = 0; i < n && o + i < buf.byteLength; i++) { const c = v.getUint8(o + i); if (!c) break; s += String.fromCharCode(c); } return s.trim(); };
   function walk(off, depth) {
     while (off && off + 2 <= buf.byteLength && !seen.has(off) && depth < 4) {
@@ -37,6 +37,9 @@ export function inspectTiff(buf) {
         }
         else if (type === 7 && (tag === 51008 || tag === 51009 || tag === 51022 || tag === 52525) && at + count <= buf.byteLength) {
           tags[tag] = new Uint8Array(buf.slice(at, at + count));   // DNG OpcodeList1/2/3: copied (the file's bytes go to LibRaw after)
+        }
+        else if (type === 11 && at + bytes <= buf.byteLength) {   // FLOAT: e.g. ProfileToneCurve
+          tags[tag] = count === 1 ? v.getFloat32(at, le) : Array.from({ length: Math.min(count, 4096) }, (_, k) => v.getFloat32(at + k * 4, le));
         }
         else if (type === 1 || type === 3 || type === 4 || type === 13) {   // BYTE: e.g. DNGVersion
           if (at + bytes > buf.byteLength) continue;
@@ -178,4 +181,13 @@ export function gainTableMap(info) {
     pv, ph, pn, sv: v.getFloat64(8, le), sh: v.getFloat64(16, le), ov: v.getFloat64(24, le), oh: v.getFloat64(32, le),
     weights: [0, 1, 2, 3, 4].map((k) => v.getFloat32(44 + k * 4, le)), gains,
   };
+}
+
+// ProfileToneCurve (50940, FLOAT pairs in → out, 0..1, in IFD0 in a ProRAW): the curve a DNG profile puts after exposure
+export function profileToneCurve(info) {
+  const c = info?.raw?.[50940] ?? info?.ifd0?.[50940];
+  if (!Array.isArray(c) || c.length < 4 || c.length % 2) return null;
+  const x = c.filter((_, i) => i % 2 === 0), y = c.filter((_, i) => i % 2 === 1);
+  for (let i = 1; i < x.length; i++) if (!(x[i] > x[i - 1])) return null;
+  return { x, y };
 }

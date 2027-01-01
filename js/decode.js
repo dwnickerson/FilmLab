@@ -2,7 +2,7 @@
 // else through the browser. Out comes scene-linear sRGB/Rec.709 light as
 // RGBA half floats, 1.0 = the camera's white.
 import LibRaw from '../vendor/libraw/index.js';
-import { inspectTiff, exposureBias, fujiSim, dngLensOpcodes, gainTableMap } from './tiff.js';
+import { inspectTiff, exposureBias, fujiSim, dngLensOpcodes, gainTableMap, profileToneCurve } from './tiff.js';
 import { toHalf, halfToFloat } from './half.js';
 import { wbData } from './kelvin.js';
 import { using } from './idle.js';
@@ -142,7 +142,8 @@ export async function decodeRaw(file, { full = false, maxLong = 2048, recover = 
       if (dngLens) img.meta.dngLens = dngLens;
       img.meta.linearDng = true;
       img.recover = false;
-      img.baseEV = BASE_EV - bias + baseline;
+      // Apple's look has the exposure in it already (BaselineExposure, before the curve): nothing added on top
+      img.baseEV = img.toneMap ? 0 : BASE_EV - bias + baseline;
       return img;
     } catch (e) {
       why = e.message;
@@ -340,14 +341,42 @@ const placeOf = (o, W, H) => ({
   4: [W, H, (x, y) => (H - 1 - y) * W + x], 5: [H, W, (x, y) => x * H + y], 6: [H, W, (x, y) => x * H + (H - 1 - y)],
   7: [H, W, (x, y) => (W - 1 - x) * H + (H - 1 - y)], 8: [H, W, (x, y) => (W - 1 - x) * H + y],
 }[o] || [W, H, (x, y) => y * W + x]);
-// v1.28.0: Apple's local tone map (ProfileGainTableMap, gainTableMap in tiff.js) as the DNG SDK applies it, ported from MOD-ISP
-// (MIT, src/modisp/modules/standard/profile_gain_table_map.py): for each pixel, its place in the picture as stored (pixel centres,
+// v1.28.0: Apple's look for a ProRAW (the Light tab's "Apple's tone map" box), the DNG SDK's order as MOD-ISP (MIT) ports it
+// (src/modisp/pipelines/standard.py): linear ProPhoto → ProfileGainTableMap → exposure (BaselineExposure) → ProfileToneCurve.
+// The map (gainTableMap in tiff.js; profile_gain_table_map.py): for each pixel, its place in the picture as stored (pixel centres,
 // in shares of the width and height) picks a point of the grid, and its weight (the five input weights · r, g, b, min, max of its
 // linear ProPhoto RGB, times 2^BaselineExposure, clipped to 0..1) picks a gain along that point's N; trilinear between the
-// neighbours. The gain multiplies the pixel (all three channels alike, so it is done on Filmlab's linear sRGB here).
+// neighbours; the gain multiplies all three channels. Then 2^BaselineExposure, clipped to 0..1 (no SupportOverrange), and the
+// curve by the SDK's RGBTone (tone_map.py): the largest and smallest channel through the curve, the middle one kept in the same
+// place between them, so hues hold. Back to linear sRGB; the Exposure slider and the rest work on the result.
 const SRGB_PROPHOTO = [0.5293, 0.3300, 0.1407, 0.0983, 0.8734, 0.0283, 0.0169, 0.1177, 0.8654];   // linear, D65 → D50 (Bradford)
-function gainAt(m, X, Y, W, H, r, g, b, ew) {
-  const M = SRGB_PROPHOTO, pr = M[0] * r + M[1] * g + M[2] * b, pg = M[3] * r + M[4] * g + M[5] * b, pb = M[6] * r + M[7] * g + M[8] * b;
+const PROPHOTO_SRGB = (() => {
+  const [a, b, c, d, e, f, g, h, i] = SRGB_PROPHOTO, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C;
+  return [A, c * h - b * i, b * f - c * e, B, a * i - c * g, c * d - a * f, C, b * g - a * h, a * e - b * d].map((x) => x / det);
+})();
+function curveAt(c, v) {                 // the curve's points joined by straight lines (257 of them in a ProRAW)
+  const x = c.x, y = c.y, n = x.length;
+  if (v <= x[0]) return y[0];
+  if (v >= x[n - 1]) return y[n - 1];
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (x[m] <= v) lo = m; else hi = m; }
+  return y[lo] + (y[hi] - y[lo]) * (v - x[lo]) / (x[hi] - x[lo]);
+}
+// one pixel, linear sRGB 0..1 in, linear sRGB 0..1 out (into o)
+function appleLook(m, curve, X, Y, W, H, r, g, b, ew, o) {
+  const M = SRGB_PROPHOTO;
+  let pr = M[0] * r + M[1] * g + M[2] * b, pg = M[3] * r + M[4] * g + M[5] * b, pb = M[6] * r + M[7] * g + M[8] * b;
+  const f = gainAt(m, X, Y, W, H, pr, pg, pb, ew) * ew;
+  pr = Math.min(1, Math.max(0, pr * f)); pg = Math.min(1, Math.max(0, pg * f)); pb = Math.min(1, Math.max(0, pb * f));
+  if (curve) {
+    const hi = Math.max(pr, pg, pb), lo = Math.min(pr, pg, pb), th = curveAt(curve, hi), tl = curveAt(curve, lo);
+    const k = hi > lo ? (th - tl) / (hi - lo) : 0, mid = (v) => (v === hi ? th : v === lo ? tl : tl + (v - lo) * k);
+    pr = mid(pr); pg = mid(pg); pb = mid(pb);
+  }
+  const I = PROPHOTO_SRGB;
+  o[0] = I[0] * pr + I[1] * pg + I[2] * pb; o[1] = I[3] * pr + I[4] * pg + I[5] * pb; o[2] = I[6] * pr + I[7] * pg + I[8] * pb;
+}
+function gainAt(m, X, Y, W, H, pr, pg, pb, ew) {   // linear ProPhoto in
   const w = m.weights;
   let t = (w[0] * pr + w[1] * pg + w[2] * pb + w[3] * Math.min(pr, pg, pb) + w[4] * Math.max(pr, pg, pb)) * ew;
   t = Math.min(1, Math.max(0, t)) * m.pn;
@@ -387,14 +416,14 @@ async function decodeLinearJxl(buf, info, { maxLong, toneMap = false, baseline =
   const jobs = Array.from({ length: n }, (_, k) => ({ ...common, tiles: tiles.filter((_, i) => i % n === k).map((x) => ({ x: x.x, y: x.y, bytes: new Uint8Array(buf.slice(x.off, x.off + x.len)) })) }));
   const done = await linearJxlTiles(jobs);
   const [ow, oh, at] = placeOf(orient, W, H), data = new Uint16Array(ow * oh * 3);
-  const gmap = gainTableMap(info), tm = toneMap && gmap, ew = 2 ** baseline, k = 1 / 65535;
+  const gmap = gainTableMap(info), curve = profileToneCurve(info), tm = !!(toneMap && gmap), ew = 2 ** baseline, k = 1 / 65535, o = [0, 0, 0];
+  const q = (v) => (v <= 0 ? 0 : v >= 1 ? 65535 : v * 65535 + 0.5);
   for (const t of done) {
     for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) {
       const s = (y * t.w + x) * 3, d = at(t.x + x, t.y + y) * 3;
       if (tm) {
-        const r = t.data[s], g = t.data[s + 1], b = t.data[s + 2];
-        const f = gainAt(gmap, t.x + x, t.y + y, W, H, r * k, g * k, b * k, ew);
-        data[d] = Math.min(65535, r * f + 0.5); data[d + 1] = Math.min(65535, g * f + 0.5); data[d + 2] = Math.min(65535, b * f + 0.5);
+        appleLook(gmap, curve, t.x + x, t.y + y, W, H, t.data[s] * k, t.data[s + 1] * k, t.data[s + 2] * k, ew, o);
+        data[d] = q(o[0]); data[d + 1] = q(o[1]); data[d + 2] = q(o[2]);
       } else { data[d] = t.data[s]; data[d + 1] = t.data[s + 1]; data[d + 2] = t.data[s + 2]; }
     }
   }
@@ -408,7 +437,7 @@ async function decodeLinearJxl(buf, info, { maxLong, toneMap = false, baseline =
     wb: wbData({ color_data: { cam_mul: [...mul, 0], cam_xyz: camXyz, rgb_cam: rgbCam } }),
   };
   if (gmap) meta.toneMap = true;          // Apple's tone map is in the file (the switch shows)
-  return { ...packed, raw: true, fullW: r.width, fullH: r.height, meta, flip: 0, toneMap: !!tm };
+  return { ...packed, raw: true, fullW: r.width, fullH: r.height, meta, flip: 0, toneMap: tm };
 }
 
 // HEIC / HEIF (iPhone photos): the browser when it can (Safari), otherwise libheif (LGPL, vendor/libheif)
