@@ -22,11 +22,26 @@ export async function exifFields(file, img) {
   const f = await fileFields(file, img);
   // no 35 mm equivalent recorded (a Fujifilm X100's RAF, many compacts): the camera's crop factor from Lensfun,
   // else the sensor size worked out from the focal plane tags (focal35est, set above for JPEG/TIFF)
-  if (f && !(f.focal35 > 0) && f.focal > 0) {
+  // (v1.27.0: the crop factor kept too, for a lens picked by hand whose focal length the file doesn't have)
+  if (f && !(f.focal35 > 0) && (f.focal > 0 || f.model)) {
     const crop = await cropFactor(f.make, f.model);
-    if (crop) f.focal35est = f.focal * crop;
+    if (crop) { f.crop = crop; if (f.focal > 0) f.focal35est = f.focal * crop; }
   }
   return f;
+}
+
+// A lens picked by hand on the Lens tab (v1.27.0; the owner: "The selection should also write to the files exif data"):
+// its name as LensModel, the focal length typed (or a prime's own) and the f-number typed, in place of the file's.
+// Typed camera details (withShot, applied after) still win.
+export function withLens(f = {}, s = null) {
+  if (!s?.lensPick) return f;
+  const o = { ...f }, name = String(s.lensPick).split('|')[1] || '';
+  if (name) o.lens = name;
+  const m = name.replace(',', '.').match(/(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?\s*mm/i);
+  const focal = s.lensFocal > 0 ? s.lensFocal : m && !m[2] ? parseFloat(m[1]) : 0;
+  if (focal) { o.focal = focal; o.focal35 = undefined; o.focal35est = o.crop ? focal * o.crop : undefined; }
+  if (s.lensAperture > 0) o.aperture = s.lensAperture;
+  return o;
 }
 async function fileFields(file, img) {
   const m = img.meta || {};

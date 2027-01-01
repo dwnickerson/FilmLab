@@ -539,3 +539,13 @@ body.grid .thumb .done { bottom: 24px; right: 5px; width: 20px; height: 20px; li
   #films { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #panel > .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* v1.27.0: the lens picker on the Lens tab (mockup C: Setup / Make / Model, then focal length and aperture) */
+#lensprof .boxhead { margin-top: 6px; }
+#lensprof .lensrow { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; align-items: center; margin: 8px 0; }
+#lensprof .lensrow label { color: var(--dim); font-size: 14px; }
+#lensprof select, #lensprof input { font: inherit; font-size: 16px; padding: 7px 8px; background: var(--btn); color: var(--text);
+  border: 1px solid var(--line); border-radius: 6px; width: 100%; min-width: 0; box-sizing: border-box; }
+#lensprof .lenstwo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#lensprof .lenstwo label { display: grid; gap: 4px; color: var(--dim); font-size: 14px; }
+#lensprof:not(.custom) .lc { display: none; }

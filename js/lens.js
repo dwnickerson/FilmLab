@@ -128,30 +128,69 @@ export async function cropFactor(make, model) {
 
 export const NO_LENS = { name: null, distModel: 0, distK: [0, 0, 0], tcaModel: 0, tcaR: [1, 0, 0], tcaB: [1, 0, 0], vigK: [0, 0, 0], Kd: 1, Kv: 1 };
 
-// meta: { make, model, lens, lensMake, focal, aperture, focal35 }
-export async function lensProfile(meta) {
-  if (!meta?.focal) return NO_LENS;
+// A lens picked by hand (v1.27.0, the owner picked mockup C, like Lightroom's Setup / Make / Model): its id, as
+// lensList() gives it, and the focal length and aperture typed (0: the file's, or a prime's own focal length)
+export const lensId = (l) => `${l.maker}|${l.model}|${l.mounts[0] || ''}|${l.crop}`;
+// makers as one name each for the Make menu ("NIKON CORPORATION", "Nikon Corporation" -> Nikon; Carl Zeiss -> Zeiss)
+const MAKER = { 'carl zeiss': 'Zeiss', 'konica minolta': 'Konica Minolta', 'meyer-optik görlitz': 'Meyer-Optik Görlitz', 'om digital solutions': 'OM System',
+  'slr magic': 'SLR Magic', 'steinheil münchen': 'Steinheil', 'schneider-kreuznach': 'Schneider' };
+export const makerName = (m) => {
+  const low = String(m || '').toLowerCase().trim();
+  if (MAKER[low]) return MAKER[low];
+  const w = low.split(/[\s,]+/)[0];
+  return { '7artisans': '7Artisans', astrhori: 'AstrHori', ttartisan: 'TTArtisan', lg: 'LG', lzos: 'LZOS', kmz: 'KMZ', mto: 'MTO', dji: 'DJI', gopro: 'GoPro', 'voigtländer': 'Voigtländer' }[w] || (w[0] || '').toUpperCase() + w.slice(1);
+};
+// every lens for the menus: { id, maker, name, mount }, by maker then name. A name Lensfun has twice (other mounts, or
+// measured on a full-frame and an APS-C body) says which: "(Pentax K)", "(full frame)", "(APS-C)"
+const sensor = (c) => (Math.abs(c - 1) < 0.05 ? 'full frame' : c > 1.45 && c < 1.57 ? 'APS-C' : c >= 1.57 && c < 1.66 ? 'Canon APS-C' : `crop ${+c.toFixed(2)}`);
+export async function lensList() {
   const db = await loadDb();
-  const cam = cameraIn(db, meta.make, meta.model);
-  const lens = findLens(db, meta.lens, meta.lensMake || meta.make, meta.focal) || builtInLens(db, cam);
-  if (!lens) return { ...NO_LENS, camera: cam?.model };
+  const out = db.lenses.map((l) => ({ id: lensId(l), maker: makerName(l.maker), name: join(l.maker, l.model), mount: l.mounts[0] || '', crop: l.crop }));
+  const by = new Map();
+  for (const l of out) by.set(l.maker + l.name, [...(by.get(l.maker + l.name) || []), l]);
+  for (const list of by.values()) {
+    if (list.length < 2) continue;
+    const mounts = new Set(list.map((l) => l.mount)).size > 1, crops = new Set(list.map((l) => sensor(l.crop))).size > 1;
+    for (const l of list) l.note = [mounts && l.mount, crops && sensor(l.crop)].filter(Boolean).join(', ');
+  }
+  for (const l of out) { if (l.note) l.name += ` (${l.note})`; delete l.note; delete l.crop; }
+  const ids = new Set();
+  return out.filter((l) => !ids.has(l.id) && ids.add(l.id))
+    .sort((a, b) => a.maker.localeCompare(b.maker) || a.name.localeCompare(b.name, 'en', { numeric: true }));
+}
+// a prime's focal length from its name ("Nikon AI-S Nikkor 50mm f/1.4" -> 50), 0 for a zoom
+export const primeFocal = (name) => { const f = focals(String(name || '')); return f && f[0] === f[1] ? f[0] : 0; };
+
+// meta: { make, model, lens, lensMake, focal, aperture, focal35 }; pick: { lens: id, focal, aperture } or null (Auto)
+export async function lensProfile(meta, pick = null) {
+  const db = await loadDb();
+  const cam = cameraIn(db, meta?.make, meta?.model);
+  let lens, focal = meta?.focal, aperture = meta?.aperture;
+  if (pick?.lens) {
+    lens = db.lenses.find((l) => lensId(l) === pick.lens);
+    if (lens) { focal = pick.focal || primeFocal(lens.model) || focal; aperture = pick.aperture || aperture; }
+  } else {
+    if (!focal) return NO_LENS;
+    lens = findLens(db, meta.lens, meta.lensMake || meta.make, focal) || builtInLens(db, cam);
+  }
+  if (!lens || !focal) return { ...NO_LENS, camera: cam?.model, picked: !!pick?.lens };
   let crop = cam?.crop;
-  if (!crop && meta.focal35 && meta.focal) crop = meta.focal35 / meta.focal;
+  if (!crop && meta?.focal35 && meta?.focal) crop = meta.focal35 / meta.focal;
   crop ||= lens.crop;
-  const out = { ...NO_LENS, name: join(lens.maker, lens.model), camera: cam ? join(cam.maker, cam.model) : null };
+  const out = { ...NO_LENS, name: join(lens.maker, lens.model), camera: cam ? join(cam.maker, cam.model) : null, picked: !!pick?.lens, focal, aperture };
   out.Kd = lens.crop * Math.hypot(lens.aspect || 1.5, 1) / crop;
   out.Kv = lens.crop / crop;
-  const d = byFocal(lens.dist, meta.focal);
+  const d = byFocal(lens.dist, focal);
   if (d) {
     out.distModel = { poly3: 1, poly5: 2, ptlens: 3 }[d.model] || 0;
     out.distK = [...d.k, 0, 0, 0].slice(0, 3);
   }
-  const t = byFocal(lens.tca, meta.focal);
+  const t = byFocal(lens.tca, focal);
   if (t) {
     if (t.model === 'linear') { out.tcaModel = 1; out.tcaR = [t.k[0], 0, 0]; out.tcaB = [t.k[1], 0, 0]; }
     else { out.tcaModel = 2; out.tcaR = [t.k[0], t.k[2], t.k[4]]; out.tcaB = [t.k[1], t.k[3], t.k[5]]; }
   }
-  const v = vignetting(lens.vig, meta.focal, meta.aperture);
+  const v = vignetting(lens.vig, focal, aperture);
   if (v) out.vigK = v;
   out.has = { distortion: !!d, ca: !!t, vignetting: !!v };
   return out;
