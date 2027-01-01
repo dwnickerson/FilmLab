@@ -35,6 +35,9 @@ export function inspectTiff(buf) {
           };
           tags[tag] = count === 1 ? rat(0) : Array.from({ length: Math.min(count, 64) }, (_, k) => rat(k));   // e.g. DNG colour matrices
         }
+        else if (type === 7 && (tag === 51008 || tag === 51009 || tag === 51022) && at + count <= buf.byteLength) {
+          tags[tag] = new Uint8Array(buf.slice(at, at + count));   // DNG OpcodeList1/2/3: copied (the file's bytes go to LibRaw after)
+        }
         else if (type === 1 || type === 3 || type === 4 || type === 13) {   // BYTE: e.g. DNGVersion
           if (at + bytes > buf.byteLength) continue;
           tags[tag] = count === 1 ? read(0) : Array.from({ length: Math.min(count, 4096) }, (_, k) => read(k));
@@ -126,4 +129,33 @@ export function fujiSim(buf) {
     const sim = SIM_BW[tags[0x1003]] || SIM_1424[tags[0x1424]] || (0x1424 in tags && !tags[0x1401] ? null : SIM_MODE[tags[0x1401]]);
     return sim ? { film: XT3 + sim[0], name: sim[1] } : null;
   } catch { return null; }
+}
+
+// v1.27.1: the lens correction a DNG carries for itself (iPhone ProRAW, phones, drones, Adobe's converter): OpcodeList3's
+// WarpRectilinear (opcode 1: distortion, and lateral colour fringing when it has a plane per colour) and FixVignetteRadial
+// (opcode 3). Layout from the DNG specification 1.4, chapter 6, as Adobe's DNG SDK reads it (dng_lens_correction.cpp):
+// big-endian; a count, then each opcode's id, DNG version, flags, byte count and parameters (doubles).
+// Returns { warp: { planes: [[kr0, kr1, kr2, kr3, kt0, kt1], …], cx, cy }, vig: { k: [k0…k4], cx, cy }, gainMap } or null.
+export function dngLensOpcodes(info) {
+  const bytes = info?.raw?.[51022] || info?.ifd0?.[51022];
+  if (!(bytes instanceof Uint8Array) || bytes.length < 4) return null;
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const out = {};
+  let at = 4;
+  for (let n = v.getUint32(0); n > 0 && at + 16 <= bytes.length; n--) {
+    const id = v.getUint32(at), size = v.getUint32(at + 12), p = at + 16;
+    if (p + size > bytes.length) break;
+    const d = (k) => v.getFloat64(p + k * 8);
+    if (id === 1 && size >= 4) {
+      const planes = v.getUint32(p);
+      if (planes >= 1 && planes <= 4 && size === 4 + planes * 48 + 16) {
+        const q = (k) => v.getFloat64(p + 4 + k * 8);
+        out.warp = { planes: Array.from({ length: planes }, (_, i) => Array.from({ length: 6 }, (_, j) => q(i * 6 + j))), cx: q(planes * 6), cy: q(planes * 6 + 1) };
+      }
+    } else if (id === 3 && size === 56) {
+      out.vig = { k: [0, 1, 2, 3, 4].map(d), cx: d(5), cy: d(6) };
+    } else if (id === 9) out.gainMap = true;        // colour shading: not applied (yet)
+    at = p + size;
+  }
+  return out.warp || out.vig ? out : null;
 }
