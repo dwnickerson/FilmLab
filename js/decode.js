@@ -140,6 +140,7 @@ export async function decodeRaw(file, { full = false, maxLong = 2048, recover = 
     try {
       const img = await decodeLinearJxl(buf, pre, { maxLong });
       if (dngLens) img.meta.dngLens = dngLens;
+      img.meta.linearDng = true;
       img.recover = false;
       img.baseEV = BASE_EV - bias + baseline;
       return img;
@@ -154,6 +155,7 @@ export async function decodeRaw(file, { full = false, maxLong = 2048, recover = 
     img.recover = recover;
     img.baseEV = BASE_EV - bias + baseline;
     if (dngLens) img.meta.dngLens = dngLens;
+    if (pre?.raw?.[262] === 34892) img.meta.linearDng = true;   // already demosaiced (and, from a phone, lens-corrected) in the camera
     if (sim) img.meta.sim = sim;          // the film simulation set in the camera (Fujifilm): its look is marked
     return img;
   } catch (e) {

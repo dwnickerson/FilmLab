@@ -2727,6 +2727,11 @@ function showInfo() {
     ? 'JPEGs carry the camera\'s own corrections already. Use the sliders below if needed.'
     : L?.fromFile ? `Profile: the camera's own correction, saved in the file${L.camera ? ` by the ${L.camera}` : ''} — corrects ${Object.entries(L.has).filter(([, v]) => v).map(([k]) => k === 'ca' ? 'color fringing' : k).join(', ')}.`
     : L?.name ? `Profile: ${L.name}${L.camera ? ` on ${L.camera}` : ''} — corrects ${Object.entries(L.has).filter(([, v]) => v).map(([k]) => k === 'ca' ? 'color fringing' : k).join(', ')}.`
+    // v1.27.2: a linear DNG with no correction of its own (the owner's iPhone 16 Pro Max ProRAW has no OpcodeList at all):
+    // the phone corrected the lens before saving it
+    : m.linearDng ? (/^apple/i.test(m.make || '')
+      ? 'This ProRAW carries no lens correction of its own. The iPhone setting Camera ▸ Lens Correction straightens Ultra Wide and front camera photos before they are saved; the main camera\'s lens has little distortion. Use the sliders below if needed.'
+      : 'This RAW was developed in the camera (a linear DNG) and carries no lens correction of its own. Use the sliders below if needed, or pick a lens under Lens profile.')
     : m.lens ? `No Lensfun profile found for "${m.lens}". Pick it under Lens profile, or use the sliders below.` : 'This file does not name its lens (an adapted lens?). Pick it under Lens profile, or use the sliders below.';
 }
 

@@ -52,3 +52,12 @@ test('a DNG with its own correction: the Lens tab says so and it changes the pho
   expect(diff(on, await canvasFingerprint(page))).toBeGreaterThan(0.3);
   expect(errors).toEqual([]);
 });
+
+test('a linear DNG without its own correction says it has none (as the owner\'s iPhone ProRAW)', async ({ page }) => {
+  const errors = await fresh(page);
+  await openPhoto(page, 'linear.dng');
+  await page.click('[data-tab="lens"]');
+  await expect(page.locator('#lensinfo')).toContainText('carries no lens correction of its own');
+  await expect(page.locator('#lensinfo')).not.toContainText('No Lensfun profile');
+  expect(errors).toEqual([]);
+});
