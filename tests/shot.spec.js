@@ -198,3 +198,14 @@ test('a camera Lensfun knows gets its 35 mm equivalent from the crop factor', as
   expect(got.line).toContain('35MM');
   expect(got.none).toBe(0);
 });
+
+// v1.26.1: the X100's built-in lens wasn't found for lens correction: its files say "X100", Lensfun "FinePix X100"
+test('lens correction finds an X100\'s built-in lens by either name', async ({ page }) => {
+  await page.goto('index.html');
+  const got = await page.evaluate(async () => {
+    const { lensProfile } = await import('./js/lens.js');
+    const name = async (model) => (await lensProfile({ make: 'FUJIFILM', model, focal: 23, aperture: 4 })).name;
+    return [await name('X100'), await name('FinePix X100'), await name('X100S')];
+  });
+  expect(got).toEqual(['Fujifilm X100 & compatibles (Standard)', 'Fujifilm X100 & compatibles (Standard)', 'Fujifilm X100 & compatibles (Standard)']);
+});

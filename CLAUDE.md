@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.26.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.26.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.26.1</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.26.1'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 130 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 131 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -663,6 +663,13 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   Natura 1600, Pro 160S, Eterna 500 / Vivid from spectral_film_lut; and Cormorant Garamond on Instagram captions
   ("Nevermind"). Don't offer them again unless the owner asks. Mockup scripts: spectral_film_lut's own prints are much
   harder than the spektrafilm looks; exposure for 18% grey → 117 found by bisection on exp_comp with linear input.
+- v1.26.1: **lens correction for the Fujifilm X100** (the owner: "Our lens correction doesn't name the lens on things like Fuji
+  x100 or iPhone"). Lensfun has the X100's built-in lens ("X100 & compatibles (Standard)": distortion, TCA, vignetting) under the
+  camera "FinePix X100"; the files say "X100", so `findCamera` missed it and `builtInLens` never ran (v1.24.1 fixed the same
+  names for the crop factor only). `cameraIn` in lens.js tries both names for both. iPhone: Lensfun has only the XS; HEIC/JPEG
+  come corrected by the phone; ProRAW likely carries Apple's own correction in DNG opcodes (not read yet; needs the owner's
+  file). Next, asked for: a **lens picker** like Lightroom's (the owner: "Fur sat when we use a Sony mirrorless with an old lens
+  from Nikon or Pentax"): mockups first. Test: `tests/shot.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
