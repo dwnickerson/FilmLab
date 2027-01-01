@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.27.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.27.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.27.1</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.27.1'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 133 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 135 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -685,6 +685,20 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   for RAWs). `lensFor(item)` in main.js works the profile out again when the pick changes (`lensKey`), from ensurePreview,
   so exports get it. EXIF: `withLens` in exif.js (LensModel, FocalLength, FNumber; typed camera details still win).
   Shaders untouched. Test: `tests/v127.spec.js`.
+
+- v1.27.1: **a DNG's own lens correction** (the owner: "Now read Apple's lens correction from ProRAW files"). `inspectTiff` keeps
+  OpcodeList1/2/3 (51008/51009/51022, type UNDEFINED) as copied bytes; `dngLensOpcodes` (tiff.js) reads OpcodeList3's
+  WarpRectilinear (1) and FixVignetteRadial (3), layout and formulas from the DNG spec 1.4 and Adobe's DNG SDK
+  (`dng_lens_correction.cpp`, read from GoPro's gpr copy); `decodeRaw` puts it in `img.meta.dngLens` (JPEG XL and LibRaw paths,
+  not the browser/preview fallbacks, which come developed). `dngProfile` (lens.js) fits it to the shader's models in JavaScript
+  (shaders untouched): green plane → poly5 (k0 divided out), red/blue ratio → TCA poly3 over the source radius, 1/gain → pa
+  vignetting; Kd = Kv = 1 (r = 1 at the corner for a centred optical centre). Tangential terms, off-centre centres and GainMap
+  (colour shading, opcode 9) are not applied. Auto uses the file's correction before Lensfun; a lens picked by hand wins. Lens
+  tab: "Profile: the camera's own correction, saved in the file by the …". **Not yet checked on a real ProRAW** (none here):
+  whether Apple's files carry these opcodes, and which. Fixture `opcodes.dng` by `tools/make_opcode_dng.py`; test
+  `tests/v1271.spec.js` (fit within 0.5 px on a 4032 × 3024 picture, 1% vignetting).
+- Also asked: Super-Takumar 28 / 35 / 105 "missing". Lensfun (87f8212, newest) has 7 Takumars only: Super-Takumar 50 f/1.4 and 55
+  f/1.8, Super-Multi-Coated 28 f/3.5 and 400 f/5.6, SMC Takumar 50 f/1.4, 135 f/2.5 (two); no 35 or 105.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

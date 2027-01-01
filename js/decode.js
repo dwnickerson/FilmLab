@@ -2,7 +2,7 @@
 // else through the browser. Out comes scene-linear sRGB/Rec.709 light as
 // RGBA half floats, 1.0 = the camera's white.
 import LibRaw from '../vendor/libraw/index.js';
-import { inspectTiff, exposureBias, fujiSim } from './tiff.js';
+import { inspectTiff, exposureBias, fujiSim, dngLensOpcodes } from './tiff.js';
 import { toHalf, halfToFloat } from './half.js';
 import { wbData } from './kelvin.js';
 import { using } from './idle.js';
@@ -135,9 +135,11 @@ export async function decodeRaw(file, { full = false, maxLong = 2048, recover = 
   // DNG BaselineExposure: how far the camera maker says the picture should be brightened for its default
   // look (Lightroom applies it; LibRaw doesn't). iPhone ProRAW: about +1.6 EV.
   const baseline = pre?.dng ? +(pre.raw?.[50730] ?? pre.ifd0?.[50730]) || 0 : 0;
+  const dngLens = pre?.dng ? dngLensOpcodes(pre) : null;   // the file's own lens correction (iPhone ProRAW…), v1.27.1
   if (pre?.compression === 52546 && pre.raw?.[262] === 34892) {
     try {
       const img = await decodeLinearJxl(buf, pre, { maxLong });
+      if (dngLens) img.meta.dngLens = dngLens;
       img.recover = false;
       img.baseEV = BASE_EV - bias + baseline;
       return img;
@@ -151,6 +153,7 @@ export async function decodeRaw(file, { full = false, maxLong = 2048, recover = 
     const img = await libraw(file, new Uint8Array(buf), { full, maxLong, recover });
     img.recover = recover;
     img.baseEV = BASE_EV - bias + baseline;
+    if (dngLens) img.meta.dngLens = dngLens;
     if (sim) img.meta.sim = sim;          // the film simulation set in the camera (Fujifilm): its look is marked
     return img;
   } catch (e) {

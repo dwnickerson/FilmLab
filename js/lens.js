@@ -161,8 +161,59 @@ export async function lensList() {
 // a prime's focal length from its name ("Nikon AI-S Nikkor 50mm f/1.4" -> 50), 0 for a zoom
 export const primeFocal = (name) => { const f = focals(String(name || '')); return f && f[0] === f[1] ? f[0] : 0; };
 
-// meta: { make, model, lens, lensMake, focal, aperture, focal35 }; pick: { lens: id, focal, aperture } or null (Auto)
+// v1.27.1: the correction a DNG carries for itself (dngLensOpcodes in tiff.js) as the shader's lens profile, in JavaScript
+// only (shaders.js untouched). The DNG SDK maps each output pixel at radius r (r = 1 at the farthest corner from the
+// optical centre, the picture's half-diagonal when the centre is the middle, as the shader's r) to the source at
+// r·(k0 + k1 r² + k2 r⁴ + k3 r⁶) per colour, and multiplies the source by 1 + k0 r² + k1 r⁴ + … + k4 r¹⁰ for vignetting.
+// The shader has 1 + a r² + b r⁴ for distortion (the green plane, k0 taken out: autoscale zooms it anyway), red and blue
+// at c0 + c1 r + c2 r² times green's source radius, and divides by 1 + v1 r² + v2 r⁴ + v3 r⁶: each fitted by least squares
+// over r in 0..1. Tangential terms and an off-centre optical centre are left out (the shader has neither).
+function fit(xs, ys, terms) {         // least squares: ys ≈ Σ c_j · terms(x)_j
+  const n = terms(0).length, A = Array.from({ length: n }, () => new Array(n + 1).fill(0));
+  xs.forEach((x, i) => { const t = terms(x); for (let j = 0; j < n; j++) { for (let k = 0; k < n; k++) A[j][k] += t[j] * t[k]; A[j][n] += t[j] * ys[i]; } });
+  for (let j = 0; j < n; j++) {       // Gauss-Jordan with partial pivoting
+    let m = j; for (let k = j + 1; k < n; k++) if (Math.abs(A[k][j]) > Math.abs(A[m][j])) m = k;
+    [A[j], A[m]] = [A[m], A[j]];
+    const piv = A[j][j] || 1e-12;
+    for (let k = j; k <= n; k++) A[j][k] /= piv;
+    for (let r = 0; r < n; r++) if (r !== j) { const f = A[r][j]; for (let k = j; k <= n; k++) A[r][k] -= f * A[j][k]; }
+  }
+  return A.map((row) => row[n]);
+}
+export function dngProfile(op, camera = null) {
+  if (!op) return null;
+  const out = { ...NO_LENS, name: 'the correction saved in the file', camera, fromFile: true, has: { distortion: false, ca: false, vignetting: false } };
+  const rs = Array.from({ length: 65 }, (_, i) => i / 64);
+  const ratio = (K, r) => K[0] + r * r * (K[1] + r * r * (K[2] + r * r * K[3]));
+  const w = op.warp;
+  if (w) {
+    const G = w.planes[Math.min(1, w.planes.length - 1)], k0 = G[0] || 1;
+    const bent = rs.some((r) => Math.abs(ratio(G, r) / k0 - 1) > 1e-4);
+    if (bent) {
+      const [a, b] = fit(rs, rs.map((r) => ratio(G, r) / k0 - 1), (r) => [r * r, r ** 4]);
+      out.distModel = 2; out.distK = [a, b, 0]; out.has.distortion = true;
+    }
+    if (w.planes.length >= 3) {
+      const rd = rs.map((r) => r * ratio(G, r) / k0);
+      const tca = (P) => fit(rd, rs.map((r) => ratio(P, r) / ratio(G, r)), (x) => [1, x, x * x]);
+      const R = tca(w.planes[0]), B = tca(w.planes[2]);
+      if ([...R, ...B].some((c, i) => Math.abs(c - (i % 3 === 0 ? 1 : 0)) > 1e-5)) { out.tcaModel = 2; out.tcaR = R; out.tcaB = B; out.has.ca = true; }
+    }
+  }
+  if (op.vig && op.vig.k.some((k) => Math.abs(k) > 1e-6)) {
+    const gain = (r) => { const x = r * r; let s = 0; for (let i = 4; i >= 0; i--) s = x * (op.vig.k[i] + s); return 1 + s; };
+    out.vigK = fit(rs, rs.map((r) => 1 / Math.max(gain(r), 0.05) - 1), (r) => [r * r, r ** 4, r ** 6]);
+    out.has.vignetting = true;
+  }
+  return out.has.distortion || out.has.ca || out.has.vignetting ? out : null;
+}
+
+// meta: { make, model, lens, lensMake, focal, aperture, focal35, dngLens }; pick: { lens: id, focal, aperture } or null (Auto)
 export async function lensProfile(meta, pick = null) {
+  if (!pick?.lens && meta?.dngLens) {     // Auto: the file's own correction first (as Lightroom does for a DNG)
+    const p = dngProfile(meta.dngLens, join(meta.make || '', meta.model || '').trim() || null);
+    if (p) return p;
+  }
   const db = await loadDb();
   const cam = cameraIn(db, meta?.make, meta?.model);
   let lens, focal = meta?.focal, aperture = meta?.aperture;
