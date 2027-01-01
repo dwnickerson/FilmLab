@@ -20,7 +20,7 @@ export function upscalePlan(sw, sh, up, maxLong, limit) {
 import { outputSize, geometry } from './geometry.js';
 import { edgeName } from './contact.js';
 import { halfToFloat, toHalf } from './half.js';
-import { exifFields, withShot, exifSegment, exifTiff, xmpSegment, xmpPacket, withExif, tiffFile, webpWithMeta, avifWithMeta } from './exif.js';
+import { exifFields, withShot, withLens, exifSegment, exifTiff, xmpSegment, xmpPacket, withExif, tiffFile, webpWithMeta, avifWithMeta } from './exif.js';
 import { Zip, ZipPassThrough } from '../vendor/fflate/fflate.js';
 
 // the browser's own encoder: JPEG everywhere, WebP in Chrome, Edge and Firefox (null where it can't)
@@ -476,7 +476,7 @@ async function developOne(R, item, opts) {
       // camera info (mockup C): each photo's camera and exposure along the top edge, above it, like the
       // printing on a film's edge; in the caption's colour, one size for both, small enough to fit over its photo
       const lines = await Promise.all(halves.map(async (h) => {
-        const cl = cameraLine(withShot(await exifFields(h.file, h.img).catch(() => ({})), h.shot));
+        const cl = cameraLine(withShot(withLens(await exifFields(h.file, h.img).catch(() => ({})), h.settings), h.shot));
         return cl ? [cl.camera, cl.settings].filter(Boolean).join(' · ') : '';
       }));
       const font = (n) => `500 ${n}px "IBM Plex Mono", ui-monospace, monospace`;
@@ -580,7 +580,7 @@ async function developOne(R, item, opts) {
   async function meta() {
     let f = {};
     try { f = await exifFields(item.file, item.img); } catch { /* none */ }
-    return { ...withShot(f, item.shot), caption: tags?.caption, comment: tags?.comment, artist: frame?.mode === 'art' ? String(frame.name || '').trim() : '' };
+    return { ...withShot(withLens(f, item.settings), item.shot), caption: tags?.caption, comment: tags?.comment, artist: frame?.mode === 'art' ? String(frame.name || '').trim() : '' };
   }
   async function encode8(px, w, h) {
   // the camera details, the film and the edits go into every format: EXIF and XMP

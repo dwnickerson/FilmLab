@@ -27,6 +27,7 @@ export const DEFAULTS = Object.freeze({
   temp: 0, tint: 0, vibrance: 0, saturation: 0,
   film: null, strength: 1, grain: 1, halation: 1,
   lensAuto: true, distortion: 0, vignette: 0, fringe: 0,
+  lensPick: null, lensFocal: 0, lensAperture: 0,   // a lens picked by hand (v1.27.0): its lensList id, the focal length and f-number typed
   rotate: 0, flip: false, straighten: 0, aspect: 'original', cropX: 0, cropY: 0, half: null,
   nrLuma: 0, nrColor: 0, sharpen: 0, recover: false, texture: 0,
   curve: null,

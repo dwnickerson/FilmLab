@@ -1,6 +1,6 @@
 import { Renderer, DEFAULTS, BANDS, curveSamples, estimateNegative, GRADE_ZONES, gradeOf, wbGains, negInv } from './renderer.js';
 import { decode, decodeRaw, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
-import { lensProfile, NO_LENS, cropFactor } from './lens.js';
+import { lensProfile, NO_LENS, cropFactor, lensList, primeFocal } from './lens.js';
 import { autoAdjust, autoWhiteBalance } from './auto.js';
 import { kelvinOf, setKelvin, slidersFor } from './kelvin.js';
 import { geometry, ASPECTS, BORDERS, apply, invert } from './geometry.js';
@@ -418,7 +418,7 @@ document.querySelectorAll('[data-fold]').forEach((h) => {
   h.onclick = () => { const f = !h.classList.contains('folded'); store(key, f); show(f); };
 });
 let presets = keep('presets', []);
-const PRESET_SKIP = new Set(['removals', 'lensBlur', 'auto', 'masks', 'rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'half']);
+const PRESET_SKIP = new Set(['lensPick', 'lensFocal', 'lensAperture', 'removals', 'lensBlur', 'auto', 'masks', 'rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'half']);
 let presetFilter = '';
 function buildPresets() {
   const box = $('#presets');
@@ -644,15 +644,18 @@ const STEP_NAMES = {
   film: 'Film look', auto: 'Auto', curve: 'Tone curve', tone: 'Split toning', grade: 'Color grading', bw: 'Black & white',
   mix: 'Color mixer', masks: 'Masks', spots: 'Spots', removals: 'Remove objects', lensBlur: 'Lens blur', crop: 'Crop',
   aspect: 'Aspect ratio', half: 'Diptych framing', rotate: 'Rotate', flip: 'Flip', border: 'Border', negative: 'Film negative', recover: 'Recover highlights',
-  mist: 'Diffusion filter', lensAuto: 'Lens profile', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern', kelvin: 'White balance',
+  mist: 'Diffusion filter', lensAuto: 'Lens profile', lensPick: 'Lens profile', lensFocal: 'Lens focal length', lensAperture: 'Lens aperture', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern', kelvin: 'White balance',
 };
 // every setting a step changed, "name: before → after", for the History tooltip and Reset's message
-const SETTING_NAMES = { mist: 'Diffusion filter', mistAmt: 'Diffusion strength', lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', half: 'Diptych framing', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', film: 'Film look', bw: 'Black & white', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern' };
+const SETTING_NAMES = { lensPick: 'Lens profile', lensFocal: 'Lens focal length', lensAperture: 'Lens aperture', mist: 'Diffusion filter', mistAmt: 'Diffusion strength', lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', half: 'Diptych framing', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', film: 'Film look', bw: 'Black & white', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern' };
 function changeList(a, b) {
   const show = (k, v) => {
     if (v == null || (Array.isArray(v) && !v.length)) return 'none';
     if (typeof v === 'boolean') return v ? 'on' : 'off';
     if (k === 'film') return R.filmByKey?.[v]?.name || v;
+    if (k === 'lensPick') return String(v).split('|')[1] || v;
+    if (k === 'lensFocal') return v ? `${v} mm` : 'from the file';
+    if (k === 'lensAperture') return v ? `f/${v}` : 'from the file';
     if (k === 'rotate') return `${v * 90}°`;
     if (k === 'crop') return 'cropped';
     const d = Object.values(SLIDERS).flat().find((x) => x.key === k);
@@ -794,7 +797,7 @@ const TAB_KEYS = {
   color: ['temp', 'tint', 'vibrance', 'saturation', 'bw', 'mix', 'tone', 'grade', 'negative'],
   detail: ['aiDenoise', 'nrLuma', 'nrColor', 'sharpen', 'lensBlur'],
   local: ['masks', 'spots', 'removals'],
-  lens: ['lensAuto', 'distortion', 'vignette', 'fringe'],
+  lens: ['lensAuto', 'lensPick', 'lensFocal', 'lensAperture', 'distortion', 'vignette', 'fringe'],
   filters: ['mist', 'mistAmt'],
   crop: ['rotate', 'flip', 'straighten', 'aspect', 'crop', 'cropX', 'cropY', 'half', 'vertical', 'horizontal'],
 };
@@ -855,7 +858,7 @@ function syncUi() {
   drawCurve();
   syncMix();
   syncGrade();
-  syncSpots(); syncRemove(); syncLens();
+  syncSpots(); syncRemove(); syncLens(); syncLensPick();
   $('#auto').classList.toggle('on', !!s.auto);
   $('#auto').setAttribute('aria-pressed', String(!!s.auto));
   $('#auto').textContent = s.auto ? 'Auto ✓' : 'Auto';
@@ -1865,7 +1868,7 @@ async function readInfo(item) {
     const kws = [t.subject, t.Keywords].flat().filter((k) => typeof k === 'string' && k.trim());
     item.info = {
       time: time instanceof Date && !isNaN(time) ? time.getTime() : 0,
-      camera: model.toLowerCase().startsWith(make.split(' ')[0].toLowerCase()) ? model : `${make} ${model}`.trim(),
+      camera: model.toLowerCase().startsWith(make.split(' ')[0].toLowerCase()) ? model : `${make} ${model}`.trim(), make, model,
       lens: String(t.LensModel || t.Lens || '').trim(), iso: +(Array.isArray(t.ISO) ? t.ISO[0] : t.ISO) || 0,
       f: +t.FNumber || 0, mm: +t.FocalLength || 0,
       fileKeywords: [...new Set(kws.map((k) => k.trim()))],
@@ -2009,18 +2012,34 @@ function updateSelection() {
 }
 
 const cache = [];          // previews kept in memory (most recent last)
+// The lens profile for a photo (v1.27.0): the one picked by hand on the Lens tab, else Lensfun's guess from a RAW's
+// details (JPEGs come corrected by the camera). Worked out again only when the pick, focal length or aperture changed.
+const lensKeyOf = (s) => JSON.stringify([s.lensPick || null, s.lensFocal || 0, s.lensAperture || 0]);
+async function lensFor(item, img = item.img) {
+  const s = item.settings, key = lensKeyOf(s);
+  if (!img || (item.lensKey === key && item.lens)) return false;
+  const pick = s.lensPick ? { lens: s.lensPick, focal: +s.lensFocal || 0, aperture: +s.lensAperture || 0 } : null;
+  const i = item.info || {}, meta = { make: i.make, model: i.model, focal: i.mm, aperture: i.f, ...(img.meta || {}) };
+  const lens = img.raw || pick ? await lensProfile(meta, pick).catch(() => NO_LENS) : NO_LENS;
+  if (lensKeyOf(item.settings) !== key || (item.img && item.img !== img)) return false;   // changed again meanwhile: that call wins
+  item.lens = lens; item.lensKey = key;
+  return true;
+}
+
 async function ensurePreview(item) {
-  if (item.img) return item.img;
+  if (item.img) { await lensFor(item); return item.img; }
   const twin = items.find((i) => i !== item && i.file === item.file && i.img && !!i.img.recover === !!item.settings.recover);
   if (twin) {
     // a virtual copy: the same decode, its own AI fixes
     const t = twin.img;
     item.img = t.fixSig === fixSig(item.settings) ? t : { ...t, half: t.base || t.half, base: null, fixSig: '' };
-    item.lens = twin.lens;
+    item.lens = twin.lens; item.lensKey = twin.lensKey;
+    await lensFor(item);
     return slowFixes(item.settings) ? item.img : withFixes(item, item.img, previewProgress(item));
   }
   const img = await decode(item.file, { maxLong: Math.min(2048, R.maxTex), recover: !!item.settings.recover });
-  item.lens = img.raw ? await lensProfile(img.meta).catch(() => NO_LENS) : NO_LENS;
+  item.lens = null; item.lensKey = null;
+  await lensFor(item, img);
   // Lens blur and AI denoise can take a while (and download a model): the photo shows first,
   // select() then runs them (refix) with their progress over the photo
   item.img = slowFixes(item.settings) ? img : await withFixes(item, img, previewProgress(item));
@@ -2700,11 +2719,62 @@ function showInfo() {
   const m = cur.img.meta || {};
   showDetails(cur);
   const L = cur.lens;
-  $('#lensinfo').textContent = !cur.img.raw
+  const picked = cur.settings.lensPick;
+  $('#lensinfo').textContent = picked && !L?.name
+    ? 'This lens is a zoom: type the focal length you shot at, below.'
+    : picked ? `Profile: ${L.name}${L.camera ? ` on ${L.camera}` : ''} — corrects ${Object.entries(L.has || {}).filter(([, v]) => v).map(([k]) => k === 'ca' ? 'color fringing' : k).join(', ') || 'nothing (Lensfun has no measurements for it)'}.`
+    : !cur.img.raw
     ? 'JPEGs carry the camera\'s own corrections already. Use the sliders below if needed.'
     : L?.name ? `Profile: ${L.name}${L.camera ? ` on ${L.camera}` : ''} — corrects ${Object.entries(L.has).filter(([, v]) => v).map(([k]) => k === 'ca' ? 'color fringing' : k).join(', ')}.`
-    : m.lens ? `No Lensfun profile found for "${m.lens}". Use the sliders below.` : 'This file does not name its lens. Use the sliders below.';
+    : m.lens ? `No Lensfun profile found for "${m.lens}". Pick it under Lens profile, or use the sliders below.` : 'This file does not name its lens (an adapted lens?). Pick it under Lens profile, or use the sliders below.';
 }
+
+// ---- the lens picker (v1.27.0, mockup C): Setup Auto / Custom, Make, Model, focal length, aperture
+let lenses = null, lensCustom = false, lensFor_ = null;
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+async function lensMenus() {
+  lenses ??= await lensList();
+  const makes = [...new Set(lenses.map((l) => l.maker))];
+  $('#lensmake').innerHTML = '<option value="">Choose…</option>' + makes.map((m) => `<option>${esc(m)}</option>`).join('');
+}
+function lensModels(maker, id) {
+  const list = (lenses || []).filter((l) => l.maker === maker);
+  $('#lensmodel').innerHTML = '<option value="">Choose a lens…</option>' + list.map((l) => `<option value="${esc(l.id)}">${esc(l.name.startsWith(maker + ' ') ? l.name.slice(maker.length + 1) : l.name)}</option>`).join('');
+  $('#lensmodel').value = id && list.some((l) => l.id === id) ? id : '';
+}
+async function syncLensPick() {
+  if (!cur) return;
+  const s = cur.settings, item = cur;
+  if (lensFor_ !== item) { lensFor_ = item; lensCustom = !!s.lensPick; }
+  if (s.lensPick) lensCustom = true;
+  $('#lenssetup').value = lensCustom ? 'custom' : 'auto';
+  $('#lensprof').classList.toggle('custom', lensCustom);
+  if (lensCustom) {
+    await lensMenus();
+    if (item !== cur) return;
+    const l = s.lensPick && lenses.find((x) => x.id === s.lensPick);
+    const maker = l?.maker || $('#lensmake').value || '';
+    $('#lensmake').value = maker;
+    lensModels(maker, s.lensPick);
+  }
+  const f = $('#lensfocal'), a = $('#lensap');
+  if (document.activeElement !== f) f.value = s.lensFocal ? `${s.lensFocal} mm` : '';
+  if (document.activeElement !== a) a.value = s.lensAperture ? `f/${s.lensAperture}` : '';
+  const prime = s.lensPick ? primeFocal(String(s.lensPick).split('|')[1]) : 0;
+  f.placeholder = prime ? `${prime} mm` : cur.info?.mm ? `${+cur.info.mm.toFixed(1)} mm` : 'mm';
+  a.placeholder = cur.info?.f ? `f/${+cur.info.f.toFixed(1)}` : 'f/';
+  if (await lensFor(item) && item === cur) { requestRender(); showInfo(); }
+}
+$('#lenssetup').onchange = async (e) => {
+  lensCustom = e.target.value === 'custom';
+  if (!lensCustom && cur?.settings.lensPick) set({ lensPick: null, lensFocal: 0, lensAperture: 0 });
+  else syncLensPick();
+};
+$('#lensmake').onchange = (e) => lensModels(e.target.value, null);
+$('#lensmodel').onchange = (e) => { if (e.target.value) set({ lensPick: e.target.value }); };
+const lensNum = (v) => { const n = parseFloat(String(v).replace(',', '.').replace(/^f\s*\/?\s*/i, '')); return n > 0 && n < 5000 ? +n.toFixed(2) : 0; };
+$('#lensfocal').onchange = (e) => { const v = lensNum(e.target.value); e.target.value = v ? `${v} mm` : ''; set({ lensFocal: v }); };
+$('#lensap').onchange = (e) => { const v = lensNum(e.target.value); e.target.value = v ? `f/${v}` : ''; set({ lensAperture: v }); };
 
 // ------------------------------------------------------------------ actions
 $('#open').addEventListener('change', (e) => { openFiles(e.target.files); e.target.value = ''; });
@@ -3041,7 +3111,7 @@ const PASTE_GROUPS = [
   ['color', 'Color (white balance, black & white, mixer, grading)', ['temp', 'tint', 'vibrance', 'saturation', 'bw', 'mix', 'tone', 'grade']],
   ['negative', 'Film negative', ['negative']],
   ['detail', 'Detail (AI denoise, noise reduction, sharpening)', ['aiDenoise', 'nrLuma', 'nrColor', 'sharpen']],
-  ['lens', 'Lens corrections', ['lensAuto', 'distortion', 'vignette', 'fringe']],
+  ['lens', 'Lens corrections (and a lens picked by hand)', ['lensAuto', 'lensPick', 'lensFocal', 'lensAperture', 'distortion', 'vignette', 'fringe']],
   ['filters', 'Diffusion filter', ['mist', 'mistAmt']],
   ['areas', 'Masks (Local tab)', ['masks']],
   ['spots', 'Removed spots', ['spots']],
