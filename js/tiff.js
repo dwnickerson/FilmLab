@@ -15,7 +15,7 @@ export function inspectTiff(buf) {
   if (![42, 0x4f52, 0x5352, 0x55].includes(u16(2))) return null;   // TIFF, ORF, RW2 (CR3/RAF: see exposureBias)
   const ifds = [], seen = new Set();
   let exifAt;
-  const size = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8, 13: 4, 16: 8 };
+  const size = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8, 11: 4, 13: 4, 16: 8 };
   const str = (o, n) => { let s = ''; for (let i = 0; i < n && o + i < buf.byteLength; i++) { const c = v.getUint8(o + i); if (!c) break; s += String.fromCharCode(c); } return s.trim(); };
   function walk(off, depth) {
     while (off && off + 2 <= buf.byteLength && !seen.has(off) && depth < 4) {
@@ -35,8 +35,11 @@ export function inspectTiff(buf) {
           };
           tags[tag] = count === 1 ? rat(0) : Array.from({ length: Math.min(count, 64) }, (_, k) => rat(k));   // e.g. DNG colour matrices
         }
-        else if (type === 7 && (tag === 51008 || tag === 51009 || tag === 51022) && at + count <= buf.byteLength) {
+        else if (type === 7 && (tag === 51008 || tag === 51009 || tag === 51022 || tag === 52525) && at + count <= buf.byteLength) {
           tags[tag] = new Uint8Array(buf.slice(at, at + count));   // DNG OpcodeList1/2/3: copied (the file's bytes go to LibRaw after)
+        }
+        else if (type === 11 && at + bytes <= buf.byteLength) {   // FLOAT: e.g. ProfileToneCurve
+          tags[tag] = count === 1 ? v.getFloat32(at, le) : Array.from({ length: Math.min(count, 4096) }, (_, k) => v.getFloat32(at + k * 4, le));
         }
         else if (type === 1 || type === 3 || type === 4 || type === 13) {   // BYTE: e.g. DNGVersion
           if (at + bytes > buf.byteLength) continue;
@@ -67,6 +70,7 @@ export function inspectTiff(buf) {
   const valid = previews.filter((p) => p.offset + p.length <= buf.byteLength && v.getUint16(p.offset) === 0xffd8);
   valid.sort((a, b) => b.length - a.length);
   return {
+    le,
     make: first[271] || '', model: first[272] || '', dng: first[50706] !== undefined,
     bias: ifds.find((t) => typeof t[37380] === 'number')?.[37380],   // EXIF ExposureBiasValue
     raw: rawIfd || null, ifd0: first,     // the raw picture's tags and IFD0's (a linear DNG is developed from them)
@@ -158,4 +162,32 @@ export function dngLensOpcodes(info) {
     at = p + size;
   }
   return out.warp || out.vig ? out : null;
+}
+
+// v1.28.0: Apple's local tone map in a ProRAW, DNG 1.6's ProfileGainTableMap (52525, in the raw picture's IFD): a grid over the
+// picture (MapPointsV × MapPointsH) with MapPointsN gains per point, picked by how bright the pixel is. Layout as the DNG SDK and
+// MOD-ISP (MIT, src/modisp/metadata/tag_readers.py) read it, in the file's byte order: points V, H (uint32), spacing V, H and
+// origin V, H (double, in shares of the picture), points N (uint32), the five input weights (float: r, g, b, min, max), then the
+// gains (float) row by row, N per point.
+export function gainTableMap(info) {
+  const bytes = info?.raw?.[52525];
+  if (!(bytes instanceof Uint8Array) || bytes.length < 64) return null;
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), le = !!info.le;
+  const pv = v.getUint32(0, le), ph = v.getUint32(4, le), pn = v.getUint32(40, le);
+  if (!(pv > 0 && ph > 0 && pn > 0) || 64 + pv * ph * pn * 4 > bytes.length) return null;
+  const gains = new Float32Array(pv * ph * pn);
+  for (let i = 0; i < gains.length; i++) gains[i] = v.getFloat32(64 + i * 4, le);
+  return {
+    pv, ph, pn, sv: v.getFloat64(8, le), sh: v.getFloat64(16, le), ov: v.getFloat64(24, le), oh: v.getFloat64(32, le),
+    weights: [0, 1, 2, 3, 4].map((k) => v.getFloat32(44 + k * 4, le)), gains,
+  };
+}
+
+// ProfileToneCurve (50940, FLOAT pairs in → out, 0..1, in IFD0 in a ProRAW): the curve a DNG profile puts after exposure
+export function profileToneCurve(info) {
+  const c = info?.raw?.[50940] ?? info?.ifd0?.[50940];
+  if (!Array.isArray(c) || c.length < 4 || c.length % 2) return null;
+  const x = c.filter((_, i) => i % 2 === 0), y = c.filter((_, i) => i % 2 === 1);
+  for (let i = 1; i < x.length; i++) if (!(x[i] > x[i - 1])) return null;
+  return { x, y };
 }

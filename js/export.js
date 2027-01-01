@@ -504,10 +504,10 @@ async function developOne(R, item, opts) {
   // fresh decode would. Not with lens blur, which hands its pixels to a worker (the copy would go).
   const full = item.full;
   if (preview) img = item.img;
-  else if (full?.base && !halfDecode && !(item.settings.lensBlur?.amount > 0) && !!full.recover === !!(isRaw(item.file) && item.settings.recover)) {
+  else if (full?.base && !halfDecode && !(item.settings.lensBlur?.amount > 0) && !!full.recover === !!(isRaw(item.file) && item.settings.recover) && !!full.toneMap === !!(item.settings.appleTone && full.meta?.toneMap)) {
     img = { ...full, half: full.base, fixSig: undefined, fixTok: undefined, preBlur: undefined, denP: undefined };
   } else if (isRaw(item.file)) {
-    img = await decodeRaw(item.file, { full: !halfDecode, maxLong: Math.min(limit, halfDecode ? limit : Infinity), recover: !!item.settings.recover });
+    img = await decodeRaw(item.file, { full: !halfDecode, maxLong: Math.min(limit, halfDecode ? limit : Infinity), recover: !!item.settings.recover, toneMap: !!item.settings.appleTone });
   } else {
     img = await decode(item.file, { maxLong: limit });
   }

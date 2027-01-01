@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.27.2</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.27.2'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.28.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.28.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 136 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 15 min, 140 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -705,6 +705,30 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   says it carries no correction of its own (and, from Apple, what that setting does). Test: `tests/v1271.spec.js`.
 - Also asked: Super-Takumar 28 / 35 / 105 "missing". Lensfun (87f8212, newest) has 7 Takumars only: Super-Takumar 50 f/1.4 and 55
   f/1.8, Super-Multi-Coated 28 f/3.5 and 400 f/5.6, SMC Takumar 50 f/1.4, 135 f/2.5 (two); no 35 or 105.
+
+## v1.28.0: Apple's tone map for iPhone ProRAW
+
+- The owner said yes to applying Apple's local tone map with a switch, then "Go with your recommendation" after seeing their
+  photo four ways (Filmlab, the map only: flat and bright, the map + Apple's tone curve, Apple's own preview) and two places
+  (X: a box under Recover blown highlights, Y: "Start from" at the top of Light): **the map and the curve, X, off by default**.
+- `gainTableMap` / `profileToneCurve` in tiff.js read ProfileGainTableMap (52525, UNDEFINED, in the raw SubIFD, the file's byte
+  order: points V, H; spacing V, H, origin V, H as doubles; points N at byte 40; five input weights at 44; gains from 64) and
+  ProfileToneCurve (50940, FLOAT pairs, in IFD0; `inspectTiff` now reads FLOAT tags). Layout and order from MOD-ISP (MIT,
+  KaranpreetRaja/modisp, after the DNG SDK): linear ProPhoto → map (place on the grid from pixel centres in the stored picture,
+  weight = weights · (r, g, b, min, max) × 2^BaselineExposure clipped 0..1, index weight × N, trilinear) → × 2^BaselineExposure,
+  clip 0..1 → curve by RGBTone (max and min through the curve, the middle kept in its place) → linear sRGB. Done in
+  `decodeLinearJxl` (`appleLook`) while the tiles are put together, so **shaders untouched**; such a decode has `baseEV` 0 (the
+  exposure is in the look) and `toneMap: true`. The Exposure slider and the rest then work on that result (not exactly Adobe's
+  order, where exposure comes before the curve; that would need the curve in the shader).
+- Setting `appleTone` (false), Light tab box `#appletone` in `#appletonerow`, shown when `img.meta.toneMap` (the file has a map);
+  main.js `decodeOpts` / `sameDecode` (recover and the tone map together) in `set`, `after`, `redecode` (the other decode kept in
+  `item.alt`; `baseEV` only carried over when both decodes are the same kind), `ensureFull`, `ensurePreview` (twins), `fixSig`,
+  denoise and depth keys; export.js decodes with it and reuses the zoomed full size only when it matches. History "Apple's tone
+  map", Paste with Light. Only for ProRAW saved as JPEG XL (the path that reads the tags); ProfileGainTableMap2 (52544) isn't read.
+- The owner's IMG_2447.DNG (48 × 64 points, N 257, weights ≈ 0.012 / 0.042 / 0.004 / 0 / 0.058, gains 0.12–1.87; a 257-point
+  curve): mean difference from Apple's preview 11.7 levels (20.7 without), middle grey 142 vs Apple's 131; a little deeper blacks
+  and less warmth than Apple's. Fixtures `tonemap-jxl.dng` (straight curve) and `tonemap-curve-jxl.dng` by
+  `tools/add_tone_map.py` (gain 2 → 1 across the stored picture). Test: `tests/v128.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 

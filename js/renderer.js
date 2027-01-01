@@ -29,7 +29,7 @@ export const DEFAULTS = Object.freeze({
   lensAuto: true, distortion: 0, vignette: 0, fringe: 0,
   lensPick: null, lensFocal: 0, lensAperture: 0,   // a lens picked by hand (v1.27.0): its lensList id, the focal length and f-number typed
   rotate: 0, flip: false, straighten: 0, aspect: 'original', cropX: 0, cropY: 0, half: null,
-  nrLuma: 0, nrColor: 0, sharpen: 0, recover: false, texture: 0,
+  nrLuma: 0, nrColor: 0, sharpen: 0, recover: false, appleTone: false, texture: 0,
   curve: null,
   tone: null,     // split toning (older edits): [shadow hue°, shadow sat, highlight hue°, highlight sat, balance]
   grade: null,    // colour grading: { shadows, mids, highs, global: [hue°, amount 0..1, luminance -1..1], blend 0..1, balance -1..1 }
