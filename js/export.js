@@ -188,17 +188,27 @@ export const IG = { width: 1080, max: 4096, wide: 1.91, tall: 3 / 4 };
 // Prints (v1.32.0; the owner picked mockup A: For print… in the Size menu, both fits, every size listed, a fine-art
 // print on the chosen paper). The file is the paper at 300 pixels per inch, turned the way the photo is.
 export const PPI = 300;
+// Print sizes (v1.32.0; v1.34.1: every size CVS, Walgreens and Walmart print, from the owner's list), grouped as the shops do
+export const PAPER_GROUPS = ['Wallets and small', 'Standard and digital ratios', 'Squares', 'Posters and panoramic', 'Office paper'];
+// posters from 20 × 24 up are made at 200 ppi (a 24 × 36 at 300 would be 78 MP, too much for a phone; labs print posters
+// from 150–200 ppi), everything else at PPI
+const P = (key, name, w, h, g, ppi = PPI) => ({ key, name, in: [w, h], group: PAPER_GROUPS[g], ppi });
 export const PAPERS = [
-  { key: '4x6', name: '4 × 6 in', in: [4, 6] }, { key: '5x7', name: '5 × 7 in', in: [5, 7] },
-  { key: '8x8', name: '8 × 8 in (square)', in: [8, 8] }, { key: '8x10', name: '8 × 10 in', in: [8, 10] },
-  { key: '8.5x11', name: '8.5 × 11 in (Letter)', in: [8.5, 11] }, { key: '11x14', name: '11 × 14 in', in: [11, 14] },
-  { key: '12x18', name: '12 × 18 in', in: [12, 18] }, { key: '16x20', name: '16 × 20 in', in: [16, 20] },
-  { key: 'a4', name: 'A4 (21 × 29.7 cm)', in: [210 / 25.4, 297 / 25.4] }, { key: 'a3', name: 'A3 (29.7 × 42 cm)', in: [297 / 25.4, 420 / 25.4] },
+  P('2x3', '2 × 3 in (wallet)', 2, 3, 0), P('2.5x3.5', '2.5 × 3.5 in (wallet)', 2.5, 3.5, 0),
+  P('4x5.3', '4 × 5.3 in (true digital, 3:4)', 4, 16 / 3, 1), P('4x6', '4 × 6 in', 4, 6, 1), P('5x7', '5 × 7 in', 5, 7, 1),
+  P('6x8', '6 × 8 in', 6, 8, 1), P('8x10', '8 × 10 in', 8, 10, 1), P('8x12', '8 × 12 in', 8, 12, 1),
+  P('4x4', '4 × 4 in', 4, 4, 2), P('5x5', '5 × 5 in', 5, 5, 2), P('6x6', '6 × 6 in', 6, 6, 2), P('8x8', '8 × 8 in', 8, 8, 2),
+  P('12x12', '12 × 12 in', 12, 12, 2),
+  P('11x14', '11 × 14 in', 11, 14, 3), P('12x16', '12 × 16 in', 12, 16, 3), P('12x18', '12 × 18 in', 12, 18, 3),
+  P('16x20', '16 × 20 in', 16, 20, 3), P('20x24', '20 × 24 in', 20, 24, 3, 200), P('20x30', '20 × 30 in', 20, 30, 3, 200),
+  P('24x36', '24 × 36 in', 24, 36, 3, 200), P('8x20', '8 × 20 in (panoramic)', 8, 20, 3),
+  P('8.5x11', '8.5 × 11 in (Letter)', 8.5, 11, 4), P('a4', 'A4 (21 × 29.7 cm)', 210 / 25.4, 297 / 25.4, 4), P('a3', 'A3 (29.7 × 42 cm)', 297 / 25.4, 420 / 25.4, 4),
 ];
-export const paperOf = (key) => PAPERS.find((p) => p.key === key) || PAPERS[3];
+export const paperOf = (key) => PAPERS.find((p) => p.key === key) || PAPERS.find((p) => p.key === '8x10');
+export const paperPpi = (key) => paperOf(key).ppi;
 // the paper in pixels, upright for an upright photo (or a square one), on its side for a wide one
 export function paperPx(key, pw, ph, scale = 1) {
-  const [a, b] = paperOf(key).in, px = (v) => Math.max(1, Math.round(v * PPI * scale));
+  const [a, b] = paperOf(key).in, q = paperPpi(key), px = (v) => Math.max(1, Math.round(v * q * scale));
   return pw > ph ? [px(b), px(a)] : [px(a), px(b)];
 }
 // Where the photo goes on the paper. fill: the photo covers the paper (virt, the size it is drawn at; part, the piece of
@@ -643,7 +653,7 @@ async function developOne(R, item, opts) {
   async function meta() {
     let f = {};
     try { f = await exifFields(item.file, item.img); } catch { /* none */ }
-    return { ...withShot(withLens(f, item.settings), item.shot), caption: tags?.caption, comment: tags?.comment, artist: frame?.mode === 'art' ? String(frame.name || '').trim() : '', ppi: pl ? PPI : 0 };
+    return { ...withShot(withLens(f, item.settings), item.shot), caption: tags?.caption, comment: tags?.comment, artist: frame?.mode === 'art' ? String(frame.name || '').trim() : '', ppi: pl ? paperPpi(print.paper) : 0 };
   }
   async function encode8(px, w, h) {
   // the camera details, the film and the edits go into every format: EXIF and XMP
@@ -656,7 +666,7 @@ async function developOne(R, item, opts) {
     } catch { return pic; }      /* camera details are nice to have, not worth failing for */
   }
   let jpeg = await encodeJpeg(px, w, h, quality, 'image/jpeg', true);
-  if (pl) jpeg = await withPpi(jpeg, PPI);
+  if (pl) jpeg = await withPpi(jpeg, paperPpi(print.paper));
   // (the HDR JPEG's XMP is the gain map's: a JPEG holds one XMP packet, so keywords stay out of it)
   try { jpeg = await withExif(jpeg, exifSegment(await meta(), w, h), format === 'hdr' ? null : xmpSegment(xmpTags())); }
   catch { /* camera details are nice to have, not worth failing for */ }
@@ -688,7 +698,7 @@ export async function previewExport(R, jobs, k, opts, long = 1000) {
   const ig = opts.frame && opts.frame.mode !== 'caption';
   const pr = !dip && opts.print && opts.format !== 'hdr' ? opts.print : null;
   const o = { format: opts.format, sharpen: opts.sharpen, wm: opts.watermark, frame: dip ? null : ig ? { ...opts.frame, width: IG.width } : opts.frame, preview: true,   // (the same frame, drawn smaller)
-    print: pr, printScale: pr ? long / (Math.max(...paperOf(pr.paper).in) * PPI) : 1,
+    print: pr, printScale: pr ? long / (Math.max(...paperOf(pr.paper).in) * paperPpi(pr.paper)) : 1,
     maxLong: ig ? opts.maxLong : long, film: printedFilm(R, job[0]), halfFrame: dip ? halfFrameOf(R, job, k + 1, opts.bg, !!opts.frame?.camera) : null };
   const pic = await developOne(R, job[0], o);
   return { ...pic, size: exportSize(R, job, opts, dip) };
@@ -725,7 +735,7 @@ export function printPpi(R, item, { print, frame = null, up = 1 }) {
   const [pw, ph] = outputSize(item.settings, sw, sh);
   const pl = printLayout(pw, ph, print, frame);
   const shown = pl.frame ? frameLayout(pw, ph, pl.frame).w : pl.shownW;
-  return Math.round(pw / (shown / PPI));
+  return Math.round(pw / (shown / paperPpi(print.paper)));
 }
 
 // Each file's extension and type, and the file names an export makes, in order (one per photo or

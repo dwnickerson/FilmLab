@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.34.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.34.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.34.1</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.34.1'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 23 min, 153 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 23 min, 154 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -827,6 +827,14 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   (about a stop of fog and lost speed a decade). Caption: export.js `printedFilm` (exported for the test) adds " · exp. YEAR",
   the year taken (typed Taken, else the file's date, else its modified date) less the years; diptychs too. Test:
   `tests/v134.spec.js`. `v14.spec.js`'s reload test failed once in the full run under load and passed alone twice.
+
+- v1.34.1: **every print size the local shops sell** (the owner sent a screenshot of CVS / Walgreens / Walmart's sizes: "Make
+  sure we cover these"). `PAPERS` in export.js now has `group` (`PAPER_GROUPS`, the menu's optgroups as in their list: Wallets
+  and small 2×3, 2.5×3.5; Standard and digital ratios 4×5.3 (true digital 3:4, 4 × 16/3), 4×6, 5×7, 6×8, 8×10, 8×12; Squares
+  4×4, 5×5, 6×6, 8×8, 12×12; Posters and panoramic 11×14, 12×16, 12×18, 16×20, 20×24, 20×30, 24×36, 8×20; Office paper Letter,
+  A4, A3) and its own `ppi`: **200 from 20×24 up** (24×36 at 300 would be 78 MP; at 200 it is 35 MP), else 300 (`paperPpi`, used
+  by `paperPx`, the EXIF / JFIF / TIFF resolution, the preview's scale, `printPpi`, the note and the inch readout). "Mini
+  prints" and the 4-wallets-on-a-4×6 sheet were left out (no one size). Keys kept, so saved choices stay. Tests: `v132.spec.js`.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
