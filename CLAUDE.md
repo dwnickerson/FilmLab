@@ -732,6 +732,19 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Ideas to work on next (none started; mock up and ask first)
 
+- **The owner's to-do list (January 2027, "add them all to the list to do and begin work")**, from "what would take us to
+  the next level", in this order:
+  1. Colour and brightness range masks: **already in** (Local tab ▸ Range, `uMaskR`, since before v1.19); suggested by mistake.
+  2. **More sliders per mask**: highlights, shadows, clarity (then dehaze, sharpness, noise). Started: mockups. The mask
+     uniforms are full (`uMaskAdj` exposure/contrast/temp/sat); the plan packs three 8-bit values into the free
+     `uMaskB.w`, so no new uniform. A shaders.js change: the owner tries it on the iPhone before more goes on top.
+  3. **Match a look from a reference photo** (colour transfer: borrow an open method, e.g. Reinhard / MKL / histogram match).
+  4. **Even out a roll**: match exposure and white balance of ticked photos to one chosen photo.
+  5. **Film format** (35 mm, half frame, 645, 6×7, 4×5): grain and halation scaled to the negative size.
+  6. **Colour from a ColorChecker**: a camera profile from a photo of a colour target (open methods: dcamprof, ArgyllCMS).
+  7. **HDR merge** of bracketed photos.
+  8. **Panorama stitching.**
+
 - **Scanner support**: **on hold** (the owner said no for now, December 2026). If it comes back: ask what they scan with
   before building.
   Possible parts:
