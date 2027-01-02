@@ -87,3 +87,55 @@ export function autoWhiteBalance(img, neg = null) {
   const tint = clamp((Math.log2(G / ((R + B) / 2)) / 0.4) * 0.75, -1, 1);
   return { temp: round(temp), tint: round(tint) };
 }
+
+// Even out a roll (v1.30.0). A photo is metered from its preview before any sliders: how bright it is
+// (the log-average luminance, as Auto meters it) and its colour balance over the pixels that are
+// neither black nor clipped. Temperature and Tint are solved exactly through the sliders' own gains
+// (wbGains: red 2^(0.6 t), blue 2^(-0.6 t), green 2^(-0.4 tint)), measuring again after each
+// correction because a cast moves pixels across the clipping line (3 rounds: within 1%).
+const Y = [0.2126729, 0.7151522, 0.072175];
+const keyOf = (rgb, g = [1, 1, 1]) => {
+  let sum = 0, n = 0;
+  for (let i = 0; i < rgb.length; i += 3) {
+    const l = Y[0] * rgb[i] * g[0] + Y[1] * rgb[i + 1] * g[1] + Y[2] * rgb[i + 2] * g[2];
+    sum += Math.log(Math.min(l, 1) + 1e-4); n++;
+  }
+  return Math.exp(sum / Math.max(n, 1));
+};
+const balanceOf = (rgb, g = [1, 1, 1]) => {
+  let R = 0, G = 0, B = 0, n = 0;
+  for (let i = 0; i < rgb.length; i += 3) {
+    const r = rgb[i] * g[0], gg = rgb[i + 1] * g[1], b = rgb[i + 2] * g[2];
+    if (Y[0] * r + Y[1] * gg + Y[2] * b <= 0.01 || Math.max(r, gg, b) >= 0.95) continue;
+    R += r; G += gg; B += b; n++;
+  }
+  if (n < 50 || !(R > 0 && G > 0 && B > 0)) return null;
+  return { t: Math.log2(B / R), g: Math.log2(G) - (Math.log2(R) + Math.log2(B)) / 2 };
+};
+const gainsOf = (temp, tint) => {
+  const g = [2 ** (0.6 * temp), 2 ** (-0.4 * tint), 2 ** (-0.6 * temp)];
+  const y = Y[0] * g[0] + Y[1] * g[1] + Y[2] * g[2];
+  return g.map((v) => v / y);
+};
+export function meter(img, neg = null) {
+  const { rgb } = samples(img, 0, neg);
+  return { rgb, key: keyOf(rgb), bal: balanceOf(rgb) };
+}
+// the Exposure, Temperature and Tint that make a photo metered `m` come out as the reference (metered
+// `ref`, with its own settings `rs`) does. The rest of the photo's edit is not touched.
+export function matchTo(m, ref, rs, what = { exposure: true, wb: true }) {
+  let ev = 0, t = 0, n = 0;
+  const wb = what.wb && ref.bal;
+  for (let k = 0; k < (wb ? 3 : 1); k++) {
+    const g0 = gainsOf(t, n);
+    ev = Math.log2(ref.key / keyOf(m.rgb, g0));
+    if (!wb) break;
+    const s = 2 ** ev, b = balanceOf(m.rgb, g0.map((v) => v * s));
+    if (!b) break;
+    t += (b.t - ref.bal.t) / 1.2; n += (b.g - ref.bal.g) / 0.4;
+  }
+  const out = {};
+  if (what.exposure) out.exposure = round(clamp((rs.exposure || 0) + ev, -4, 4));
+  if (wb) { out.temp = round(clamp((rs.temp || 0) + t, -1, 1)); out.tint = round(clamp((rs.tint || 0) + n, -1, 1)); }
+  return out;
+}

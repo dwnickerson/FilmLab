@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.29.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.29.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.30.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.30.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 20 min, 143 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 22 min, 145 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -740,7 +740,28 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   `uShadows` and `uClarity` where those already act. The mid blur (`uMid`) is made when any mask has clarity. Checked on the
   owner's X100 window photo (IMG_2344.RAF, not in the repo): mask Shadows lifts as much as the main Shadows slider.
   **A shaders.js change: the owner tries it on the iPhone before more shader work.** Test: `tests/v129.spec.js`.
-- Next on the list: dehaze, sharpness and noise per mask would need more room (later), then item 3.
+- Dehaze, sharpness and noise per mask would need more room (later).
+
+## v1.30.0: even out a roll
+
+- Item 4 of the owner's list (item 3 shelved first, see below). The owner picked mockup **B** (of A: a button in the photo
+  bar, B: A + a box to choose what to match, C: in the Light tab under Auto). `#matchsel` "Match to this photo" in the
+  library bar (shown with ticked photos) → `#matchdlg` "Match N ticked photos to this one", **Exposure** `#matchexp` and
+  **White balance** `#matchwb` (kept in localStorage `matchwhat`; Match disabled with neither), Cancel / Match. The photo on
+  screen is the reference and is never changed; only ticked photos besides it; none: a toast says how.
+- `meter` / `matchTo` in auto.js: the preview's samples before sliders (as Auto). Exposure = the reference's Exposure +
+  log2 of the log-average luminance ratio. Temperature and Tint solved exactly through `wbGains` (red 2^(0.6 t), blue
+  2^(−0.6 t), green 2^(−0.4 tint)) from each photo's channel means over pixels neither black nor clipped, measured at the
+  reference's brightness and again after each correction (3 rounds; a cast moves pixels across the clipping line). On the
+  fixture (`sample-under.jpg`: sample.jpg a stop under, gains 0.85 / 1 / 1.2): +1.04 EV, temp +0.41 (true 0.415). Auto white
+  balance's own estimate missed most of that cast (its colour cut left the cast pixels out), so it isn't used.
+  Sets only normal slider values: one History step per photo, no shader change. Works by the whole picture, so a frame of
+  a different scene can be matched too far (help says to leave it unticked). Not yet checked on a real roll of the owner's
+  (asked for 4–6 frames). Test: `tests/v130.spec.js`.
+- **Item 3 (match a look from a reference photo) shelved**: mockups on the owner's photos with Kodak references, three ways
+  (Reinhard 2001 full, MKL (Pitié & Kokaram 2007) full, Reinhard colours only; color-matcher by hahnec is GPL-3, so a port
+  from the papers): "it didn't appear to improve anything". It copies a look rather than improving one; try again only with
+  references the owner wants to copy. Scripts in the session scratchpad only.
 
 ## Ideas to work on next (none started; mock up and ask first)
 
@@ -748,8 +769,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   the next level", in this order:
   1. Colour and brightness range masks: **already in** (Local tab ▸ Range, `uMaskR`, since before v1.19); suggested by mistake.
   2. **More sliders per mask**: highlights, shadows, clarity **done in v1.29.0**; dehaze, sharpness, noise later.
-  3. **Match a look from a reference photo** (colour transfer: borrow an open method, e.g. Reinhard / MKL / histogram match).
-  4. **Even out a roll**: match exposure and white balance of ticked photos to one chosen photo.
+  3. **Match a look from a reference photo**: mocked up, **shelved** (v1.30.0 note); again only with the owner's own references.
+  4. **Even out a roll**: **done in v1.30.0**; to check on a real roll of the owner's.
   5. **Film format** (35 mm, half frame, 645, 6×7, 4×5): grain and halation scaled to the negative size.
   6. **Colour from a ColorChecker**: a camera profile from a photo of a colour target (open methods: dcamprof, ArgyllCMS).
   7. **HDR merge** of bracketed photos.

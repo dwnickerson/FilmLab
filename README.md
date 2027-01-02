@@ -62,6 +62,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Share on phones:** Export → *Share…* sends the photos straight to Photos, Messages or any app (Web Share API).
 - **Back up / Restore** (in Help): all edits, ratings, presets, favorites and your LUTs in one file, to move between computer and phone.
 - **Color grading** wheels for shadows, midtones, highlights and the whole picture, with blending and balance (older split toning shows on them). **Black & white** with the colour mixer as the B&W mix. **Vignette** after crop (amount, midpoint, roundness, feather).
+- **Even out a roll** (library bar): **Match to this photo** gives the ticked photos the exposure and white balance of the one on screen (metered like Auto; the same idea as Lightroom's Match Total Exposures).
 - **Range masks:** limit any mask to a brightness range or to one colour picked from the photo.
 - **Export the look as a .cube LUT** for video editors (DaVinci Resolve, Premiere, Final Cut): the colour of the edit, without crop, filters, grain or vignettes.
 - **Split toning** (older edits), **perspective correction** (vertical / horizontal), **spot removal** (tap a spot; a matching nearby patch covers it, brightness-matched), **borders** (Film tab: thin/wide white, black, instant, square).
