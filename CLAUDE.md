@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.33.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.33.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.34.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.34.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 23 min, 151 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 23 min, 153 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -811,6 +811,23 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   Set by eye from published behaviour (not measured curves). Test: `tests/v133.spec.js`; the loupe test in `ux.spec.js` now
   scrolls Grain into view (the row put it below the fold at 768 px).
 
+## v1.34.0: expired film
+
+- Item 3 of the owner's next list. Mockups on the owner's photos (Portra 400 on Super Chix with a magenta and a green cast,
+  Tri-X on the X100 window; Fresh, ~5, ~15, ~30 years). The owner picked **A**, buttons by age (of B: a slider in years),
+  a **random cast** ("more realistic") and **yes** to the expiry year in the caption; strength left to me ("I have no idea"):
+  kept as mocked up. `#expsteps` in `.pushrow.exprow` under Push / pull, a die `#dice-cast` beside "Expired" (off when Fresh or
+  on a B&W look), `#expnote` ("Expired about 15 years: … a magenta cast. The die rolls another cast."). Settings `expired`
+  (0 / 5 / 15 / 30) and `castSeed` (null; `ownFx` gives one when Expired is turned on, `newSeed`); both in Paste's film group
+  (a roll can share a cast), presets drop `castSeed`, Reset Film, History "Expired film" / "Expired film cast".
+- renderer.js only, **shaders untouched**: `withExpired` adds to `devOf` per level (5 → 1, 15 → 2, 30 → 3): contrast −0.12,
+  blacks +0.1, shadows +0.05, highlights −0.05, saturation −0.1 (colour), grain ×(1 + 0.3), size ×(1 + 0.06); `gradeFor` adds a
+  fog lift 0.08 to the grading's shadows and, on colour film, the cast: `castOf(seed)` → magenta 300–335° (35%), green 110–150°
+  (30%), cyan 175–200° (20%), yellow-brown 38–58° (15%), strength 0.8–1.2; 0.12 a level in the shadows, 0.05 overall. Set by eye
+  (about a stop of fog and lost speed a decade). Caption: export.js `printedFilm` (exported for the test) adds " · exp. YEAR",
+  the year taken (typed Taken, else the file's date, else its modified date) less the years; diptychs too. Test:
+  `tests/v134.spec.js`. `v14.spec.js`'s reload test failed once in the full run under load and passed alone twice.
+
 ## Ideas to work on next (none started; mock up and ask first)
 
 - **The owner's to-do list (January 2027, "add them all to the list to do and begin work")**, from "what would take us to
@@ -827,7 +844,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 - **The owner's next list (January 2027)**, picked from nine ideas, in this order (mock up each on the owner's photos first):
   1. **Print sizes**: **done in v1.32.0**.
   2. **Push and pull processing**: **done in v1.33.0**.
-  3. **Expired film**: weaker contrast, a colour shift (often magenta or green), fogged blacks, more grain.
+  3. **Expired film**: **done in v1.34.0**. The whole next list is done.
   Not picked (don't push them): film edge border, date stamp, Instagram carousel split, Dehaze / Sharpness / Noise per mask,
   vintage lens character, albums.
 

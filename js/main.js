@@ -1,4 +1,4 @@
-import { Renderer, DEFAULTS, FORMATS, FORMAT_ORDER, PUSH_STEPS, BANDS, curveSamples, estimateNegative, GRADE_ZONES, gradeOf, wbGains, negInv } from './renderer.js';
+import { Renderer, DEFAULTS, FORMATS, FORMAT_ORDER, PUSH_STEPS, EXPIRED, castOf, BANDS, curveSamples, estimateNegative, GRADE_ZONES, gradeOf, wbGains, negInv } from './renderer.js';
 import { decode, decodeRaw, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
 import { lensProfile, NO_LENS, cropFactor, lensList, primeFocal } from './lens.js';
 import { autoAdjust, autoWhiteBalance, meter, matchTo } from './auto.js';
@@ -211,7 +211,7 @@ for (const group of Object.keys(SLIDERS)) {
   groupResets[group] = { b, keys };
 }
 groupResets.filters.keys.push('mist');
-groupResets.film.keys.push('format', 'push');
+groupResets.film.keys.push('format', 'push', 'expired');
 
 // Film format (v1.31.0; the owner picked mockup B, a menu above Grain): grain and glow sized for the negative
 {
@@ -226,6 +226,20 @@ groupResets.film.keys.push('format', 'push');
   pr.innerHTML = `<div class="pushlabel" id="pushlabel">Push / pull</div><div class="chips" id="pushsteps" role="group" aria-labelledby="pushlabel">${PUSH_STEPS.map((n) => `<button type="button" data-push="${n}">${pushName(n)}</button>`).join('')}</div><p class="note" id="pushnote"></p>`;
   row.after(pr);
   pr.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => cur && set({ push: +b.dataset.push })));
+  // Expired film (v1.34.0; the owner picked buttons by age and a random cast: a die rolls another)
+  const er = document.createElement('div');
+  er.className = 'pushrow exprow';
+  er.innerHTML = `<div class="pushlabel"><span id="explabel">Expired</span> <button type="button" class="dice" id="dice-cast" title="Another random colour cast" aria-label="Another random colour cast">${DIE_SVG}</button></div><div class="chips" id="expsteps" role="group" aria-labelledby="explabel">${EXPIRED.map((y) => `<button type="button" data-exp="${y}">${expName(y)}</button>`).join('')}</div><p class="note" id="expnote"></p>`;
+  pr.after(er);
+  er.querySelectorAll('#expsteps button').forEach((b) => b.addEventListener('click', () => cur && set({ expired: +b.dataset.exp })));
+  er.querySelector('#dice-cast').onclick = () => cur && set({ castSeed: newSeed() });
+}
+function expName(y) { return y ? `~${y} yrs` : 'Fresh'; }
+function expNote(y, film, seed) {
+  if (!film) return 'Pick a film look first.';
+  if (!y) return 'Fresh film, used before its date.';
+  const what = film.mono ? 'fogged blacks, flatter, more grain' : `fogged blacks, flatter and faded, more grain, a ${castOf(seed).name} cast`;
+  return `Expired about ${y} years: ${what}.${film.mono ? '' : ' The die rolls another cast.'}`;
 }
 function pushName(n) { return n ? (n > 0 ? `+${n}` : `−${-n}`) : 'Normal'; }
 // what a push or pull means for this film: the speed it was shot at, and what the longer or shorter development does
@@ -462,7 +476,7 @@ function buildPresets() {
     const b = document.createElement('button');
     b.textContent = p.name; b.title = 'Apply this preset (right-click or long-press to delete)';
     b.className = 'preset';
-    b.onclick = () => { const { fxSeed, dustSeed, ...ps } = p.settings; set({ ...ps, auto: null }); };
+    b.onclick = () => { const { fxSeed, dustSeed, castSeed, ...ps } = p.settings; set({ ...ps, auto: null }); };
     const del = () => { if (confirm(`Delete the preset "${p.name}"?`)) { presets.splice(i, 1); store('presets', presets); buildPresets(); } };
     b.oncontextmenu = (e) => { e.preventDefault(); del(); };
     let t; b.onpointerdown = (e) => { if (e.pointerType !== 'mouse') t = setTimeout(del, 700); };
@@ -584,6 +598,7 @@ const st = () => cur.settings;
 const newSeed = () => 2 + Math.floor(Math.random() * 996);   // small: the shader multiplies it in 32-bit floats
 function ownFx(before, after) {
   if (!(before.leak || before.dust) && (after.leak || after.dust) && (after.fxSeed ?? 1) === 1) after.fxSeed = newSeed();
+  if (after.expired && after.castSeed == null) after.castSeed = newSeed();   // expired film: this roll's own random cast
   return after;
 }
 // how a RAW is decoded depends on two settings: highlight recovery and (a ProRAW with one) Apple's tone map.
@@ -675,10 +690,10 @@ const STEP_NAMES = {
   mix: 'Color mixer', masks: 'Masks', spots: 'Spots', removals: 'Remove objects', lensBlur: 'Lens blur', crop: 'Crop',
   aspect: 'Aspect ratio', half: 'Diptych framing', rotate: 'Rotate', flip: 'Flip', border: 'Border', negative: 'Film negative', recover: 'Recover highlights', appleTone: "Apple's tone map",
   mist: 'Diffusion filter', lensAuto: 'Lens profile', lensPick: 'Lens profile', lensFocal: 'Lens focal length', lensAperture: 'Lens aperture', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern', kelvin: 'White balance',
-  format: 'Film format', push: 'Push / pull',
+  format: 'Film format', push: 'Push / pull', expired: 'Expired film', castSeed: 'Expired film cast',
 };
 // every setting a step changed, "name: before → after", for the History tooltip and Reset's message
-const SETTING_NAMES = { format: 'Film format', push: 'Push / pull', lensPick: 'Lens profile', lensFocal: 'Lens focal length', lensAperture: 'Lens aperture', mist: 'Diffusion filter', mistAmt: 'Diffusion strength', lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', half: 'Diptych framing', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', appleTone: "Apple's tone map", film: 'Film look', bw: 'Black & white', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern' };
+const SETTING_NAMES = { format: 'Film format', push: 'Push / pull', expired: 'Expired film', castSeed: 'Expired film cast', lensPick: 'Lens profile', lensFocal: 'Lens focal length', lensAperture: 'Lens aperture', mist: 'Diffusion filter', mistAmt: 'Diffusion strength', lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', half: 'Diptych framing', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', appleTone: "Apple's tone map", film: 'Film look', bw: 'Black & white', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern' };
 function changeList(a, b) {
   const show = (k, v) => {
     if (v == null || (Array.isArray(v) && !v.length)) return 'none';
@@ -690,6 +705,8 @@ function changeList(a, b) {
     if (k === 'rotate') return `${v * 90}°`;
     if (k === 'format') return FORMATS[v]?.name.replace(/ \(.*\)$/, '') || v;
     if (k === 'push') return pushName(v || 0);
+    if (k === 'expired') return expName(v || 0);
+    if (k === 'castSeed') return v == null ? 'none' : castOf(v).name;
     if (k === 'crop') return 'cropped';
     const d = Object.values(SLIDERS).flat().find((x) => x.key === k);
     if (d && typeof v === 'number') return d.fmt(v);
@@ -825,7 +842,7 @@ function after() {
 
 // a dot on each tab that holds an edit, so a crop or straighten made earlier is not a surprise
 const TAB_KEYS = {
-  film: ['film', 'strength', 'format', 'push', 'grain', 'halation', 'leak', 'dust', 'border', 'vigAmount', 'vigMid', 'vigRound', 'vigFeather'],
+  film: ['film', 'strength', 'format', 'push', 'expired', 'castSeed', 'grain', 'halation', 'leak', 'dust', 'border', 'vigAmount', 'vigMid', 'vigRound', 'vigFeather'],
   light: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'texture', 'clarity', 'dehaze', 'curve', 'recover', 'appleTone'],
   color: ['temp', 'tint', 'vibrance', 'saturation', 'bw', 'mix', 'tone', 'grade', 'negative'],
   detail: ['aiDenoise', 'nrLuma', 'nrColor', 'sharpen', 'lensBlur'],
@@ -874,7 +891,12 @@ function syncUi() {
   $('#s-format').disabled = !s.film; $('.formatrow').classList.toggle('off', !s.film);
   for (const b of document.querySelectorAll('#pushsteps button')) { b.classList.toggle('on', +b.dataset.push === (s.push || 0)); b.disabled = !s.film; }
   $('.pushrow').classList.toggle('off', !s.film);
-  $('#pushnote').textContent = pushNote(s.push || 0, s.film ? R.filmByKey?.[R.same?.[s.film] || s.film] : null);
+  const lookNow = s.film ? R.filmByKey?.[R.same?.[s.film] || s.film] : null;
+  $('#pushnote').textContent = pushNote(s.push || 0, lookNow);
+  for (const b of document.querySelectorAll('#expsteps button')) { b.classList.toggle('on', +b.dataset.exp === (s.expired || 0)); b.disabled = !s.film; }
+  $('.exprow').classList.toggle('off', !s.film);
+  $('#dice-cast').disabled = !s.film || !s.expired || !!lookNow?.mono;
+  $('#expnote').textContent = expNote(s.expired || 0, lookNow, s.castSeed);
   for (const k of ['vigMid', 'vigRound', 'vigFeather']) sliderEls[k].el.classList.toggle('off', !s.vigAmount);
   syncFilters(s);
   $('#bw').checked = !!s.bw;
@@ -1926,7 +1948,7 @@ const tagsOf = (i) => i.tags || { keywords: i.info?.fileKeywords || [], caption:
 // (EXIF User Comment and XMP), so a viewer shows which film it was
 function exportTags(i) {
   const film = i.settings.film ? R.filmByKey?.[i.settings.film]?.name || i.settings.film : '';
-  const edits = changeList(DEFAULTS, i.settings).filter((c) => !c.startsWith(SETTING_NAMES.film + ':') && !c.startsWith(SETTING_NAMES.fxSeed) && !c.startsWith(SETTING_NAMES.dustSeed)).map((c) => c.replace(/^(.*?): .* → (.*)$/, '$1 $2'));
+  const edits = changeList(DEFAULTS, i.settings).filter((c) => !c.startsWith(SETTING_NAMES.film + ':') && !c.startsWith(SETTING_NAMES.fxSeed) && !c.startsWith(SETTING_NAMES.dustSeed) && !c.startsWith(SETTING_NAMES.castSeed)).map((c) => c.replace(/^(.*?): .* → (.*)$/, '$1 $2'));
   const comment = [`Filmlab${film ? ': ' + film : ''}`, ...edits].join('; ');
   const t = tagsOf(i), stock = String(i.shot?.film || '').trim();
   return { ...t, caption: t.caption || stock, film, stock, edits, comment: comment.length > 2000 ? comment.slice(0, 1997) + '...' : comment };
@@ -3156,7 +3178,7 @@ $('#redo').onclick = redo;
 
 // Copy takes everything; Paste asks which parts (remembered)
 const PASTE_GROUPS = [
-  ['film', 'Film look, format, push / pull, leak and dust', ['film', 'strength', 'format', 'push', 'grain', 'halation', 'leak', 'dust']],
+  ['film', 'Film look, format, push / pull, expired, leak and dust', ['film', 'strength', 'format', 'push', 'expired', 'castSeed', 'grain', 'halation', 'leak', 'dust']],
   ['light', 'Light (incl. texture, clarity, dehaze, tone curve)', ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'texture', 'clarity', 'dehaze', 'curve', 'recover', 'appleTone']],
   ['color', 'Color (white balance, black & white, mixer, grading)', ['temp', 'tint', 'vibrance', 'saturation', 'bw', 'mix', 'tone', 'grade']],
   ['negative', 'Film negative', ['negative']],
