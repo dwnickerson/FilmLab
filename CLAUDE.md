@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.32.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.32.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.33.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.33.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 23 min, 149 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 23 min, 151 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -794,6 +794,23 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   sharp", ≥ 200 "sharp at arm's length" (green), under 200 amber with the biggest paper it prints at 200+ and AI upscale 2×
   when the photo is ≤ 9 MP. On the owner's 12 MP photo: 8×10 fill 378 ppi, 16×20 189 (suggests 12×18). Test: `tests/v132.spec.js`.
 
+## v1.33.0: push and pull processing
+
+- Item 2 of the owner's next list. Mockups on the owner's photos (Tri-X on the X100 window, Portra 400 on Super Chix): the
+  first strength was too weak to see ("a +2 and above should be noticeable"); of X (strong) and Y (stronger) the owner asked
+  which is most realistic and took X, **gentler on colour film**, with **muddy, cool shadows** when colour is pushed. UI **B**:
+  a row of buttons (−2 −1 Normal +1 +2 +3, `#pushsteps` in `.pushrow`, under Film format) and a line `#pushnote` saying what it
+  means for the look ("Push +2: shot at 1600, developed longer…", from the look's `iso`). Setting `push` (0), needs a look,
+  Film tab dot, Reset Film, Paste's film group, History "Push / pull".
+- renderer.js only, **shaders untouched**: `devOf(st, film)` gives amounts added to the existing Contrast, Blacks, Shadows,
+  Highlights and Saturation uniforms and to the grain's amount and size; each stop pushed counts u + u²/2 (1.5, 4, 7.5).
+  B&W: contrast +0.22 a unit (Tri-X's contrast index 0.56 → ~0.8 at +2), blacks −0.08, shadows −0.05, grain +35%, size +8%.
+  Colour: two thirds of the contrast and blacks, highlights held (−0.02), saturation +0.05, and `gradeFor` adds a blue-cyan
+  cast (205°, 0.035) and a lift (0.03) a unit to the grading's shadows (chroma added as vectors to the photo's own grading).
+  Pulled, a stop: contrast −0.3, blacks +0.1, shadows +0.15, highlights −0.12, grain −25%. Brightness is left to Exposure.
+  Set by eye from published behaviour (not measured curves). Test: `tests/v133.spec.js`; the loupe test in `ux.spec.js` now
+  scrolls Grain into view (the row put it below the fold at 768 px).
+
 ## Ideas to work on next (none started; mock up and ask first)
 
 - **The owner's to-do list (January 2027, "add them all to the list to do and begin work")**, from "what would take us to
@@ -809,8 +826,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 - **The owner's next list (January 2027)**, picked from nine ideas, in this order (mock up each on the owner's photos first):
   1. **Print sizes**: **done in v1.32.0**.
-  2. **Push and pull processing**: Push +1 / +2, Pull −1: more contrast, deeper blacks and more grain when pushed, softer
-     and flatter when pulled.
+  2. **Push and pull processing**: **done in v1.33.0**.
   3. **Expired film**: weaker contrast, a colour shift (often magenta or green), fogged blacks, more grain.
   Not picked (don't push them): film edge border, date stamp, Instagram carousel split, Dehaze / Sharpness / Noise per mask,
   vintage lens character, albums.

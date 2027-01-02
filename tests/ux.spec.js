@@ -305,6 +305,7 @@ test('a round 100% loupe shows the tapped spot while Grain is dragged', async ({
   const c = await page.locator('#canvas').boundingBox();
   await page.mouse.click(c.x + c.width * 0.3, c.y + c.height * 0.4);   // the spot
   await expect(page.locator('#loupe')).toBeHidden();
+  await page.locator('#s-grain').scrollIntoViewIfNeeded();   // below the fold since Push / pull (v1.33)
   const g = await page.locator('#s-grain').boundingBox();
   await page.mouse.move(g.x + g.width * 0.5, g.y + g.height / 2);
   await page.mouse.down();
