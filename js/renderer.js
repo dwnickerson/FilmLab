@@ -14,6 +14,39 @@ export const FORMATS = {
   '69': { name: '6×9', k: 100.9 / 43.27 }, '45': { name: '4×5 sheet', k: 162.9 / 43.27 }, '810': { name: '8×10 sheet', k: 325.2 / 43.27 },
 };
 const formatK = (st) => FORMATS[st.format]?.k || 1;
+// Push / pull (v1.33.0; the owner picked strength X, gentler on colour film, with muddy shadows): the stops a roll
+// was pushed (+1…+3) or pulled (−1, −2) in development, as amounts added to the existing tone, colour, grain and
+// grading inputs (no shader change). Each stop counts more than the one before (u + u²/2: +1 1.5, +2 4, +3 7.5).
+// Black and white: the negative's contrast up about 40% at +2 (Tri-X's contrast index 0.56 → ~0.8), shadows sunk,
+// grain heavier and a little coarser. Colour negative gains less contrast (two thirds), keeps its highlights, and its
+// thin shadows go flat and cool (a lift and a blue-cyan cast in the grading's shadows). Pulled: flatter, finer grain.
+export const PUSH_STEPS = [-2, -1, 0, 1, 2, 3];
+export function devOf(st, film) {
+  const n = film ? Math.max(-2, Math.min(3, Math.round(st.push || 0))) : 0;
+  const u = Math.max(n, 0), d = Math.max(-n, 0), e = u + u * u / 2, mono = !!film?.mono, cc = mono ? 1 : 2 / 3;
+  return {
+    n,
+    contrast: cc * 0.22 * e - 0.3 * d,
+    blacks: -cc * 0.08 * e + 0.1 * d,
+    shadows: -(mono ? 0.05 : 0.03) * e + 0.15 * d,
+    highlights: (mono ? 0.03 : -0.02) * e - 0.12 * d,
+    sat: mono ? 0 : 0.05 * e - 0.12 * d,
+    grain: 1 + 0.35 * e - 0.25 * d,
+    size: 1 + 0.08 * e - 0.08 * d,
+    mud: mono ? 0 : e,   // pushed colour: [hue°, amount, lift] added to the grading's shadows, per unit
+  };
+}
+const MUD = [205, 0.035, 0.03];
+// the grading the shader gets: the photo's own, plus a pushed colour film's muddy shadows (chroma added as vectors)
+export function gradeFor(st, film) {
+  const gr = gradeOf(st), m = devOf(st, film).mud;
+  if (!m) return gr;
+  const g = gr ? { ...gr } : { shadows: [0, 0, 0], mids: [0, 0, 0], highs: [0, 0, 0], global: [0, 0, 0], blend: 0.5, balance: 0 };
+  const [h, a, l] = g.shadows || [0, 0, 0], r = Math.PI / 180;
+  const x = Math.cos(h * r) * a + Math.cos(MUD[0] * r) * MUD[1] * m, y = Math.sin(h * r) * a + Math.sin(MUD[0] * r) * MUD[1] * m;
+  g.shadows = [((Math.atan2(y, x) / r) + 360) % 360, Math.min(Math.hypot(x, y), 1), Math.max(-1, Math.min(1, l + MUD[2] * m))];
+  return g;
+}
 const REF_SHORT = 3456;      // M-Film's grain_size is in pixels of a ~3456 px short side
 
 // Canon-Standard-like "photo" curve from M-Film's lut.py (PHOTO_FIT, pivot 0.11)
@@ -34,7 +67,7 @@ export const MISTS = {
 export const DEFAULTS = Object.freeze({
   exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0,
   temp: 0, tint: 0, vibrance: 0, saturation: 0,
-  film: null, strength: 1, grain: 1, halation: 1, format: '35',
+  film: null, strength: 1, grain: 1, halation: 1, format: '35', push: 0,
   lensAuto: true, distortion: 0, vignette: 0, fringe: 0,
   lensPick: null, lensFocal: 0, lensAperture: 0,   // a lens picked by hand (v1.27.0): its lensList id, the focal length and f-number typed
   rotate: 0, flip: false, straighten: 0, aspect: 'original', cropX: 0, cropY: 0, half: null,
@@ -657,9 +690,10 @@ export class Renderer {
     const fullShort = Math.min(g.outW, g.outH) * fs;
     const k = fullShort / Math.min(outW, outH);             // full-res pixels per output pixel
     // grain under the smallest size drawn (0.3 px) fades instead; a bigger film format only ever makes it finer
-    const base = film ? film.grain_size * fullShort / REF_SHORT : 1, fine = base / formatK(st);
+    const dev = devOf(st, film);
+    const base = film ? film.grain_size * dev.size * fullShort / REF_SHORT : 1, fine = base / formatK(st);
     const clump = film ? Math.max(0.3, fine) : 1;
-    const grain = film ? film.grain * (st.grain ?? 1) * Math.min(1, clump / k) * Math.min(1, fine / Math.min(base, 0.3)) : 0;
+    const grain = film ? film.grain * dev.grain * (st.grain ?? 1) * Math.min(1, clump / k) * Math.min(1, fine / Math.min(base, 0.3)) : 0;
     const masks = (st.masks || []).slice(0, 6);
     const painted = masks.length ? this.syncBrushes(masks, g.srcHalf) : [];
     const mainSrc = hires && this.full ? this.full : this.src;
@@ -705,12 +739,12 @@ export class Renderer {
       gl.uniform1f(loc.uDust, st.dust || 0);
       gl.uniform1f(loc.uSeed, st.fxSeed ?? 1);
       gl.uniform1f(loc.uDustSeed, st.dustSeed ?? st.fxSeed ?? 1);
-      gl.uniform1f(loc.uShadows, st.shadows || 0);
-      gl.uniform1f(loc.uHighlights, st.highlights || 0);
-      gl.uniform1f(loc.uContrast, st.contrast || 0);
+      gl.uniform1f(loc.uShadows, (st.shadows || 0) + dev.shadows);
+      gl.uniform1f(loc.uHighlights, (st.highlights || 0) + dev.highlights);
+      gl.uniform1f(loc.uContrast, (st.contrast || 0) + dev.contrast);
       gl.uniform1f(loc.uWhites, st.whites || 0);
-      gl.uniform1f(loc.uBlacks, st.blacks || 0);
-      gl.uniform1f(loc.uSat, st.saturation || 0);
+      gl.uniform1f(loc.uBlacks, (st.blacks || 0) + dev.blacks);
+      gl.uniform1f(loc.uSat, (st.saturation || 0) + dev.sat);
       gl.uniform1f(loc.uVib, st.vibrance || 0);
       gl.uniform1i(loc.uFilm, film ? film.index : -1);
       gl.uniform1i(loc.uLutCols, this.lutCols || 1);
@@ -733,7 +767,7 @@ export class Renderer {
       gl.uniform1f(loc.uHdrMax, hdr || 1);
       gl.uniform1i(loc.uMaskShow, maskShow);
       gl.uniform3fv(loc.uBorderCol, g.border ? g.border.col : [1, 1, 1]);
-      const gr = gradeOf(st);
+      const gr = gradeFor(st, film);
       const grOn = !!gr && GRADE_ZONES.some((z) => gr[z]?.[1] || gr[z]?.[2]);
       gl.uniform1i(loc.uGradeOn, grOn ? 1 : 0);
       if (grOn) {
