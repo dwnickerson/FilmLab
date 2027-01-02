@@ -786,9 +786,9 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   3. **Match a look from a reference photo**: mocked up, **shelved** (v1.30.0 note); again only with the owner's own references.
   4. **Even out a roll**: **done in v1.30.0**; to check on a real roll of the owner's.
   5. **Film format**: **done in v1.31.0** (half frame to 8×10, grain and glow only).
-  6. **Colour from a ColorChecker**: a camera profile from a photo of a colour target (open methods: dcamprof, ArgyllCMS). **Waiting**: the owner has no chart (January 2027); next time start with item 7.
-  7. **HDR merge** of bracketed photos.
-  8. **Panorama stitching.**
+  6. **Colour from a ColorChecker**: a camera profile from a photo of a colour target (open methods: dcamprof, ArgyllCMS). **Waiting**: the owner has no chart (January 2027). The rest of the list is done or dropped.
+  7. ~~HDR merge~~ and 8. ~~Panorama stitching~~: **dropped** by the owner (January 2027: doesn't bracket or shoot
+     overlapping frames; one RAW with Shadows / Highlights / Recover covers it). Don't offer them again unless asked.
 
 - **Scanner support**: **on hold** (the owner said no for now, December 2026). If it comes back: ask what they scan with
   before building.
