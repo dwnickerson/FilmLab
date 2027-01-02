@@ -20,7 +20,7 @@ export function upscalePlan(sw, sh, up, maxLong, limit) {
 import { outputSize, geometry } from './geometry.js';
 import { edgeName } from './contact.js';
 import { halfToFloat, toHalf } from './half.js';
-import { exifFields, withShot, withLens, exifSegment, exifTiff, xmpSegment, xmpPacket, withExif, tiffFile, webpWithMeta, avifWithMeta } from './exif.js';
+import { exifFields, withShot, withLens, exifSegment, exifTiff, xmpSegment, xmpPacket, withExif, withPpi, tiffFile, webpWithMeta, avifWithMeta } from './exif.js';
 import { Zip, ZipPassThrough } from '../vendor/fflate/fflate.js';
 
 // the browser's own encoder: JPEG everywhere, WebP in Chrome, Edge and Firefox (null where it can't)
@@ -184,6 +184,48 @@ function watermark(px, w, h, stride, max, { text, pos = 'br', size = 0.04, opaci
 // mode 'fit' sizes the photo to that width and adds a border only when Instagram would crop it;
 // '3:4' and '4:5' put the whole photo, with a margin, in a frame of that shape.
 export const IG = { width: 1080, max: 4096, wide: 1.91, tall: 3 / 4 };
+
+// Prints (v1.32.0; the owner picked mockup A: For print… in the Size menu, both fits, every size listed, a fine-art
+// print on the chosen paper). The file is the paper at 300 pixels per inch, turned the way the photo is.
+export const PPI = 300;
+export const PAPERS = [
+  { key: '4x6', name: '4 × 6 in', in: [4, 6] }, { key: '5x7', name: '5 × 7 in', in: [5, 7] },
+  { key: '8x8', name: '8 × 8 in (square)', in: [8, 8] }, { key: '8x10', name: '8 × 10 in', in: [8, 10] },
+  { key: '8.5x11', name: '8.5 × 11 in (Letter)', in: [8.5, 11] }, { key: '11x14', name: '11 × 14 in', in: [11, 14] },
+  { key: '12x18', name: '12 × 18 in', in: [12, 18] }, { key: '16x20', name: '16 × 20 in', in: [16, 20] },
+  { key: 'a4', name: 'A4 (21 × 29.7 cm)', in: [210 / 25.4, 297 / 25.4] }, { key: 'a3', name: 'A3 (29.7 × 42 cm)', in: [297 / 25.4, 420 / 25.4] },
+];
+export const paperOf = (key) => PAPERS.find((p) => p.key === key) || PAPERS[3];
+// the paper in pixels, upright for an upright photo (or a square one), on its side for a wide one
+export function paperPx(key, pw, ph, scale = 1) {
+  const [a, b] = paperOf(key).in, px = (v) => Math.max(1, Math.round(v * PPI * scale));
+  return pw > ph ? [px(b), px(a)] : [px(a), px(b)];
+}
+// Where the photo goes on the paper. fill: the photo covers the paper (virt, the size it is drawn at; part, the piece of
+// it the paper shows). whole: the whole photo inside an even white margin (5% of the paper's short side). With a caption
+// or a fine-art print, that framed picture as big as fits, in the middle (frame.long set for frameLayout).
+export function printLayout(pw, ph, print, frame = null, scale = 1) {
+  const [PW, PH] = paperPx(print.paper, pw, ph, scale);
+  if (frame) {
+    const L1 = frameLayout(pw, ph, { ...frame, long: 1000 });
+    return { PW, PH, frame: { ...frame, long: Math.floor(1000 * Math.min(PW / L1.FW, PH / L1.FH)) } };
+  }
+  if (print.fit === 'fill') {
+    const s = Math.max(PW / pw, PH / ph), vw = Math.round(pw * s), vh = Math.round(ph * s);
+    return { PW, PH, fill: true, virt: [vw, vh], part: [(vw - PW) / 2 / vw, (vh - PH) / 2 / vh, PW / vw, PH / vh], w: PW, h: PH, x: 0, y: 0, shownW: vw };
+  }
+  const m = Math.round(0.05 * Math.min(PW, PH)), s = Math.min((PW - 2 * m) / pw, (PH - 2 * m) / ph);
+  const w = Math.max(1, Math.round(pw * s)), h = Math.max(1, Math.round(ph * s));
+  return { PW, PH, w, h, x: Math.round((PW - w) / 2), y: Math.round((PH - h) / 2), shownW: w };
+}
+// a picture (RGBA 8-bit, or RGB 16-bit) put in the middle of the paper
+function onPaper(px, w, h, PW, PH, x, y, ch, val) {
+  const out = ch === 4 ? new Uint8ClampedArray(PW * PH * 4) : new Uint16Array(PW * PH * 3);
+  out.fill(val);
+  if (ch === 4) for (let i = 3; i < out.length; i += 4) out[i] = 255;
+  for (let r = 0; r < h; r++) out.set(px.subarray(r * w * ch, (r + 1) * w * ch), ((y + r) * PW + x) * ch);
+  return out;
+}
 // the frame's width when the photo (pw × ph, its own pixels) goes in at its own size
 export function ownWidth(pw, ph, frame) {
   const at = frameLayout(pw, ph, { ...frame, width: IG.width });
@@ -459,7 +501,9 @@ const artItem = (item, frame) => frame?.mode === 'art' && item.settings?.border
   ? Object.assign(Object.create(item), { settings: { ...item.settings, noBorder: true } }) : item;
 async function developOne(R, item, opts) {
   if (!opts.halfFrame && !opts.pixels) item = artItem(item, opts.frame);
-  let { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, blur = null, up = 1, say = null, tags = null, frame = null, film = '', halfFrame = null, pixels = false, preview = false } = opts;   // (frame is filled in below)
+  let { maxLong, quality, format = 'jpeg', sharpen = 0, wm = null, fix = null, blur = null, up = 1, say = null, tags = null, frame = null, film = '', halfFrame = null, pixels = false, preview = false, print = null, printScale = 1 } = opts;   // (frame is filled in below)
+  if (halfFrame || format === 'hdr') print = null;   // a print is one photo, not a diptych; not an HDR file
+  let pl = null;      // where the photo goes on the paper
   if (halfFrame && format !== 'tiff16' && format !== 'hdr') {
     // halfFrame: { pair: the second photo or null (the last of an odd number), bg, n, films, camera }
     const halves = [item, halfFrame.pair].filter(Boolean).map(halfOf);
@@ -467,7 +511,7 @@ async function developOne(R, item, opts) {
     const c = new OffscreenCanvas(W, H), g = c.getContext('2d');
     g.fillStyle = halfFrame.bg === 'black' ? '#000' : '#fff'; g.fillRect(0, 0, W, H);
     for (const [k, h] of halves.entries()) {
-      const pic = await developOne(R, h, { ...opts, halfFrame: null, frame: null, wm: null, pixels: true, maxLong: hh });
+      const pic = await developOne(R, h, { ...opts, halfFrame: null, frame: null, wm: null, pixels: true, maxLong: hh, print: null });
       const t = new OffscreenCanvas(pic.w, pic.h); t.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pic.px.buffer, pic.px.byteOffset, pic.w * pic.h * 4), pic.w, pic.h), 0, 0);
       g.imageSmoothingQuality = 'high';
       g.drawImage(t, m + k * (hw + gap), m, hw, hh);     // (the same size, unless a photo is smaller than asked)
@@ -528,7 +572,9 @@ async function developOne(R, item, opts) {
     const [pw, ph] = outputSize(item.settings, img.width, img.height);
     if (frame?.mode === 'caption' || frame?.mode === 'art') frame = { ...frame, long: Number.isFinite(maxLong) && maxLong > 0 ? maxLong : Math.max(pw, ph) };
     frame = sized(pw, ph, frame);
-    const want = frame && format !== 'tiff16' && format !== 'hdr' ? frameLayout(pw, ph, frame).w : outputSize(item.settings, img.width, img.height, maxLong)[0];
+    if (format === 'tiff16') frame = null;          // (no frames on a 16-bit TIFF, as before)
+    if (print) { pl = printLayout(pw, ph, print, frame, printScale); if (pl.frame) frame = pl.frame; }
+    const want = frame && format !== 'tiff16' && format !== 'hdr' ? frameLayout(pw, ph, frame).w : pl ? pl.shownW : outputSize(item.settings, img.width, img.height, maxLong)[0];
     const k = pw / want;
     if (k > 1.05 && !preview) img = resampleHalf(img, Math.max(1, Math.round(img.width / k)), Math.max(1, Math.round(img.height / k)));
   }
@@ -552,7 +598,7 @@ async function developOne(R, item, opts) {
       const year = String((await meta()).time || '').slice(0, 4);
       await drawArt(px, L, { title: String(item.shot?.title || '').trim(), name: String(frame.name || '').trim(), year: /^\d{4}$/.test(year) ? year : '' });
       if (wm) watermark(px, w, h, 4, 255, wm, { bg: 'white', x: L.x, y: L.y, w: L.w, h: L.h });
-      return preview ? { px, w, h } : encode8(px, w, h);
+      return paper(px, w, h, 255);
     }
     let cam = frame.camera ? cameraLine(await meta()) : null;
     const caption = frame.caption !== false && (frame.caption || frame.mode === 'caption');
@@ -561,7 +607,19 @@ async function developOne(R, item, opts) {
     if (frame.camera && !caption && stock) cam = { camera: cam?.camera || '', settings: [cam?.settings, stock].filter(Boolean).join(' · ') };
     if (caption || cam) await drawCaption(px, L, film, frame.bg === 'black', { caption, cam });
     if (wm) watermark(px, w, h, 4, 255, wm, { bg: frame.bg === 'black' ? 'black' : 'white', x: L.x, y: L.y, w: L.w, h: L.h });
-    return preview ? { px, w, h } : encode8(px, w, h);
+    return paper(px, w, h, bg);
+  }
+  if (pl) {
+    // a print without a caption: the photo filling the paper, or whole in a white margin
+    const [pw, ph] = outputSize(item.settings, img.width, img.height);
+    const P = printLayout(pw, ph, print, null, printScale), flt = format === 'tiff16' && !preview, ch = flt ? 3 : 4, top = flt ? 65535 : 255;
+    let px = R.render(item.settings, item.lens, P.fill ? { w: P.PW, h: P.PH, read: true, float: flt, virt: P.virt, part: P.part } : { w: P.w, h: P.h, read: true, float: flt });
+    sharpenOut(px, P.w, P.h, ch, amount, top);
+    if (!P.fill) px = onPaper(px, P.w, P.h, P.PW, P.PH, P.x, P.y, ch, top);
+    if (wm) watermark(px, P.PW, P.PH, ch, top, wm, P.fill ? null : { bg: 'white', x: P.x, y: P.y, w: P.w, h: P.h });
+    if (flt) return tiffFile(px, P.PW, P.PH, await meta(), xmpPacket(xmpTags()));
+    if (!(px instanceof Uint8ClampedArray)) px = new Uint8ClampedArray(px.buffer, px.byteOffset, px.length);
+    return preview ? { px, w: P.PW, h: P.PH } : encode8(px, P.PW, P.PH);
   }
   if (format === 'tiff16' && !preview) {
     const px = R.render(item.settings, item.lens, { w, h, read: true, float: true });
@@ -577,10 +635,15 @@ async function developOne(R, item, opts) {
   return encode8(px, w, h);
   // the title typed for the photo and, on a fine-art print, the name: in the file's XMP too (dc:title, dc:creator)
   function xmpTags() { return { ...(tags || {}), title: String(item.shot?.title || '').trim(), creator: frame?.mode === 'art' ? String(frame.name || '').trim() : '' }; }
+  // a framed picture (caption, fine-art print) on the paper, in its middle
+  function paper(px, w, h, val) {
+    if (pl) { px = onPaper(px, w, h, pl.PW, pl.PH, Math.floor((pl.PW - w) / 2), Math.floor((pl.PH - h) / 2), 4, val); w = pl.PW; h = pl.PH; }
+    return preview ? { px, w, h } : encode8(px, w, h);
+  }
   async function meta() {
     let f = {};
     try { f = await exifFields(item.file, item.img); } catch { /* none */ }
-    return { ...withShot(withLens(f, item.settings), item.shot), caption: tags?.caption, comment: tags?.comment, artist: frame?.mode === 'art' ? String(frame.name || '').trim() : '' };
+    return { ...withShot(withLens(f, item.settings), item.shot), caption: tags?.caption, comment: tags?.comment, artist: frame?.mode === 'art' ? String(frame.name || '').trim() : '', ppi: pl ? PPI : 0 };
   }
   async function encode8(px, w, h) {
   // the camera details, the film and the edits go into every format: EXIF and XMP
@@ -593,6 +656,7 @@ async function developOne(R, item, opts) {
     } catch { return pic; }      /* camera details are nice to have, not worth failing for */
   }
   let jpeg = await encodeJpeg(px, w, h, quality, 'image/jpeg', true);
+  if (pl) jpeg = await withPpi(jpeg, PPI);
   // (the HDR JPEG's XMP is the gain map's: a JPEG holds one XMP packet, so keywords stay out of it)
   try { jpeg = await withExif(jpeg, exifSegment(await meta(), w, h), format === 'hdr' ? null : xmpSegment(xmpTags())); }
   catch { /* camera details are nice to have, not worth failing for */ }
@@ -619,13 +683,15 @@ const halfFrameOf = (R, [item, pair], n, bg, camera = false) => ({ pair, bg, n, 
 export async function previewExport(R, jobs, k, opts, long = 1000) {
   const job = jobs[k], dip = !!job[1] || (opts.layout === 'halfframe' && jobs.length > 1 && opts.format !== 'tiff16' && opts.format !== 'hdr');
   const ig = opts.frame && opts.frame.mode !== 'caption';
+  const pr = !dip && opts.print && opts.format !== 'hdr' ? opts.print : null;
   const o = { format: opts.format, sharpen: opts.sharpen, wm: opts.watermark, frame: dip ? null : ig ? { ...opts.frame, width: IG.width } : opts.frame, preview: true,   // (the same frame, drawn smaller)
+    print: pr, printScale: pr ? long / (Math.max(...paperOf(pr.paper).in) * PPI) : 1,
     maxLong: ig ? opts.maxLong : long, film: printedFilm(R, job[0]), halfFrame: dip ? halfFrameOf(R, job, k + 1, opts.bg, !!opts.frame?.camera) : null };
   const pic = await developOne(R, job[0], o);
   return { ...pic, size: exportSize(R, job, opts, dip) };
 }
 // the width and height the exported file will have
-function exportSize(R, [item, pair], { maxLong, frame = null, format = 'jpeg', up = 1 }, dip) {
+function exportSize(R, [item, pair], { maxLong, frame = null, format = 'jpeg', up = 1, print = null }, dip) {
   if (!dip) item = artItem(item, frame);
   const flat = format === 'tiff16' || format === 'hdr';
   if (dip && !flat) { const { W, H } = dipSize(R, [item, pair].filter(Boolean).map(halfOf), maxLong); return [W, H]; }
@@ -636,6 +702,7 @@ function exportSize(R, [item, pair], { maxLong, frame = null, format = 'jpeg', u
     const { f } = upscalePlan(sw, sh, up, maxLong, limit);
     if (f > 1) { sw *= f; sh *= f; }
   }
+  if (print && !dip && format !== 'hdr') return paperPx(print.paper, ...outputSize(item.settings, sw, sh));
   if (frame && !flat) {
     const [pw, ph] = outputSize(item.settings, sw, sh);
     const fr = frame.mode === 'caption' || frame.mode === 'art' ? { ...frame, long: Number.isFinite(maxLong) && maxLong > 0 ? maxLong : Math.max(pw, ph) } : sized(pw, ph, frame);
@@ -643,6 +710,19 @@ function exportSize(R, [item, pair], { maxLong, frame = null, format = 'jpeg', u
     return [L.FW, L.FH];
   }
   return outputSize(item.settings, sw, sh, maxLong);
+}
+
+// How sharp a print of this photo will be: its own pixels (after AI upscale, if it runs) per inch of the photo on paper
+export function printPpi(R, item, { print, frame = null, up = 1 }) {
+  item = artItem(item, frame);
+  const limit = R.maxTex;
+  let sw = item.img.fullW || item.img.width, sh = item.img.fullH || item.img.height;
+  const c = Math.min(1, limit / Math.max(sw, sh)); sw = Math.round(sw * c); sh = Math.round(sh * c);
+  if (up > 1) { const { f } = upscalePlan(sw, sh, up, Infinity, limit); if (f > 1) { sw *= f; sh *= f; } }
+  const [pw, ph] = outputSize(item.settings, sw, sh);
+  const pl = printLayout(pw, ph, print, frame);
+  const shown = pl.frame ? frameLayout(pw, ph, pl.frame).w : pl.shownW;
+  return Math.round(pw / (shown / PPI));
 }
 
 // Each file's extension and type, and the file names an export makes, in order (one per photo or
@@ -672,7 +752,7 @@ async function saveInto(dir, name, blob) {
 
 // dir: a folder to save the files into (separate files, no zip); file: the one file the Save dialog
 // named. Returns the files for share, { saved: [names] } for a folder or a file, null for a download.
-export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, blur = null, tags = null, up = 1, share = false, dir = null, file = null, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null, frame = null, layout = 'single', bg = 'black', last = null }) {
+export async function exportItems(R, list, { maxLong, quality, progress, ensurePreview, fix = null, blur = null, tags = null, up = 1, share = false, dir = null, file = null, format = 'jpeg', sharpen = 0, pattern, watermark: wm = null, frame = null, layout = 'single', bg = 'black', last = null, print = null }) {
   const pairs = layout === 'halfframe' && list.length > 1 && format !== 'tiff16' && format !== 'hdr';
   const jobs = exportJobs(list, { layout, format }), names = exportNames(R, list, { layout, format, pattern });
   const { type } = formatFile(format);
@@ -687,7 +767,7 @@ export async function exportItems(R, list, { maxLong, quality, progress, ensureP
     if (pair) await ensurePreview(pair);
     const filmName = printedFilm(R, item);
     const halfFrame = pairs ? halfFrameOf(R, [item, pair], n + 1, bg, !!frame?.camera) : null;
-    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, blur, up, frame, film: filmName || '', tags: tags?.(item), halfFrame, say: (t) => progress(n / jobs.length, t) });
+    const blob = await developOne(R, item, { maxLong, quality, format, sharpen, wm, fix, blur, up, frame, print, film: filmName || '', tags: tags?.(item), halfFrame, say: (t) => progress(n / jobs.length, t) });
     const name = names[n];
     if (jobs.length === 1 && !share) last?.(blob, name);
     if (dir) saved.push(await saveInto(dir, name, blob));

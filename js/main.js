@@ -7,7 +7,7 @@ import { geometry, ASPECTS, BORDERS, apply, invert } from './geometry.js';
 import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, loadShot, saveShot, dumpAll, restoreAll, loadCached, saveCached, loadExportDir, saveExportDir } from './store.js';
 import { readLutFile } from './customlut.js';
 import { withShot, focal35Estimate } from './exif.js';
-import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN, IG, upscalePlan, halfOf, DIP, mmText, modelName } from './export.js';
+import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN, IG, upscalePlan, halfOf, DIP, mmText, modelName, PAPERS, PPI, paperOf, paperPx, printPpi } from './export.js';
 import * as session from './session.js';
 import * as ai from './ai.js';
 import { lensBlurGL, glAvailable, MAX_PX as GL_MAX_PX } from './lensblurgl.js';
@@ -3561,7 +3561,7 @@ const EXFMT_NOTE = {
   avif: 'About half the size of a JPEG of the same quality. Opens in current browsers, Windows 11, macOS, iOS and Android; not in some older programs. Slower to save: about a second per megapixel.',
   webp: 'About a third smaller than a JPEG of the same quality. Opens in browsers and most current programs.',
 };
-for (const [id, k] of [['#exup', 'exup'], ['#exsize', 'exsize'], ['#exig', 'exig'], ['#exigbg', 'exigbg'], ['#excap', 'excap'], ['#excam', 'excam'], ['#excustom', 'excustom'], ['#exformat', 'exformat'], ['#exsharp', 'exsharp'], ['#exname', 'exname'], ['#exq', 'exq'], ['#exwm', 'exwm'], ['#exwmpos', 'exwmpos'], ['#exwmsize', 'exwmsize'], ['#exwmop', 'exwmop'], ['#exlayout', 'exlayout'], ['#exartist', 'exartist']]) {
+for (const [id, k] of [['#exup', 'exup'], ['#exsize', 'exsize'], ['#exig', 'exig'], ['#exigbg', 'exigbg'], ['#excap', 'excap'], ['#excam', 'excam'], ['#excustom', 'excustom'], ['#exformat', 'exformat'], ['#exsharp', 'exsharp'], ['#exname', 'exname'], ['#exq', 'exq'], ['#exwm', 'exwm'], ['#exwmpos', 'exwmpos'], ['#exwmsize', 'exwmsize'], ['#exwmop', 'exwmop'], ['#exlayout', 'exlayout'], ['#exartist', 'exartist'], ['#expaper', 'expaper'], ['#exfit', 'exfit']]) {
   const v = keep(k, null);
   if (v != null) $(id).value = v;
   $(id).addEventListener('change', () => { store(k, $(id).value); exportUi(); });
@@ -3580,6 +3580,35 @@ function igTune() {
 $('#exsize').addEventListener('change', () => { if ($('#exsize').value === 'ig') { igTune(); exportUi(); } });
 if ($('#exsize').value === 'ig' && !keep('igtuned', 0)) igTune();
 $('#exqout').textContent = $('#exq').value;
+// Prints (v1.32.0, mockup A): the paper and the fit under Size, and a line saying how sharp the print will be
+$('#expaper').innerHTML = PAPERS.map((p) => `<option value="${p.key}">${p.name}</option>`).join('');
+$('#expaper').value = keep('expaper', '8x10');
+function printNote(dip, fmt) {
+  const on = $('#exsize').value === 'print', out = $('#exprintnote');
+  $('#expaperrow').hidden = $('#exfitrow').hidden = !on;
+  out.hidden = true; out.className = 'note';
+  if (!on) return;
+  if (dip || fmt === 'hdr') { out.hidden = false; out.textContent = dip ? 'A diptych isn’t made for print sizes: it is saved at the photos’ own size.' : 'An HDR JPEG isn’t made for print sizes: pick JPEG, AVIF, WebP or TIFF.'; return; }
+  const o = exOpts(), paper = paperOf(o.print.paper), framed = o.frame?.mode === 'art' || o.frame?.mode === 'caption';
+  $('#exfit').disabled = framed;
+  const list = exportList.filter((i) => i.img);
+  if (!list.length) return;
+  const ppis = list.map((i) => ({ i, ppi: printPpi(R, i, o) })), low = ppis.reduce((a, b) => (b.ppi < a.ppi ? b : a));
+  const [W, H] = paperPx(paper.key, 2, 1).map((v) => Math.round(v * 1));       // (landscape: long × short)
+  const size = `${paper.name.replace(/ \(.*\)$/, '')} at ${PPI} ppi: ${H} × ${W} px`;
+  const who = list.length === 1 ? 'This photo' : `${low.i.file.name}`;
+  const fit = framed ? ' With a caption the whole picture goes on the paper.' : '';
+  out.hidden = false;
+  if (low.ppi >= PPI * 0.95) { out.classList.add('ok'); out.textContent = `${size}. ${who === 'This photo' ? 'This photo gives' : 'The photos give at least'} ${low.ppi} ppi, so it will print sharp.${fit}`; return; }
+  if (low.ppi >= 200) { out.classList.add('ok'); out.textContent = `${size}. ${who} gives ${low.ppi} ppi: sharp at arm’s length.${fit}`; return; }
+  // too small: the biggest paper it prints at 200 ppi or more, and AI upscale when the photo is small enough for it
+  const area = (p) => p.in[0] * p.in[1];
+  const best = [...PAPERS].sort((a, b) => area(b) - area(a)).find((p) => printPpi(R, low.i, { ...o, print: { ...o.print, paper: p.key } }) >= 200);
+  const up = $('#exup').value === '1' && (low.i.img.fullW || low.i.img.width) * (low.i.img.fullH || low.i.img.height) <= 9e6 ? ', or AI upscale 2×' : '';
+  out.classList.add('warn');
+  out.textContent = `${who} gives only ${low.ppi} ppi at ${paper.name.replace(/ \(.*\)$/, '')}: fine from a step back, soft up close. For a sharp print: ${best ? best.name.replace(/ \(.*\)$/, '') : 'a smaller paper'}${up}.${fit}`;
+}
+
 // AI upscale: a line saying when it won't run (or runs at less) for the photos being exported, and why
 // (upscalePlan in export.js decides for the export itself). Diptychs are not upscaled.
 function upscaleNote() {
@@ -3610,6 +3639,7 @@ function exportUi() {
   const flat = fmt === 'tiff16' || fmt === 'hdr';
   // half-frame diptych: two photos or more, in a format it can be drawn in (not 16-bit TIFF or HDR)
   const many = exportList.length > 1, dip = many && !flat && $('#exlayout').value === 'halfframe';
+  printNote(dip, fmt);
   $('#exlayoutrow').hidden = !many;
   $('#exlayout').disabled = flat;
   $('#exlayoutnote').hidden = !many || !(dip || flat);
@@ -3772,8 +3802,10 @@ $('#exportsel').onclick = () => openExport(ticked());
 function exOpts() {
   const ig = $('#exsize').value === 'ig', dip = exportList.length > 1 && $('#exlayout').value === 'halfframe';
   const cap = $('#excap').value === 'on', cam = $('#excam').value === 'on', art = !ig && $('#excap').value === 'art';
+  const print = $('#exsize').value === 'print' ? { paper: $('#expaper').value, fit: $('#exfit').value } : null;
   return {
-    maxLong: ig ? (dip ? IG.max : Infinity) : ($('#exsize').value === 'custom' ? parseInt($('#excustom').value, 10) : parseInt($('#exsize').value, 10)) || Infinity,
+    print,
+    maxLong: ig ? (dip ? IG.max : Infinity) : print ? Infinity : ($('#exsize').value === 'custom' ? parseInt($('#excustom').value, 10) : parseInt($('#exsize').value, 10)) || Infinity,
     layout: exportList.length > 1 ? $('#exlayout').value : 'single',
     bg: $('#exigbg').value,
     frame: ig ? { width: 'own', mode: $('#exig').value, bg: $('#exigbg').value, caption: cap, camera: cam }
@@ -3808,7 +3840,8 @@ async function previewNow() {
     const c = $('#expvc');
     c.width = pic.w; c.height = pic.h;
     c.getContext('2d').putImageData(new ImageData(pic.px instanceof Uint8ClampedArray ? pic.px : new Uint8ClampedArray(pic.px.buffer, pic.px.byteOffset, pic.px.length), pic.w, pic.h), 0, 0);
-    $('#expvsize').textContent = `${pic.size[0]} × ${pic.size[1]} px`;
+    const pr = exOpts().print, inch = (v) => +(v / PPI).toFixed(2);
+    $('#expvsize').textContent = `${pic.size[0]} × ${pic.size[1]} px` + (pr && !jobs[expv.k]?.[1] && exOpts().format !== 'hdr' ? ` · ${inch(pic.size[0])} × ${inch(pic.size[1])} in` : '');
     placeSwap(jobs[expv.k]);
     c.classList.toggle('dip', !!jobs[expv.k]?.[1] || (exOpts().layout === 'halfframe' && jobs.length > 1));
   } catch (err) {
