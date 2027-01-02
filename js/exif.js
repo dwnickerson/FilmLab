@@ -128,8 +128,8 @@ function exifEntries(f, w, h) {
   add(ifd0, 271, 2, str(f.make));
   add(ifd0, 272, 2, str(f.model));
   add(ifd0, 274, 3, 1);
-  add(ifd0, 282, 5, 72);                      // the tags the EXIF standard requires of a JPEG:
-  add(ifd0, 283, 5, 72);                      // resolution 72 dpi, in inches,
+  add(ifd0, 282, 5, f.ppi || 72);             // the tags the EXIF standard requires of a JPEG:
+  add(ifd0, 283, 5, f.ppi || 72);             // resolution 72 dpi (a print: 300), in inches,
   add(ifd0, 296, 3, 2);
   add(ifd0, 305, 2, 'Filmlab');
   add(ifd0, 315, 2, str(f.artist));          // Artist: the name on a fine-art print (v1.25.0)
@@ -285,6 +285,15 @@ export function xmpSegment(tags) {
   seg.set([0xff, 0xe1, len >> 8, len & 255]);
   seg.set(head, 4); seg.set(body, 4 + head.length);
   return seg;
+}
+
+// A print (v1.32.0): the JFIF header's density too, as pixels per inch, for apps that read only that
+export async function withPpi(blob, ppi) {
+  const b = new Uint8Array(await blob.arrayBuffer());
+  if (b[2] === 0xff && b[3] === 0xe0 && String.fromCharCode(...b.subarray(6, 10)) === 'JFIF') {
+    b[13] = 1; b[14] = ppi >> 8; b[15] = ppi & 255; b[16] = ppi >> 8; b[17] = ppi & 255;
+  }
+  return new Blob([b], { type: blob.type });
 }
 
 // Put the segments into a JPEG blob, after its APP0 (JFIF) if it has one

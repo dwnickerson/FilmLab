@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.31.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.31.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.32.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.32.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 25 min, 147 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 23 min, 149 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -777,6 +777,23 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   bright square (1200 px): grain sd half 3.4 / 35 mm 2.4 / 6×7 1.2 / 8×10 0.55; glow 14 px out 56 / 35 mm vs 3.4 / 6×7.
   Test: `tests/v131.spec.js`.
 
+## v1.32.0: print sizes
+
+- Item 1 of the owner's next list. Mockups in the Export dialog on the Super Chix photo; the owner picked **A** (For print…
+  in the Size menu, of C: its own row), **both fits** (Fill first, the default), **every size** (adding 8.5×11, 12×18,
+  8×8) and **yes**: a fine-art print goes on the chosen paper. `#exsize` value `print` → `#expaper` (`PAPERS` in export.js:
+  4×6, 5×7, 8×8, 8×10, Letter, 11×14, 12×18, 16×20, A4, A3) and `#exfit` (fill / whole), both kept in localStorage;
+  `exOpts().print`, `maxLong` Infinity. Not for diptychs or HDR JPEG (the note says so).
+- export.js: the file is the paper at `PPI` 300, turned the way the photo is (`paperPx`). `printLayout`: fill = the photo drawn
+  covering the paper (`virt`) and only the paper's piece rendered (renderer.js `part`: the tiled readback maps w × h onto that uv
+  rect of the virt-sized output, so grain is sized for the whole photo; JS only, shaders untouched); whole = in a white margin of
+  5% of the short side (`onPaper`, 8-bit or 16-bit); a caption / fine-art frame gets `long` so it fits the paper, then goes in
+  its middle (Fit is disabled then). EXIF X/YResolution = 300 (`f.ppi`; TIFF already wrote 300), JFIF density 300 dpi
+  (`withPpi` in exif.js). `exportSize` and the preview (`printScale`) follow; the size line reads "2400 × 3000 px · 8 × 10 in".
+- `printNote` in main.js: `printPpi` = the photo's own pixels (after AI upscale if it runs) per printed inch; ≥ 285 "will print
+  sharp", ≥ 200 "sharp at arm's length" (green), under 200 amber with the biggest paper it prints at 200+ and AI upscale 2×
+  when the photo is ≤ 9 MP. On the owner's 12 MP photo: 8×10 fill 378 ppi, 16×20 189 (suggests 12×18). Test: `tests/v132.spec.js`.
+
 ## Ideas to work on next (none started; mock up and ask first)
 
 - **The owner's to-do list (January 2027, "add them all to the list to do and begin work")**, from "what would take us to
@@ -791,8 +808,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
      overlapping frames; one RAW with Shadows / Highlights / Recover covers it). Don't offer them again unless asked.
 
 - **The owner's next list (January 2027)**, picked from nine ideas, in this order (mock up each on the owner's photos first):
-  1. **Print sizes**: export for a print size (4×6, 5×7, 8×10, A4…), with a warning when the photo is too small to print
-     sharp at that size; goes with the fine-art print.
+  1. **Print sizes**: **done in v1.32.0**.
   2. **Push and pull processing**: Push +1 / +2, Pull −1: more contrast, deeper blacks and more grain when pushed, softer
      and flatter when pulled.
   3. **Expired film**: weaker contrast, a colour shift (often magenta or green), fogged blacks, more grain.

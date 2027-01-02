@@ -580,7 +580,7 @@ export class Renderer {
   // Render to the canvas or to pixels ({ w, h, read } -> Uint8Array RGBA, top row first).
   // Viewing: view is the part of the picture (uv rect, may reach outside 0..1) drawn
   // onto the w x h canvas, and virt the size the whole picture has at this zoom.
-  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile, view, virt, outside = 1, bg = [0.08, 0.08, 0.08], clipWarn = false, hires = false, splitX = -1, float = false, maskShow = -1, bake = false, hdr = 0, box = null } = {}) {
+  render(st, lens, { w, h, neutral = false, read = false, tile = 2048, onTile, view, virt, outside = 1, bg = [0.08, 0.08, 0.08], clipWarn = false, hires = false, splitX = -1, float = false, maskShow = -1, bake = false, hdr = 0, box = null, part = null } = {}) {
     const gl = this.gl;
     if (!this.src) return null;
     const film = st.film ? this.filmByKey?.[st.film] : null;
@@ -769,20 +769,22 @@ export class Renderer {
       return out;
     }
     // tiled render into a pixel buffer, top row first: RGBA 8-bit, or RGB 16-bit (float)
-    const out = float ? new Uint16Array(outW * outH * 3) : new Uint8Array(outW * outH * 4);
+    // part (v1.32.0, a print that fills the paper): only that uv rect of an output virt big, as w × h pixels
+    const bw = part ? w : outW, bh = part ? h : outH, P = part || [0, 0, 1, 1];
+    const out = float ? new Uint16Array(bw * bh * 3) : new Uint8Array(bw * bh * 4);
     // one buffer for every tile's pixels (a new one per tile left up to 64 MB a tile to be collected)
-    const most = Math.min(tile, outW) * Math.min(tile, outH) * 4;
+    const most = Math.min(tile, bw) * Math.min(tile, bh) * 4;
     const tileBuf = float ? new Float32Array(most) : new Uint8Array(most);
-    for (let ty = 0; ty < outH; ty += tile) {
-      for (let tx = 0; tx < outW; tx += tile) {
-        const tw = Math.min(tile, outW - tx), th = Math.min(tile, outH - ty);
+    for (let ty = 0; ty < bh; ty += tile) {
+      for (let tx = 0; tx < bw; tx += tile) {
+        const tw = Math.min(tile, bw - tx), th = Math.min(tile, bh - ty);
         const T = float ? this.targetF('tilef', tw, th) : this.target('tile', tw, th);
-        this.draw(this.progs.main, T.fb, tw, th, setMain, [tx / outW, ty / outH, tw / outW, th / outH]);
+        this.draw(this.progs.main, T.fb, tw, th, setMain, [P[0] + tx / bw * P[2], P[1] + ty / bh * P[3], tw / bw * P[2], th / bh * P[3]]);
         if (float) {
           const buf = tileBuf.subarray(0, tw * th * 4);
           gl.readPixels(0, 0, tw, th, gl.RGBA, gl.FLOAT, buf);
           for (let y = 0; y < th; y++) {
-            const src = (th - 1 - y) * tw * 4, dst = ((ty + y) * outW + tx) * 3;
+            const src = (th - 1 - y) * tw * 4, dst = ((ty + y) * bw + tx) * 3;
             for (let x = 0; x < tw; x++) for (let c = 0; c < 3; c++) out[dst + x * 3 + c] = Math.round(Math.min(1, Math.max(0, buf[src + x * 4 + c])) * 65535);
           }
           onTile?.();
@@ -792,7 +794,7 @@ export class Renderer {
         gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, buf);
         for (let y = 0; y < th; y++) {
           // GL rows are bottom-up; picture row ty+y is the tile's row th-1-y
-          out.set(buf.subarray((th - 1 - y) * tw * 4, (th - y) * tw * 4), ((ty + y) * outW + tx) * 4);
+          out.set(buf.subarray((th - 1 - y) * tw * 4, (th - y) * tw * 4), ((ty + y) * bw + tx) * 4);
         }
         onTile?.();
       }
