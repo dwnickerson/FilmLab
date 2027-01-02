@@ -650,10 +650,13 @@ void main() {
 
   // local adjustments
   vec4 loc = vec4(0.0);
+  vec3 loc2 = vec3(0.0);
   vec3 cPre = c;
   if (uMaskN > 0) {
     vec2 p = corrAt(vUv);
-    for (int i = 0; i < 6; i++) { if (i >= uMaskN) break; loc += maskWeight(i, p) * rangeW(i, cPre) * uMaskAdj[i]; }
+    for (int i = 0; i < 6; i++) { if (i >= uMaskN) break; float mw = maskWeight(i, p) * rangeW(i, cPre); loc += mw * uMaskAdj[i];
+      float v = uMaskB[i].w; vec3 k = vec3(mod(v, 256.0), mod(floor(v / 256.0), 256.0), floor(v / 65536.0));
+      loc2 += mw * (k - 127.0) / 127.0; }
     c *= exp2(loc.x) * tempGains(loc.z);
   }
 
@@ -661,14 +664,14 @@ void main() {
   float L = max(luma(c), 1.0 / 65536.0);
   float s = log2(L / 0.18);
   float sb = uBake == 1 ? s : mix(s, texture(uTone, vec2(vUv.x, 1.0 - vUv.y)).r * 16.0 - 12.0 - log2(0.18), 0.7);
-  float d = uShadows * 1.6 * (1.0 - smoothstep(-6.0, -0.5, sb))
-          + uHighlights * 1.6 * smoothstep(-1.0, 2.5, sb);
+  float d = (uShadows + loc2.y) * 1.6 * (1.0 - smoothstep(-6.0, -0.5, sb))
+          + (uHighlights + loc2.x) * 1.6 * smoothstep(-1.0, 2.5, sb);
   float s2 = s + d;
-  if (uClarity != 0.0) {
+  if (uClarity + loc2.z != 0.0) {
     float lm = texture(uMid, vec2(vUv.x, 1.0 - vUv.y)).r * 16.0 - 12.0;
     float det = clamp(log2(L) - lm, -2.5, 2.5);
     float mid = smoothstep(-8.0, -4.0, s) * (1.0 - smoothstep(1.0, 3.5, s));
-    s2 += uClarity * 0.55 * det * mid;
+    s2 += (uClarity + loc2.z) * 0.55 * det * mid;
   }
   s2 = s2 + (uContrast + loc.y) * 1.8 * tanh(s2 / 3.0);
   s2 += uWhites * 1.0 * smoothstep(-0.5, 3.0, s2);
