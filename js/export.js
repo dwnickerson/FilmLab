@@ -20,7 +20,7 @@ export function upscalePlan(sw, sh, up, maxLong, limit) {
 import { outputSize, geometry } from './geometry.js';
 import { edgeName } from './contact.js';
 import { halfToFloat, toHalf } from './half.js';
-import { exifFields, withShot, withLens, exifSegment, exifTiff, xmpSegment, xmpPacket, withExif, withPpi, tiffFile, webpWithMeta, avifWithMeta } from './exif.js';
+import { shotTime, exifFields, withShot, withLens, exifSegment, exifTiff, xmpSegment, xmpPacket, withExif, withPpi, tiffFile, webpWithMeta, avifWithMeta } from './exif.js';
 import { Zip, ZipPassThrough } from '../vendor/fflate/fflate.js';
 
 // the browser's own encoder: JPEG everywhere, WebP in Chrome, Edge and Firefox (null where it can't)
@@ -675,7 +675,10 @@ export function exportJobs(list, { layout = 'single', format = 'jpeg' } = {}) {
 }
 const filmOf = (R, i) => (i.settings.film ? R.filmByKey?.[i.settings.film]?.name || '' : '');
 // the film printed on a border: the one typed in for a film camera, else the look's
-const printedFilm = (R, i) => String(i.shot?.film || '').trim() || filmOf(R, i);
+// expired film (v1.34.0): " · exp. YEAR", the year the photo was taken less the years past the date (the owner: yes)
+const takenYear = (i) => +(shotTime(i.shot?.time) || '').slice(0, 4) || (i.info?.time ? new Date(i.info.time).getFullYear() : 0) || new Date(i.file?.lastModified || Date.now()).getFullYear();
+const expiredNote = (i) => (i.settings.film && i.settings.expired > 0 ? ` · exp. ${takenYear(i) - i.settings.expired}` : '');
+export const printedFilm = (R, i) => { const f = String(i.shot?.film || '').trim() || filmOf(R, i); return f ? f + expiredNote(i) : f; };
 const halfFrameOf = (R, [item, pair], n, bg, camera = false) => ({ pair, bg, n, camera, films: halfFrameFilms([item, pair].filter(Boolean).map((i) => printedFilm(R, i))) });
 
 // The preview of file k of an export (its pictures must be open: item.img), about `long` px:

@@ -21,7 +21,8 @@ const formatK = (st) => FORMATS[st.format]?.k || 1;
 // grain heavier and a little coarser. Colour negative gains less contrast (two thirds), keeps its highlights, and its
 // thin shadows go flat and cool (a lift and a blue-cyan cast in the grading's shadows). Pulled: flatter, finer grain.
 export const PUSH_STEPS = [-2, -1, 0, 1, 2, 3];
-export function devOf(st, film) {
+export function devOf(st, film) { return withExpired(devOf0(st, film), st, film); }
+function devOf0(st, film) {
   const n = film ? Math.max(-2, Math.min(3, Math.round(st.push || 0))) : 0;
   const u = Math.max(n, 0), d = Math.max(-n, 0), e = u + u * u / 2, mono = !!film?.mono, cc = mono ? 1 : 2 / 3;
   return {
@@ -36,15 +37,47 @@ export function devOf(st, film) {
     mud: mono ? 0 : e,   // pushed colour: [hue°, amount, lift] added to the grading's shadows, per unit
   };
 }
+// Expired film (v1.34.0; the owner picked buttons by age, a random cast, the expiry year in the caption): years past
+// the date, 0 / 5 / 15 / 30 → 0..3. Fog lifts the blacks and shadows, contrast and colour fade, grain grows; colour film
+// takes a cast, strongest in the shadows. Set by eye (about a stop of fog and lost speed a decade, the rule of thumb).
+export const EXPIRED = [0, 5, 15, 30];
+const expiredLevel = (y) => (y >= 30 ? 3 : y >= 15 ? 2 : y >= 5 ? 1 : 0);
+// the cast a roll took, from its seed: magenta the most often, then green, cyan, yellow-brown
+const CAST_FAMILIES = [['magenta', 300, 335, 0.35], ['green', 110, 150, 0.3], ['cyan', 175, 200, 0.2], ['yellow-brown', 38, 58, 0.15]];
+export function castOf(seed) {
+  const r = (k) => { const x = Math.sin((seed || 1) * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+  let u = r(1), f = CAST_FAMILIES[0];
+  for (const c of CAST_FAMILIES) { if (u < c[3]) { f = c; break; } u -= c[3]; }
+  return { name: f[0], hue: f[1] + (f[2] - f[1]) * r(2), amount: 0.8 + 0.4 * r(3) };
+}
+function withExpired(o, st, film) {
+  const a = film ? expiredLevel(st.expired || 0) : 0;
+  if (!a) return o;
+  const mono = !!film.mono;
+  o.contrast -= 0.12 * a; o.blacks += 0.1 * a; o.shadows += 0.05 * a; o.highlights -= 0.05 * a;
+  if (!mono) o.sat -= 0.1 * a;
+  o.grain *= 1 + 0.3 * a; o.size *= 1 + 0.06 * a;
+  o.fog = a; o.cast = mono ? null : castOf(st.castSeed);
+  return o;
+}
 const MUD = [205, 0.035, 0.03];
 // the grading the shader gets: the photo's own, plus a pushed colour film's muddy shadows (chroma added as vectors)
 export function gradeFor(st, film) {
-  const gr = gradeOf(st), m = devOf(st, film).mud;
-  if (!m) return gr;
+  const gr = gradeOf(st), dv = devOf(st, film), m = dv.mud;
+  const adds = [];   // [zone, hue°, amount, lift]
+  if (m) adds.push(['shadows', MUD[0], MUD[1] * m, MUD[2] * m]);
+  if (dv.fog) {
+    adds.push(['shadows', 0, 0, 0.08 * dv.fog]);
+    if (dv.cast) adds.push(['shadows', dv.cast.hue, 0.12 * dv.fog * dv.cast.amount, 0], ['global', dv.cast.hue, 0.05 * dv.fog * dv.cast.amount, 0]);
+  }
+  if (!adds.length) return gr;
   const g = gr ? { ...gr } : { shadows: [0, 0, 0], mids: [0, 0, 0], highs: [0, 0, 0], global: [0, 0, 0], blend: 0.5, balance: 0 };
-  const [h, a, l] = g.shadows || [0, 0, 0], r = Math.PI / 180;
-  const x = Math.cos(h * r) * a + Math.cos(MUD[0] * r) * MUD[1] * m, y = Math.sin(h * r) * a + Math.sin(MUD[0] * r) * MUD[1] * m;
-  g.shadows = [((Math.atan2(y, x) / r) + 360) % 360, Math.min(Math.hypot(x, y), 1), Math.max(-1, Math.min(1, l + MUD[2] * m))];
+  const r = Math.PI / 180;
+  for (const [z, hue, amt, lift] of adds) {
+    const [h, a, l] = g[z] || [0, 0, 0];
+    const x = Math.cos(h * r) * a + Math.cos(hue * r) * amt, y = Math.sin(h * r) * a + Math.sin(hue * r) * amt;
+    g[z] = [((Math.atan2(y, x) / r) + 360) % 360, Math.min(Math.hypot(x, y), 1), Math.max(-1, Math.min(1, l + lift))];
+  }
   return g;
 }
 const REF_SHORT = 3456;      // M-Film's grain_size is in pixels of a ~3456 px short side
@@ -67,7 +100,7 @@ export const MISTS = {
 export const DEFAULTS = Object.freeze({
   exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0,
   temp: 0, tint: 0, vibrance: 0, saturation: 0,
-  film: null, strength: 1, grain: 1, halation: 1, format: '35', push: 0,
+  film: null, strength: 1, grain: 1, halation: 1, format: '35', push: 0, expired: 0, castSeed: null,
   lensAuto: true, distortion: 0, vignette: 0, fringe: 0,
   lensPick: null, lensFocal: 0, lensAperture: 0,   // a lens picked by hand (v1.27.0): its lensList id, the focal length and f-number typed
   rotate: 0, flip: false, straighten: 0, aspect: 'original', cropX: 0, cropY: 0, half: null,

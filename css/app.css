@@ -562,6 +562,10 @@ body.grid .thumb .done { bottom: 24px; right: 5px; width: 20px; height: 20px; li
 .pushrow .chips { margin: 0; }
 .pushrow .note { margin: 6px 0 0; }
 .pushrow.off { opacity: 0.45; }
+.exprow .dice { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 26px; padding: 0; margin-left: 6px;
+  border: 1px solid var(--line2); background: var(--btn); color: var(--text); border-radius: 7px; cursor: pointer; vertical-align: middle; }
+.exprow .dice svg { width: 17px; height: 17px; }
+.exprow .dice:disabled { opacity: .35; cursor: default; }
 
 /* v1.32.0: how sharp a print will be (Export ▸ Size ▸ For print…) */
 #exprintnote.ok { color: #2e7d32; }
