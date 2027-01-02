@@ -20,6 +20,7 @@ A simple photo editor that runs in your web browser. It edits RAW and JPEG files
 - **Contact sheet:** the selected photos as numbered frames on strips of film, with the film's name on the edge, 36 small or 12 large frames to an A4 sheet (JPEG).
 - **Film test:** a contact sheet of one photo in many film looks, one look to a frame, without making virtual copies: your ★ Favorites, one group, looks you tick, or all of them. Only the film changes; the rest of the edit stays the same.
 - **Lightroom presets:** **+ Import Lightroom presets** takes `.xmp`, `.lrtemplate` or a `.zip` of them and maps their settings onto Filmlab's sliders (light, colour, HSL / B&W mix, tone curve, colour grading, vignettes); what has no match is named.
+- **Film format:** Half frame, 35 mm, 645, 6×6, 6×7, 6×9, 4×5 or 8×10: the look's grain and halation sized for that negative (by its diagonal against 35 mm), finer and tighter on bigger film.
 - **Film search:** type part of a name, ISO or group (`trix`, `portra 400`, `cinema`) above the groups, or press `/`.
 - **Batch:** open many photos, copy one photo's edits and paste them onto the selected ones, run Auto on all of them, and export them together as a .zip.
 - **Where exports go:** Chrome and Edge on a computer can save into a folder chosen once and remembered, or ask where each time (the Save dialog), as separate files; elsewhere they download (several as a .zip), and phones can share them (on an iPhone, Save to Files picks the folder). The screen stays on while an export runs (Wake Lock).

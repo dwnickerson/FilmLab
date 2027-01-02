@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.30.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.30.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.31.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.31.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 22 min, 145 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 25 min, 147 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -763,6 +763,20 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   from the papers): "it didn't appear to improve anything". It copies a look rather than improving one; try again only with
   references the owner wants to copy. Scripts in the session scratchpad only.
 
+## v1.31.0: film format
+
+- Item 5 of the owner's list. Mockups on the owner's X100 window photo (CineStill 800T, grain and halation 160%); the owner
+  picked **B** (of A: buttons, B: a menu) above Grain, **no crop** (grain and glow only), and added 6×9 and 8×10. Setting
+  `format` ('35' default; `FORMATS` / `FORMAT_ORDER` in renderer.js: half, 35, 645, 66, 67, 69, 45, 810, each `k` = its
+  diagonal / 43.27 mm; numeric-looking keys, so the menu uses FORMAT_ORDER, not the object's order). `#s-format` in
+  `.formatrow`, made in main.js before the Grain slider, off without a look; Film tab dot, Paste's film group, Reset Film,
+  History "Film format", export comment "Film format 6×7".
+- renderer.js only, **shaders untouched**: grain size ÷ k, and grain under the 0.3 px floor fades (× fine / min(base, 0.3),
+  so 35 mm is exactly as before); the halation blur ÷ k; for k > 1 with halation on, the glow gets its own light map up to
+  4× finer (`lightBig`, `glowBig`), as the narrower halo is under one texel of the 192 px map. Measured on a grey field with a
+  bright square (1200 px): grain sd half 3.4 / 35 mm 2.4 / 6×7 1.2 / 8×10 0.55; glow 14 px out 56 / 35 mm vs 3.4 / 6×7.
+  Test: `tests/v131.spec.js`.
+
 ## Ideas to work on next (none started; mock up and ask first)
 
 - **The owner's to-do list (January 2027, "add them all to the list to do and begin work")**, from "what would take us to
@@ -771,7 +785,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   2. **More sliders per mask**: highlights, shadows, clarity **done in v1.29.0**; dehaze, sharpness, noise later.
   3. **Match a look from a reference photo**: mocked up, **shelved** (v1.30.0 note); again only with the owner's own references.
   4. **Even out a roll**: **done in v1.30.0**; to check on a real roll of the owner's.
-  5. **Film format** (35 mm, half frame, 645, 6×7, 4×5): grain and halation scaled to the negative size.
+  5. **Film format**: **done in v1.31.0** (half frame to 8×10, grain and glow only).
   6. **Colour from a ColorChecker**: a camera profile from a photo of a colour target (open methods: dcamprof, ArgyllCMS).
   7. **HDR merge** of bracketed photos.
   8. **Panorama stitching.**

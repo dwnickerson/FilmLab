@@ -1,4 +1,4 @@
-import { Renderer, DEFAULTS, BANDS, curveSamples, estimateNegative, GRADE_ZONES, gradeOf, wbGains, negInv } from './renderer.js';
+import { Renderer, DEFAULTS, FORMATS, FORMAT_ORDER, BANDS, curveSamples, estimateNegative, GRADE_ZONES, gradeOf, wbGains, negInv } from './renderer.js';
 import { decode, decodeRaw, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
 import { lensProfile, NO_LENS, cropFactor, lensList, primeFocal } from './lens.js';
 import { autoAdjust, autoWhiteBalance, meter, matchTo } from './auto.js';
@@ -211,6 +211,16 @@ for (const group of Object.keys(SLIDERS)) {
   groupResets[group] = { b, keys };
 }
 groupResets.filters.keys.push('mist');
+groupResets.film.keys.push('format');
+
+// Film format (v1.31.0; the owner picked mockup B, a menu above Grain): grain and glow sized for the negative
+{
+  const row = document.createElement('div');
+  row.className = 'formatrow';
+  row.innerHTML = `<label for="s-format">Film format</label><select id="s-format">${FORMAT_ORDER.map((k) => `<option value="${k}">${FORMATS[k].name}</option>`).join('')}</select>`;
+  sliderEls.grain.el.before(row);
+  row.querySelector('select').onchange = (e) => cur && set({ format: e.target.value });
+}
 $('#tab-filters').append(groupResets.filters.b);   // at the bottom, under both kinds of filter
 
 // Filters tab (v1.23.0): the diffusion filter and its grade, the black-and-white colour filter
@@ -649,9 +659,10 @@ const STEP_NAMES = {
   mix: 'Color mixer', masks: 'Masks', spots: 'Spots', removals: 'Remove objects', lensBlur: 'Lens blur', crop: 'Crop',
   aspect: 'Aspect ratio', half: 'Diptych framing', rotate: 'Rotate', flip: 'Flip', border: 'Border', negative: 'Film negative', recover: 'Recover highlights', appleTone: "Apple's tone map",
   mist: 'Diffusion filter', lensAuto: 'Lens profile', lensPick: 'Lens profile', lensFocal: 'Lens focal length', lensAperture: 'Lens aperture', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern', kelvin: 'White balance',
+  format: 'Film format',
 };
 // every setting a step changed, "name: before → after", for the History tooltip and Reset's message
-const SETTING_NAMES = { lensPick: 'Lens profile', lensFocal: 'Lens focal length', lensAperture: 'Lens aperture', mist: 'Diffusion filter', mistAmt: 'Diffusion strength', lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', half: 'Diptych framing', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', appleTone: "Apple's tone map", film: 'Film look', bw: 'Black & white', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern' };
+const SETTING_NAMES = { format: 'Film format', lensPick: 'Lens profile', lensFocal: 'Lens focal length', lensAperture: 'Lens aperture', mist: 'Diffusion filter', mistAmt: 'Diffusion strength', lensAuto: 'Automatic lens correction', aspect: 'Aspect ratio', crop: 'Crop', half: 'Diptych framing', straighten: 'Straighten', rotate: 'Rotate', flip: 'Flip', vertical: 'Vertical perspective', horizontal: 'Horizontal perspective', border: 'Border', curve: 'Tone curve', grade: 'Color grading', mix: 'Color mixer', tone: 'Split toning', masks: 'Masks', spots: 'Spots', removals: 'Removed objects', lensBlur: 'Lens blur', negative: 'Film negative', recover: 'Recover highlights', appleTone: "Apple's tone map", film: 'Film look', bw: 'Black & white', fxSeed: 'Light leak pattern', dustSeed: 'Dust pattern' };
 function changeList(a, b) {
   const show = (k, v) => {
     if (v == null || (Array.isArray(v) && !v.length)) return 'none';
@@ -661,6 +672,7 @@ function changeList(a, b) {
     if (k === 'lensFocal') return v ? `${v} mm` : 'from the file';
     if (k === 'lensAperture') return v ? `f/${v}` : 'from the file';
     if (k === 'rotate') return `${v * 90}°`;
+    if (k === 'format') return FORMATS[v]?.name.replace(/ \(.*\)$/, '') || v;
     if (k === 'crop') return 'cropped';
     const d = Object.values(SLIDERS).flat().find((x) => x.key === k);
     if (d && typeof v === 'number') return d.fmt(v);
@@ -796,7 +808,7 @@ function after() {
 
 // a dot on each tab that holds an edit, so a crop or straighten made earlier is not a surprise
 const TAB_KEYS = {
-  film: ['film', 'strength', 'grain', 'halation', 'leak', 'dust', 'border', 'vigAmount', 'vigMid', 'vigRound', 'vigFeather'],
+  film: ['film', 'strength', 'format', 'grain', 'halation', 'leak', 'dust', 'border', 'vigAmount', 'vigMid', 'vigRound', 'vigFeather'],
   light: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'texture', 'clarity', 'dehaze', 'curve', 'recover', 'appleTone'],
   color: ['temp', 'tint', 'vibrance', 'saturation', 'bw', 'mix', 'tone', 'grade', 'negative'],
   detail: ['aiDenoise', 'nrLuma', 'nrColor', 'sharpen', 'lensBlur'],
@@ -841,6 +853,8 @@ function syncUi() {
   markCameraLook();
   // the film's own sliders: always shown, usable once a look is picked
   for (const k of ['strength', 'grain', 'halation']) { sliderEls[k].input.disabled = !s.film; sliderEls[k].el.classList.toggle('off', !s.film); }
+  $('#s-format').value = FORMATS[s.format] ? s.format : '35';
+  $('#s-format').disabled = !s.film; $('.formatrow').classList.toggle('off', !s.film);
   for (const k of ['vigMid', 'vigRound', 'vigFeather']) sliderEls[k].el.classList.toggle('off', !s.vigAmount);
   syncFilters(s);
   $('#bw').checked = !!s.bw;
@@ -3122,7 +3136,7 @@ $('#redo').onclick = redo;
 
 // Copy takes everything; Paste asks which parts (remembered)
 const PASTE_GROUPS = [
-  ['film', 'Film look, leak and dust', ['film', 'strength', 'grain', 'halation', 'leak', 'dust']],
+  ['film', 'Film look, format, leak and dust', ['film', 'strength', 'format', 'grain', 'halation', 'leak', 'dust']],
   ['light', 'Light (incl. texture, clarity, dehaze, tone curve)', ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'texture', 'clarity', 'dehaze', 'curve', 'recover', 'appleTone']],
   ['color', 'Color (white balance, black & white, mixer, grading)', ['temp', 'tint', 'vibrance', 'saturation', 'bw', 'mix', 'tone', 'grade']],
   ['negative', 'Film negative', ['negative']],

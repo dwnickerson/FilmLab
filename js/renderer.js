@@ -5,6 +5,15 @@ import { NO_LENS, autoscale } from './lens.js';
 import { halfToFloat, toHalf } from './decode.js';
 
 const LIGHT_LONG = 192;      // light map: long side in texels
+// Film format (v1.31.0): how much bigger the negative is than a 35 mm frame (by the diagonal, in mm), so the same
+// film's grain and halation come out that much smaller on the picture; 35 mm is what the looks were made for
+export const FORMAT_ORDER = ['half', '35', '645', '66', '67', '69', '45', '810'];
+export const FORMATS = {
+  half: { name: 'Half frame (18 × 24)', k: 30.0 / 43.27 }, '35': { name: '35 mm (24 × 36)', k: 1 },
+  '645': { name: '645', k: 69.7 / 43.27 }, '66': { name: '6×6', k: 79.2 / 43.27 }, '67': { name: '6×7', k: 89.6 / 43.27 },
+  '69': { name: '6×9', k: 100.9 / 43.27 }, '45': { name: '4×5 sheet', k: 162.9 / 43.27 }, '810': { name: '8×10 sheet', k: 325.2 / 43.27 },
+};
+const formatK = (st) => FORMATS[st.format]?.k || 1;
 const REF_SHORT = 3456;      // M-Film's grain_size is in pixels of a ~3456 px short side
 
 // Canon-Standard-like "photo" curve from M-Film's lut.py (PHOTO_FIT, pivot 0.11)
@@ -25,7 +34,7 @@ export const MISTS = {
 export const DEFAULTS = Object.freeze({
   exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0,
   temp: 0, tint: 0, vibrance: 0, saturation: 0,
-  film: null, strength: 1, grain: 1, halation: 1,
+  film: null, strength: 1, grain: 1, halation: 1, format: '35',
   lensAuto: true, distortion: 0, vignette: 0, fringe: 0,
   lensPick: null, lensFocal: 0, lensAperture: 0,   // a lens picked by hand (v1.27.0): its lensList id, the focal length and f-number typed
   rotate: 0, flip: false, straighten: 0, aspect: 'original', cropX: 0, cropY: 0, half: null,
@@ -582,7 +591,8 @@ export class Renderer {
     const lw = aspect >= 1 ? LIGHT_LONG : Math.max(8, Math.round(LIGHT_LONG * aspect));
     const lh = aspect >= 1 ? Math.max(8, Math.round(LIGHT_LONG / aspect)) : LIGHT_LONG;
     const L = this.target('light', lw, lh), A = this.target('blurA', lw, lh);
-    const tone = this.target('tone', lw, lh), glow = this.target('glow', lw, lh), mid = this.target('mid', lw, lh);
+    let glow = this.target('glow', lw, lh);
+    const tone = this.target('tone', lw, lh), mid = this.target('mid', lw, lh);
     this.draw(this.progs.light, L.fb, lw, lh, (loc) => {
       this.common(loc, st, lens);
       this.shrinkSmooth(this.src, false);
@@ -603,7 +613,24 @@ export class Renderer {
       });
     };
     blur(L, tone, LIGHT_LONG * 0.03);
-    blur(L, glow, LIGHT_LONG / 180);
+    const fk = formatK(st);
+    if (fk > 1 && film && film.halation * (st.halation ?? 1) > 0) {
+      // a bigger negative: its halo is under a texel of the light map, so the glow gets a finer map of its own
+      // (at most 4× finer, then a narrower blur on it)
+      const up = Math.min(fk, 4), gw = Math.round(lw * up), gh = Math.round(lh * up);
+      const LB = this.target('lightBig', gw, gh), AB = this.target('blurBigA', gw, gh);
+      this.draw(this.progs.light, LB.fb, gw, gh, (loc) => {
+        this.common(loc, st, lens);
+        this.shrinkSmooth(this.src, false);
+        gl.uniform1f(loc.uSrcLod, 0);
+        gl.uniform2f(loc.uTexel, 1 / gw, 1 / gh);
+        gl.uniform1f(loc.uHalThr, film.hal_thr);
+      });
+      glow = this.target('glowBig', gw, gh);
+      const sg = LIGHT_LONG / 180 * up / fk;
+      this.draw(this.progs.blur, AB.fb, gw, gh, (loc) => { this.bindTex(0, LB.tex, loc.uTex); gl.uniform2f(loc.uDir, 1 / gw, 0); gl.uniform1f(loc.uSigma, sg); });
+      this.draw(this.progs.blur, glow.fb, gw, gh, (loc) => { this.bindTex(0, AB.tex, loc.uTex); gl.uniform2f(loc.uDir, 0, 1 / gh); gl.uniform1f(loc.uSigma, sg); });
+    } else blur(L, glow, LIGHT_LONG / 180 / fk);
     if (st.clarity || (st.masks || []).some((m) => m.clarity)) blur(L, mid, LIGHT_LONG * 0.012);
     const mist = MISTS[st.mist];
     let mS, mW, mSc;
@@ -629,8 +656,10 @@ export class Renderer {
     const fs = (this.image.fullW || this.image.width) / this.image.width;
     const fullShort = Math.min(g.outW, g.outH) * fs;
     const k = fullShort / Math.min(outW, outH);             // full-res pixels per output pixel
-    const clump = film ? Math.max(0.3, film.grain_size * fullShort / REF_SHORT) : 1;
-    const grain = film ? film.grain * (st.grain ?? 1) * Math.min(1, clump / k) : 0;
+    // grain under the smallest size drawn (0.3 px) fades instead; a bigger film format only ever makes it finer
+    const base = film ? film.grain_size * fullShort / REF_SHORT : 1, fine = base / formatK(st);
+    const clump = film ? Math.max(0.3, fine) : 1;
+    const grain = film ? film.grain * (st.grain ?? 1) * Math.min(1, clump / k) * Math.min(1, fine / Math.min(base, 0.3)) : 0;
     const masks = (st.masks || []).slice(0, 6);
     const painted = masks.length ? this.syncBrushes(masks, g.srcHalf) : [];
     const mainSrc = hires && this.full ? this.full : this.src;
