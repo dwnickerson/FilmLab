@@ -246,7 +246,7 @@ export function tiffFile(px, w, h, f = {}, xmp = null) {
     { tag: 256, type: 4, value: w }, { tag: 257, type: 4, value: h }, { tag: 258, type: 3, value: [16, 16, 16] },
     { tag: 259, type: 3, value: 1 }, { tag: 262, type: 3, value: 2 }, { tag: 273, type: 4, value: 'tail' },
     { tag: 274, type: 3, value: 1 }, { tag: 277, type: 3, value: 3 }, { tag: 278, type: 4, value: h },
-    { tag: 279, type: 4, value: w * h * 6 }, { tag: 282, type: 5, value: 300 }, { tag: 283, type: 5, value: 300 },
+    { tag: 279, type: 4, value: w * h * 6 }, { tag: 282, type: 5, value: f.ppi || 300 }, { tag: 283, type: 5, value: f.ppi || 300 },
     { tag: 284, type: 3, value: 1 }, { tag: 296, type: 3, value: 2 },
   ];
   if (xmp) pic.push({ tag: 700, type: 1, value: new TextEncoder().encode(xmp) });

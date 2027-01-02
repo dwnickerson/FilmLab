@@ -7,7 +7,7 @@ import { geometry, ASPECTS, BORDERS, apply, invert } from './geometry.js';
 import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, loadShot, saveShot, dumpAll, restoreAll, loadCached, saveCached, loadExportDir, saveExportDir } from './store.js';
 import { readLutFile } from './customlut.js';
 import { withShot, focal35Estimate } from './exif.js';
-import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN, IG, upscalePlan, halfOf, DIP, mmText, modelName, PAPERS, PPI, paperOf, paperPx, printPpi } from './export.js';
+import { exportItems, exportJobs, exportNames, formatFile, previewExport, download, DEFAULT_PATTERN, IG, upscalePlan, halfOf, DIP, mmText, modelName, PAPERS, PAPER_GROUPS, PPI, paperOf, paperPpi, paperPx, printPpi } from './export.js';
 import * as session from './session.js';
 import * as ai from './ai.js';
 import { lensBlurGL, glAvailable, MAX_PX as GL_MAX_PX } from './lensblurgl.js';
@@ -3623,7 +3623,7 @@ $('#exsize').addEventListener('change', () => { if ($('#exsize').value === 'ig')
 if ($('#exsize').value === 'ig' && !keep('igtuned', 0)) igTune();
 $('#exqout').textContent = $('#exq').value;
 // Prints (v1.32.0, mockup A): the paper and the fit under Size, and a line saying how sharp the print will be
-$('#expaper').innerHTML = PAPERS.map((p) => `<option value="${p.key}">${p.name}</option>`).join('');
+$('#expaper').innerHTML = PAPER_GROUPS.map((g) => `<optgroup label="${g}">${PAPERS.filter((p) => p.group === g).map((p) => `<option value="${p.key}">${p.name}</option>`).join('')}</optgroup>`).join('');
 $('#expaper').value = keep('expaper', '8x10');
 function printNote(dip, fmt) {
   const on = $('#exsize').value === 'print', out = $('#exprintnote');
@@ -3637,11 +3637,11 @@ function printNote(dip, fmt) {
   if (!list.length) return;
   const ppis = list.map((i) => ({ i, ppi: printPpi(R, i, o) })), low = ppis.reduce((a, b) => (b.ppi < a.ppi ? b : a));
   const [W, H] = paperPx(paper.key, 2, 1).map((v) => Math.round(v * 1));       // (landscape: long × short)
-  const size = `${paper.name.replace(/ \(.*\)$/, '')} at ${PPI} ppi: ${H} × ${W} px`;
+  const size = `${paper.name.replace(/ \(.*\)$/, '')} at ${paper.ppi} ppi: ${H} × ${W} px`;
   const who = list.length === 1 ? 'This photo' : `${low.i.file.name}`;
   const fit = framed ? ' With a caption the whole picture goes on the paper.' : '';
   out.hidden = false;
-  if (low.ppi >= PPI * 0.95) { out.classList.add('ok'); out.textContent = `${size}. ${who === 'This photo' ? 'This photo gives' : 'The photos give at least'} ${low.ppi} ppi, so it will print sharp.${fit}`; return; }
+  if (low.ppi >= 285) { out.classList.add('ok'); out.textContent = `${size}. ${who === 'This photo' ? 'This photo gives' : 'The photos give at least'} ${low.ppi} ppi, so it will print sharp.${fit}`; return; }
   if (low.ppi >= 200) { out.classList.add('ok'); out.textContent = `${size}. ${who} gives ${low.ppi} ppi: sharp at arm’s length.${fit}`; return; }
   // too small: the biggest paper it prints at 200 ppi or more, and AI upscale when the photo is small enough for it
   const area = (p) => p.in[0] * p.in[1];
@@ -3882,7 +3882,7 @@ async function previewNow() {
     const c = $('#expvc');
     c.width = pic.w; c.height = pic.h;
     c.getContext('2d').putImageData(new ImageData(pic.px instanceof Uint8ClampedArray ? pic.px : new Uint8ClampedArray(pic.px.buffer, pic.px.byteOffset, pic.px.length), pic.w, pic.h), 0, 0);
-    const pr = exOpts().print, inch = (v) => +(v / PPI).toFixed(2);
+    const pr = exOpts().print, inch = (v) => +(v / (pr ? paperPpi(pr.paper) : PPI)).toFixed(2);
     $('#expvsize').textContent = `${pic.size[0]} × ${pic.size[1]} px` + (pr && !jobs[expv.k]?.[1] && exOpts().format !== 'hdr' ? ` · ${inch(pic.size[0])} × ${inch(pic.size[1])} in` : '');
     placeSwap(jobs[expv.k]);
     c.classList.toggle('dip', !!jobs[expv.k]?.[1] || (exOpts().layout === 'halfframe' && jobs.length > 1));
