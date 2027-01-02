@@ -790,6 +790,15 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   7. ~~HDR merge~~ and 8. ~~Panorama stitching~~: **dropped** by the owner (January 2027: doesn't bracket or shoot
      overlapping frames; one RAW with Shadows / Highlights / Recover covers it). Don't offer them again unless asked.
 
+- **The owner's next list (January 2027)**, picked from nine ideas, in this order (mock up each on the owner's photos first):
+  1. **Print sizes**: export for a print size (4×6, 5×7, 8×10, A4…), with a warning when the photo is too small to print
+     sharp at that size; goes with the fine-art print.
+  2. **Push and pull processing**: Push +1 / +2, Pull −1: more contrast, deeper blacks and more grain when pushed, softer
+     and flatter when pulled.
+  3. **Expired film**: weaker contrast, a colour shift (often magenta or green), fogged blacks, more grain.
+  Not picked (don't push them): film edge border, date stamp, Instagram carousel split, Dehaze / Sharpness / Noise per mask,
+  vintage lens character, albums.
+
 - **Scanner support**: **on hold** (the owner said no for now, December 2026). If it comes back: ask what they scan with
   before building.
   Possible parts:
