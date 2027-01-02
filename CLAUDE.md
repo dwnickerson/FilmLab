@@ -24,8 +24,8 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 0. `git pull origin main` first: another session may have published since this one started (it happened in
    December 2026: two v1.12.1s). Take the next free version number.
-1. Bump the version in **both** `index.html` (`>v1.28.0</span>` in `.ver`) and `sw.js`
-   (`const CACHE = 'filmlab-1.28.0'`). The service worker only refreshes when CACHE changes. New files the app
+1. Bump the version in **both** `index.html` (`>v1.29.0</span>` in `.ver`) and `sw.js`
+   (`const CACHE = 'filmlab-1.29.0'`). The service worker only refreshes when CACHE changes. New files the app
    needs offline go in `sw.js`'s FILES list.
 2. Commit as the repo's configured user, message `vX.Y.Z: what changed, in plain words`.
 3. `git push origin main`. Pages goes live in a minute or two; check
@@ -34,7 +34,7 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
 
 ## Tests
 
-- `npm install` then `npx playwright test --trace off` (about 15 min, 140 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
+- `npm install` then `npx playwright test --trace off` (about 20 min, 143 tests, 7 of them AI tests skipped without the models; Chromium with software WebGL).
   It starts `python3 -m http.server 4173` itself; kill an old one first if a run hangs.
 - AI tests are skipped unless `FILMLAB_AI=<folder with the downloaded ONNX models>` is set.
 - Software WebGL is slow: timings in tests say nothing about real devices. The GPU lens blur refuses software
@@ -730,7 +730,30 @@ device; nothing is uploaded. No build step: plain ES modules served as static fi
   and less warmth than Apple's. Fixtures `tonemap-jxl.dng` (straight curve) and `tonemap-curve-jxl.dng` by
   `tools/add_tone_map.py` (gain 2 → 1 across the stored picture). Test: `tests/v128.spec.js`.
 
+## v1.29.0: Highlights, Shadows and Clarity on each mask
+
+- Item 2 of the owner's list. The owner picked layout **A** (of A: one list, B: under Light and Color headings, C: behind a More
+  button): the Local tab's mask sliders are Exposure, Contrast, **Highlights, Shadows, Clarity**, Temperature, Saturation
+  (`MASK_SLIDERS` in main.js; mask keys `highlights`, `shadows`, `clarity`, −1..1). **No new uniform**: renderer.js packs the
+  three into the unused `uMaskB.w` as 8-bit steps (`q8(v) = round(v·127) + 127`; hl + sh·256 + cl·65536, exact in float32);
+  shaders.js unpacks per mask into `loc2` (weighted by the mask and its range like `loc`) and adds it to `uHighlights`,
+  `uShadows` and `uClarity` where those already act. The mid blur (`uMid`) is made when any mask has clarity. Checked on the
+  owner's X100 window photo (IMG_2344.RAF, not in the repo): mask Shadows lifts as much as the main Shadows slider.
+  **A shaders.js change: the owner tries it on the iPhone before more shader work.** Test: `tests/v129.spec.js`.
+- Next on the list: dehaze, sharpness and noise per mask would need more room (later), then item 3.
+
 ## Ideas to work on next (none started; mock up and ask first)
+
+- **The owner's to-do list (January 2027, "add them all to the list to do and begin work")**, from "what would take us to
+  the next level", in this order:
+  1. Colour and brightness range masks: **already in** (Local tab ▸ Range, `uMaskR`, since before v1.19); suggested by mistake.
+  2. **More sliders per mask**: highlights, shadows, clarity **done in v1.29.0**; dehaze, sharpness, noise later.
+  3. **Match a look from a reference photo** (colour transfer: borrow an open method, e.g. Reinhard / MKL / histogram match).
+  4. **Even out a roll**: match exposure and white balance of ticked photos to one chosen photo.
+  5. **Film format** (35 mm, half frame, 645, 6×7, 4×5): grain and halation scaled to the negative size.
+  6. **Colour from a ColorChecker**: a camera profile from a photo of a colour target (open methods: dcamprof, ArgyllCMS).
+  7. **HDR merge** of bracketed photos.
+  8. **Panorama stitching.**
 
 - **Scanner support**: **on hold** (the owner said no for now, December 2026). If it comes back: ask what they scan with
   before building.

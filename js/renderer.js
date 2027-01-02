@@ -604,7 +604,7 @@ export class Renderer {
     };
     blur(L, tone, LIGHT_LONG * 0.03);
     blur(L, glow, LIGHT_LONG / 180);
-    if (st.clarity) blur(L, mid, LIGHT_LONG * 0.012);
+    if (st.clarity || (st.masks || []).some((m) => m.clarity)) blur(L, mid, LIGHT_LONG * 0.012);
     const mist = MISTS[st.mist];
     let mS, mW, mSc;
     if (mist) {
@@ -653,7 +653,8 @@ export class Renderer {
         const pad = (f) => { const a = new Float32Array(24); masks.forEach((m, i) => a.set(f(m), i * 4)); return a; };
         gl.uniform1iv(loc.uMaskType, Int32Array.from({ length: 6 }, (_, i) => ({ radial: 1, brush: 2 })[masks[i]?.type] ?? 0));
         gl.uniform4fv(loc.uMaskA, pad((m) => m.a));
-        gl.uniform4fv(loc.uMaskB, pad((m) => [m.feather ?? 0.5, m.invert ? 1 : 0, painted[masks.indexOf(m)] ? 1 : 0, 0]));
+        const q8 = (v) => Math.round(Math.max(-1, Math.min(1, v || 0)) * 127) + 127;
+        gl.uniform4fv(loc.uMaskB, pad((m) => [m.feather ?? 0.5, m.invert ? 1 : 0, painted[masks.indexOf(m)] ? 1 : 0, q8(m.highlights) + q8(m.shadows) * 256 + q8(m.clarity) * 65536]));
         gl.uniform4fv(loc.uMaskAdj, pad((m) => [m.exposure || 0, m.contrast || 0, m.temp || 0, m.saturation || 0]));
         gl.uniform4fv(loc.uMaskR, pad((m) => [m.lo ?? 0, m.hi ?? 1, m.hue ?? -1, m.hueW ?? 60]));
       }

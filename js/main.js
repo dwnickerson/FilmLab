@@ -1313,6 +1313,9 @@ const maskTitle = (m, i) => `${m.label || { grad: 'Linear gradient', radial: 'Ra
 const MASK_SLIDERS = [
   { key: 'exposure', label: 'Exposure', min: -3, max: 3, step: 0.05, fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV` },
   { key: 'contrast', label: 'Contrast', min: -1, max: 1, step: 0.01, fmt: pct },
+  { key: 'highlights', label: 'Highlights', min: -1, max: 1, step: 0.01, fmt: pct },
+  { key: 'shadows', label: 'Shadows', min: -1, max: 1, step: 0.01, fmt: pct },
+  { key: 'clarity', label: 'Clarity', min: -1, max: 1, step: 0.01, fmt: pct },
   { key: 'temp', label: 'Temperature', min: -1, max: 1, step: 0.01, fmt: pct },
   { key: 'saturation', label: 'Saturation', min: -1, max: 1, step: 0.01, fmt: pct },
   { key: 'feather', label: 'Feather (soft edge)', min: 0.05, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%`, radial: true, def: 0.5 },
