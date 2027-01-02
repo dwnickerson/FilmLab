@@ -1,7 +1,7 @@
 import { Renderer, DEFAULTS, BANDS, curveSamples, estimateNegative, GRADE_ZONES, gradeOf, wbGains, negInv } from './renderer.js';
 import { decode, decodeRaw, thumbnail, isRaw, isTiff, ACCEPT } from './decode.js';
 import { lensProfile, NO_LENS, cropFactor, lensList, primeFocal } from './lens.js';
-import { autoAdjust, autoWhiteBalance } from './auto.js';
+import { autoAdjust, autoWhiteBalance, meter, matchTo } from './auto.js';
 import { kelvinOf, setKelvin, slidersFor } from './kelvin.js';
 import { geometry, ASPECTS, BORDERS, apply, invert } from './geometry.js';
 import { loadEdit, saveEdit, forgetPhoto, fileKey, loadLuts, saveLut, deleteLut, loadRating, saveRating, loadTags, saveTags, loadShot, saveShot, dumpAll, restoreAll, loadCached, saveCached, loadExportDir, saveExportDir } from './store.js';
@@ -2013,7 +2013,7 @@ function updateSelection() {
   const n = items.filter((i) => i.selected).length, shownN = items.filter((i) => !i.el.hidden).length;
   $('#selcount').textContent = `${shownN < items.length ? `${shownN} of ` : ''}${items.length} photo${items.length === 1 ? '' : 's'}${n ? `, ${n} selected` : ''}`;
   $('#selall').checked = n > 0 && n === shownN;
-  for (const b of ['#autosel', '#pastesel', '#exportsel', '#removesel', '#forgetsel', '#rollsel']) $(b).hidden = !n;
+  for (const b of ['#matchsel', '#autosel', '#pastesel', '#exportsel', '#removesel', '#forgetsel', '#rollsel']) $(b).hidden = !n;
   if (n !== updateSelection.n) { updateSelection.n = n; if (cur && !$('#pinfo').hidden && !$('#pinfo').contains(document.activeElement)) showDetails(cur); }
   $('#pastesel').disabled = !clip;
   $('#selhint').hidden = n > 0 || items.length < 2;
@@ -3219,6 +3219,46 @@ $('#snapadd').onclick = async () => {
   toast('Snapshot kept. Tap it to come back to this version.');
 };
 $('#selall').onchange = (e) => { items.filter((i) => !i.el.hidden).forEach((i) => { if (e.target.checked && !i.selected) i.tickedAt = ++tickN; i.selected = e.target.checked; i.el.querySelector('input').checked = i.selected; }); updateSelection(); };
+// Even out a roll (v1.30.0, the owner picked mockup B): the ticked photos get the Exposure,
+// Temperature and Tint that make them meter as the photo on screen does with its own edit.
+const matchWhat = () => { try { return { exposure: true, wb: true, ...JSON.parse(localStorage.matchwhat || '{}') }; } catch { return { exposure: true, wb: true }; } };
+const matchList = () => ticked().filter((i) => i !== cur);
+$('#matchsel').onclick = () => {
+  if (!cur?.img) return;
+  const n = matchList().length;
+  if (!n) { toast('Tick the photos to match, then open the one they should look like and tap Match again.'); return; }
+  $('#matchtitle').textContent = `Match ${n} ticked photo${n === 1 ? '' : 's'} to this one`;
+  const w = matchWhat();
+  $('#matchexp').checked = w.exposure; $('#matchwb').checked = w.wb;
+  $('#matchgo').disabled = !(w.exposure || w.wb);
+  $('#matchdlg').showModal();
+  $('#matchtitle').focus();
+};
+for (const id of ['#matchexp', '#matchwb']) $(id).onchange = () => { $('#matchgo').disabled = !($('#matchexp').checked || $('#matchwb').checked); };
+$('#matchcancel').onclick = () => $('#matchdlg').close();
+$('#matchdlg').addEventListener('close', async () => {
+  if ($('#matchdlg').returnValue !== 'match') return;
+  $('#matchdlg').returnValue = '';
+  const what = { exposure: $('#matchexp').checked, wb: $('#matchwb').checked };
+  localStorage.matchwhat = JSON.stringify(what);
+  if (!cur?.img || !(what.exposure || what.wb)) return;
+  const ref = cur, rm = meter(ref.img, ref.settings.negative), rs = { ...ref.settings }, list = matchList();
+  let done = 0;
+  for (const [n, i] of list.entries()) {
+    busy(`Matching ${n + 1} of ${list.length}…`);
+    try {
+      await ensurePreview(i);
+      i.settings = { ...i.settings, ...matchTo(meter(i.img, i.settings.negative), rm, rs, what) };
+      i.history.push({ ...i.settings }); i.future = [];
+      persist(i);
+      i.el.querySelector('.edited').hidden = !isEdited(i.settings);
+      done++;
+    } catch (e) { toast(`${i.file.name}: ${e.message}`); }
+  }
+  busy(null);
+  if (cur) { restoreCur(); syncUi(); queueFilmThumbs(); }
+  if (done) toast(`Matched ${done} photo${done === 1 ? '' : 's'} to ${ref.file.name}. Each can still be changed, or undone.`);
+});
 $('#autosel').onclick = async () => {
   const list = items.filter((i) => i.selected);
   for (const [n, i] of list.entries()) {
